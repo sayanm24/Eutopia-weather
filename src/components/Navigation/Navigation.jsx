@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Home, CalendarDays, Map, Music2, Settings } from 'lucide-react'
 
@@ -21,10 +22,23 @@ export function Logo() {
   )
 }
 
+/** True once the page has scrolled, so the top bar can turn solid over the content beneath it. */
+function useScrolled(threshold = 8) {
+  const [scrolled, setScrolled] = useState(() => window.scrollY > threshold)
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > threshold)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [threshold])
+  return scrolled
+}
+
 export default function Navigation({ view, onChange, search }) {
+  const scrolled = useScrolled()
   return (
     <>
-      <header className="topbar">
+      <header className={`topbar${scrolled ? ' is-scrolled' : ''}`}>
         <button className="logo-btn" onClick={() => onChange('home')} aria-label="EUTOPIA home"><Logo /></button>
         <nav className="nav-desktop" aria-label="Main">
           {VIEWS.map((v) => (

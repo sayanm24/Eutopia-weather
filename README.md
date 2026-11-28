@@ -70,9 +70,9 @@ visibility vs cloud cover). A value the provider doesn't supply is drawn as a ga
 Each day's hours are grouped by that day's own UTC offset, so the week stays correct across daylight-saving
 changes. The page and its chart library (Recharts) are lazy-loaded.
 
-## Simulation mode
+## Scene preview (simulation)
 
-Settings → Simulation mode previews any environment (day or night) over the real readings. A "Simulated" banner stays
+Settings → Scene preview shows any environment (day or night) over the real readings. A "Simulated" banner stays
 visible while it is active, and it resets to live weather on reload.
 
 ## Location search

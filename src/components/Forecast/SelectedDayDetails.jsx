@@ -191,7 +191,7 @@ export default function SelectedDayDetails() {
 
                 <div className="dextra-item">
                   <h4><TriangleAlert size={14} aria-hidden="true" /> Weather alerts</h4>
-                  {alerts == null && <p className="muted">Official alerts aren’t provided by {data.sources.week || 'the active source'}. They appear here when a WeatherAPI.com key is configured.</p>}
+                  {alerts == null && <p className="muted">Official weather alerts aren’t available for this location.</p>}
                   {alerts && alerts.length === 0 && <p>No active alerts for this day.</p>}
                   {alerts && alerts.length > 0 && (
                     <ul className="alerts">

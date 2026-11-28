@@ -1,11 +1,27 @@
-import { FlaskConical, LocateFixed, Volume2, Radio, Trash2, Search } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  SlidersHorizontal, MonitorSmartphone, Volume2, Clapperboard, ShieldCheck, Info,
+  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw,
+} from 'lucide-react'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { ENVIRONMENTS, THEMES } from '../../engines/weatherThemeEngine.js'
 import { playThunder, unlockThunder } from '../../audio/thunder.js'
-import { openWeatherStatus, weatherApiStatus } from '../../services/weatherApi.js'
 import { clearAll } from '../../utils/storage.js'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { placeName } from '../../utils/format.js'
+import pkg from '../../../package.json'
+
+const SECTIONS = [
+  { id: 'set-general', label: 'General', icon: SlidersHorizontal },
+  { id: 'set-display', label: 'Display & motion', icon: MonitorSmartphone },
+  { id: 'set-sound', label: 'Sound', icon: Volume2 },
+  { id: 'set-preview', label: 'Scene preview', icon: Clapperboard },
+  { id: 'set-privacy', label: 'Privacy & data', icon: ShieldCheck },
+  { id: 'set-about', label: 'About', icon: Info },
+]
+
+const sceneName = (id) => (id === 'golden' ? 'Golden hour' : THEMES[id].label)
+const SHORT_NAMES = { 'thunder-rain': 'Storm & rain', 'thunder-dry': 'Dry storm' }
 
 function Segmented({ label, value, options, onChange }) {
   return (
@@ -19,36 +35,114 @@ function Segmented({ label, value, options, onChange }) {
   )
 }
 
-function Row({ title, hint, children }) {
+function Switch({ on, onChange, label, disabled }) {
   return (
-    <div className="set-row">
-      <div><h3>{title}</h3>{hint && <p>{hint}</p>}</div>
-      <div className="set-control">{children}</div>
+    <button className={`switch${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onChange}>
+      <span />
+    </button>
+  )
+}
+
+function Row({ title, hint, children, stack = false }) {
+  return (
+    <div className={`set-row${stack ? ' stack' : ''}`}>
+      <div className="set-label"><h3>{title}</h3>{hint && <p>{hint}</p>}</div>
+      {children && <div className="set-control">{children}</div>}
     </div>
   )
 }
 
-const WA_STATUS = {
-  'not-configured': ['idle', 'Not configured — add WEATHERAPI_KEY to .env to make it the primary provider'],
-  unknown: ['idle', 'Configured, not contacted yet'],
-  ok: ['ok', 'Connected — primary provider'],
-  'invalid-key': ['bad', 'Key rejected or quota exhausted — using the other providers'],
-  'rate-limit': ['warn', 'Rate limited — using the other providers'],
-  error: ['warn', 'Unreachable — using the other providers'],
+function Section({ id, icon: Icon, title, desc, children }) {
+  return (
+    <section id={id} className="set-section" aria-labelledby={`${id}-title`}>
+      <header className="set-section-head">
+        <h2 id={`${id}-title`}><Icon size={16} strokeWidth={1.7} aria-hidden="true" />{title}</h2>
+        {desc && <p>{desc}</p>}
+      </header>
+      <div className="set-card glass">{children}</div>
+    </section>
+  )
 }
 
-const OW_STATUS = {
-  ok: ['ok', 'Connected'],
-  'invalid-key': ['bad', 'Key rejected (invalid or not yet activated) — using Open-Meteo for current conditions'],
-  'rate-limit': ['warn', 'Rate limited — using Open-Meteo for current conditions'],
-  error: ['warn', 'Unreachable — using Open-Meteo for current conditions'],
-  unknown: ['idle', 'Not contacted yet'],
+/**
+ * The y position (viewport px) just below whatever is pinned to the top: the top bar, plus the
+ * section tabs on narrow screens where they stick horizontally above the content.
+ */
+function pinnedBottom(nav) {
+  const topbar = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0
+  const tabsPinned = nav && getComputedStyle(nav).display === 'flex'
+  return tabsPinned ? Math.max(topbar, nav.getBoundingClientRect().bottom) : topbar
+}
+
+/** Tracks which section is under the pinned bars, so the navigation highlights what is actually on screen. */
+function useActiveSection(navRef) {
+  const [active, setActive] = useState(SECTIONS[0].id)
+  const lockUntil = useRef(0) // after a click, keep the chosen tab while the smooth scroll runs
+  const chosenRef = useRef(null)
+
+  useEffect(() => {
+    let frame = 0
+    const compute = () => {
+      frame = 0
+      if (Date.now() < lockUntil.current) return
+      const line = pinnedBottom(navRef.current) + 24
+      let current = SECTIONS[0].id
+      for (const s of SECTIONS) {
+        const el = document.getElementById(s.id)
+        if (el && el.getBoundingClientRect().top <= line) current = s.id
+      }
+      // The last sections may never reach the line; at the very bottom the last one is in view.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = SECTIONS[SECTIONS.length - 1].id
+      setActive(current)
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(compute) }
+    // When a tab-triggered scroll finishes, release the lock. Keep the tapped section if it is on screen
+    // (near the page bottom it may not reach the top line); otherwise settle on what is actually in view.
+    const settle = () => {
+      if (!lockUntil.current) return
+      lockUntil.current = 0
+      const chosen = chosenRef.current && document.getElementById(chosenRef.current)?.getBoundingClientRect()
+      if (chosen && chosen.top < window.innerHeight && chosen.bottom > pinnedBottom(navRef.current)) return
+      schedule()
+    }
+    compute()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('scrollend', settle)
+    window.addEventListener('resize', schedule)
+    return () => {
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('scrollend', settle)
+      window.removeEventListener('resize', schedule)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [navRef])
+
+  const select = (id) => {
+    lockUntil.current = Date.now() + 1500 // fallback for browsers without the scrollend event
+    chosenRef.current = id
+    setActive(id)
+    const el = document.getElementById(id)
+    if (!el) return
+    const top = el.getBoundingClientRect().top + window.scrollY - pinnedBottom(navRef.current) - 12
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+  }
+
+  // Keep the active tab visible in the horizontally scrolling tab strip (scrolls the strip only, never the page).
+  useEffect(() => {
+    const nav = navRef.current
+    const btn = nav?.querySelector('[aria-current="true"]')
+    if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return
+    nav.scrollTo({ left: btn.offsetLeft - nav.clientWidth / 2 + btn.offsetWidth / 2, behavior: 'smooth' })
+  }, [active, navRef])
+
+  return [active, select]
 }
 
 export default function SettingsView({ data, liveLabel, location, geo, onLocate, onSearch }) {
   const { settings, update, sim, setSim, prefersReduced } = useSettings()
-  const [owTone, owText] = OW_STATUS[openWeatherStatus()] || OW_STATUS.unknown
-  const [waTone, waText] = WA_STATUS[weatherApiStatus()] || WA_STATUS.unknown
+  const navRef = useRef(null)
+  const [active, go] = useActiveSection(navRef)
+  const [confirmClear, setConfirmClear] = useState(false)
 
   const toggleThunder = () => {
     const on = !settings.thunderSound
@@ -56,102 +150,139 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
     update({ thunderSound: on })
   }
 
+  const place = location ? placeName(data?.location || location) || 'Current location' : null
+  const reduced = settings.motion === 'reduced' || prefersReduced
+
   return (
     <div className="view settings">
-      <header className="view-head"><h1>Settings</h1></header>
+      <header className="view-head">
+        <h1>Settings</h1>
+        <p>Choose how EUTOPIA measures, looks, sounds and updates.</p>
+      </header>
 
-      <section className="panel glass sim-panel" aria-label="Weather simulation">
-        <header className="panel-head">
-          <h2><FlaskConical size={15} aria-hidden="true" /> Simulation mode</h2>
-          {sim.env && <span className="badge-sim">Simulating</span>}
-        </header>
-        <p className="set-hint">
-          Preview any environment without touching the live data. While active, a “Simulated” banner stays on screen and
-          the readings shown remain the real ones{liveLabel ? ` (live: ${liveLabel})` : ''}.
-        </p>
-        <div className="sim-grid">
-          <button className={!sim.env ? 'active' : ''} onClick={() => setSim({ env: null, time: 'day' })} aria-pressed={!sim.env}>
-            <Radio size={20} strokeWidth={1.5} aria-hidden="true" />
-            <span>Live weather</span>
-          </button>
-          {ENVIRONMENTS.map((id) => (
-            <button key={id} className={sim.env === id ? 'active' : ''} onClick={() => setSim((s) => ({ ...s, env: id }))} aria-pressed={sim.env === id}>
-              <WeatherGlyph env={id} size={20} />
-              <span>{id === 'golden' ? 'Sunrise / sunset' : THEMES[id].label}</span>
+      <div className="set-layout">
+        <nav className="set-nav glass" aria-label="Settings sections" ref={navRef}>
+          {SECTIONS.map(({ id, label, icon: Icon }) => (
+            <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'true' : undefined} onClick={() => go(id)}
+              aria-label={label} title={label}>
+              <Icon size={15} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
             </button>
           ))}
+        </nav>
+
+        <div className="set-sections">
+          <Section id="set-general" icon={SlidersHorizontal} title="General" desc="Your location, units and how often the weather updates.">
+            <div className="set-row set-location">
+              <span className="set-loc-icon" aria-hidden="true">
+                {location?.isGeo ? <Navigation2 size={16} /> : <MapPin size={16} />}
+              </span>
+              <div className="set-label">
+                <h3>{place || 'No location selected'}</h3>
+                <p>{geo.status === 'locating' ? 'Finding your location…' : geo.message || (location?.isGeo ? 'Using your device location' : place ? 'Selected manually' : 'Search for a city or use your device location')}</p>
+              </div>
+              <div className="set-control">
+                <button className="btn btn-ghost" onClick={onLocate} disabled={geo.status === 'locating'}>
+                  <LocateFixed size={14} aria-hidden="true" /> {geo.status === 'locating' ? 'Locating…' : 'Use my location'}
+                </button>
+                <button className="btn btn-ghost" onClick={onSearch}><Search size={14} aria-hidden="true" /> Change</button>
+              </div>
+            </div>
+            <Row title="Units" hint="Temperature, wind speed, visibility and pressure.">
+              <Segmented label="Units" value={settings.units} onChange={(units) => update({ units })}
+                options={[{ value: 'metric', label: 'Metric · °C' }, { value: 'imperial', label: 'Imperial · °F' }]} />
+            </Row>
+            <Row title="Time format">
+              <Segmented label="Time format" value={settings.h12} onChange={(h12) => update({ h12 })}
+                options={[{ value: false, label: '24-hour' }, { value: true, label: '12-hour' }]} />
+            </Row>
+            <Row title="Auto-refresh" hint="How often the weather updates while EUTOPIA is open.">
+              <Segmented label="Auto-refresh interval" value={settings.refreshMin} onChange={(refreshMin) => update({ refreshMin })}
+                options={[5, 10, 15, 30, 60].map((m) => ({ value: m, label: `${m} min` }))} />
+            </Row>
+          </Section>
+
+          <Section id="set-display" icon={MonitorSmartphone} title="Display & motion" desc="Balance visual richness against battery and comfort.">
+            <Row title="Animation quality" hint="Auto uses lighter effects on phones and tablets.">
+              <Segmented label="Animation quality" value={settings.quality} onChange={(quality) => update({ quality })}
+                options={[{ value: 'auto', label: 'Auto' }, { value: 'low', label: 'Battery saver' }, { value: 'high', label: 'High' }]} />
+            </Row>
+            <Row title="Reduce motion" hint={prefersReduced ? 'On because your device asks for reduced motion.' : 'Pauses rain, snow, drifting clouds and lightning.'}>
+              <Switch on={reduced} disabled={prefersReduced} label="Reduce motion"
+                onChange={() => update({ motion: settings.motion === 'reduced' ? 'auto' : 'reduced' })} />
+            </Row>
+          </Section>
+
+          <Section id="set-sound" icon={Volume2} title="Sound" desc="Ambient audio that follows the weather.">
+            <Row title="Thunder" hint="A distant rumble after each lightning strike during storms.">
+              <Switch on={settings.thunderSound} onChange={toggleThunder} label="Thunder sound" />
+            </Row>
+            <Row title="Volume">
+              <label className="volume">
+                <Volume2 size={16} aria-hidden="true" />
+                <input type="range" min="0" max="1" step="0.05" value={settings.thunderVolume} disabled={!settings.thunderSound}
+                  onChange={(e) => update({ thunderVolume: Number(e.target.value) })} aria-label="Thunder volume"
+                  style={{ '--fill': `${settings.thunderVolume * 100}%` }} />
+              </label>
+              <button className="btn btn-ghost" disabled={!settings.thunderSound}
+                onClick={() => { unlockThunder(); setTimeout(() => playThunder(settings.thunderVolume), 60) }}>
+                <Play size={13} aria-hidden="true" /> Preview
+              </button>
+            </Row>
+          </Section>
+
+          <Section id="set-preview" icon={Clapperboard} title="Scene preview"
+            desc="See how EUTOPIA looks in other weather. Only the scenery changes; every reading stays live.">
+            <div className="set-row stack">
+              <div className="set-label">
+                <h3>Scene</h3>
+                <p>{sim.env ? <>Previewing <strong>{sceneName(sim.env)}</strong>. Live weather is {liveLabel ? liveLabel.toLowerCase() : 'unavailable'}.</> : `Showing the live sky${liveLabel ? ` · ${liveLabel}` : ''}.`}</p>
+              </div>
+              <div className="scene-grid" role="radiogroup" aria-label="Scene">
+                <button role="radio" aria-checked={!sim.env} className={!sim.env ? 'active live' : 'live'} onClick={() => setSim({ env: null, time: 'day' })}>
+                  <Radio size={16} strokeWidth={1.6} aria-hidden="true" /><span>Live</span>
+                </button>
+                {ENVIRONMENTS.map((id) => (
+                  <button key={id} role="radio" aria-checked={sim.env === id} className={sim.env === id ? 'active' : ''}
+                    onClick={() => setSim((s) => ({ ...s, env: id }))} title={sceneName(id)} aria-label={sceneName(id)}>
+                    <WeatherGlyph env={id} size={16} /><span>{SHORT_NAMES[id] || sceneName(id)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Row title="Time of day" hint="Used while previewing a scene.">
+              <Segmented label="Preview time of day" value={sim.time} onChange={(time) => setSim((s) => ({ ...s, time }))}
+                options={[{ value: 'day', label: 'Day' }, { value: 'night', label: 'Night' }, { value: 'auto', label: 'Match live' }]} />
+              {sim.env && (
+                <button className="btn btn-ghost" onClick={() => setSim({ env: null, time: 'day' })}><RotateCcw size={13} aria-hidden="true" /> Back to live</button>
+              )}
+            </Row>
+          </Section>
+
+          <Section id="set-privacy" icon={ShieldCheck} title="Privacy & data" desc="Everything EUTOPIA remembers stays in this browser.">
+            <Row title="Device location" hint="Used only to look up the weather where you are. Your places and preferences are saved in this browser, not in an account." />
+            <Row title="Saved data" hint="Your location, recent searches, favourites and preferences.">
+              {confirmClear ? (
+                <>
+                  <span className="set-confirm">Clear everything and reload?</span>
+                  <button className="btn btn-ghost" onClick={() => setConfirmClear(false)}>Cancel</button>
+                  <button className="btn btn-danger" onClick={() => { clearAll(); window.location.reload() }}>
+                    <Trash2 size={14} aria-hidden="true" /> Clear
+                  </button>
+                </>
+              ) : (
+                <button className="btn btn-ghost" onClick={() => setConfirmClear(true)}><Trash2 size={14} aria-hidden="true" /> Clear saved data</button>
+              )}
+            </Row>
+          </Section>
+
+          <Section id="set-about" icon={Info} title="About">
+            <Row title="EUTOPIA" hint="Experience the weather, don’t just forecast it.">
+              <span className="set-version">Version {pkg.version}</span>
+            </Row>
+            <Row title="Weather data" hint="OpenWeather · Open-Meteo (CC BY 4.0) · RainViewer radar · Map © OpenStreetMap contributors · Music previews via iTunes" />
+          </Section>
         </div>
-        <Row title="Simulated time of day" hint="Applies only while simulating. Thunderstorms and golden hour look the same day or night.">
-          <Segmented label="Simulated time of day" value={sim.time} onChange={(time) => setSim((s) => ({ ...s, time }))}
-            options={[{ value: 'day', label: 'Day' }, { value: 'night', label: 'Night' }, { value: 'auto', label: 'Match live' }]} />
-        </Row>
-      </section>
-
-      <section className="panel glass" aria-label="Location">
-        <header className="panel-head"><h2>Location</h2></header>
-        <Row title={location ? placeName(data?.location || location) || 'Current location' : 'No location selected'}
-          hint={geo.message || (location?.isGeo ? 'Detected from your device.' : 'Chosen manually.')}>
-          <button className="btn btn-ghost" onClick={onLocate} disabled={geo.status === 'locating'}>
-            <LocateFixed size={14} aria-hidden="true" /> {geo.status === 'locating' ? 'Locating…' : 'Use my location'}
-          </button>
-          <button className="btn btn-ghost" onClick={onSearch}><Search size={14} aria-hidden="true" /> Search city</button>
-        </Row>
-      </section>
-
-      <section className="panel glass" aria-label="Units and updates">
-        <header className="panel-head"><h2>Units &amp; updates</h2></header>
-        <Row title="Units">
-          <Segmented label="Units" value={settings.units} onChange={(units) => update({ units })}
-            options={[{ value: 'metric', label: '°C · km/h' }, { value: 'imperial', label: '°F · mph' }]} />
-        </Row>
-        <Row title="Clock">
-          <Segmented label="Clock format" value={settings.h12} onChange={(h12) => update({ h12 })}
-            options={[{ value: false, label: '24-hour' }, { value: true, label: '12-hour' }]} />
-        </Row>
-        <Row title="Refresh interval" hint="How often live weather is re-fetched while the tab is visible.">
-          <Segmented label="Refresh interval" value={settings.refreshMin} onChange={(refreshMin) => update({ refreshMin })}
-            options={[5, 10, 15, 30, 60].map((m) => ({ value: m, label: `${m} min` }))} />
-        </Row>
-      </section>
-
-      <section className="panel glass" aria-label="Sound and motion">
-        <header className="panel-head"><h2>Sound &amp; motion</h2></header>
-        <Row title="Thunder sound" hint="Plays a rumble after each lightning strike. Off by default.">
-          <button className={`switch${settings.thunderSound ? ' on' : ''}`} role="switch" aria-checked={settings.thunderSound} onClick={toggleThunder} aria-label="Thunder sound"><span /></button>
-        </Row>
-        <Row title="Thunder volume">
-          <label className="volume">
-            <Volume2 size={16} aria-hidden="true" />
-            <input type="range" min="0" max="1" step="0.05" value={settings.thunderVolume} disabled={!settings.thunderSound}
-              onChange={(e) => update({ thunderVolume: Number(e.target.value) })} aria-label="Thunder volume"
-              style={{ '--fill': `${settings.thunderVolume * 100}%` }} />
-          </label>
-          <button className="btn btn-ghost" disabled={!settings.thunderSound} onClick={() => { unlockThunder(); setTimeout(() => playThunder(settings.thunderVolume), 60) }}>Test</button>
-        </Row>
-        <Row title="Animation quality" hint="Auto lowers particle counts and resolution on phones and tablets.">
-          <Segmented label="Animation quality" value={settings.quality} onChange={(quality) => update({ quality })}
-            options={[{ value: 'auto', label: 'Auto' }, { value: 'low', label: 'Low' }, { value: 'high', label: 'High' }]} />
-        </Row>
-        <Row title="Reduce motion" hint={prefersReduced ? 'Your system asks for reduced motion, so it is always on.' : 'Freezes particles, drifting clouds and lightning.'}>
-          <button className={`switch${settings.motion === 'reduced' || prefersReduced ? ' on' : ''}`} role="switch" disabled={prefersReduced}
-            aria-checked={settings.motion === 'reduced' || prefersReduced} aria-label="Reduce motion"
-            onClick={() => update({ motion: settings.motion === 'reduced' ? 'auto' : 'reduced' })}><span /></button>
-        </Row>
-      </section>
-
-      <section className="panel glass" aria-label="Data sources">
-        <header className="panel-head"><h2>Data sources</h2></header>
-        <ul className="sources">
-          <li><i className={`dot ${waTone}`} /><div><strong>WeatherAPI.com</strong><span>Search, current conditions, forecast · {waText}</span></div></li>
-          <li><i className={`dot ${owTone}`} /><div><strong>OpenWeather</strong><span>Current conditions, city search · {owText}</span></div></li>
-          <li><i className={`dot ${data?.sources.forecast ? 'ok' : data ? 'warn' : 'idle'}`} /><div><strong>Open-Meteo</strong><span>Place search, hourly &amp; 7-day forecast, UV index (no key required)</span></div></li>
-          <li><i className="dot idle" /><div><strong>RainViewer</strong><span>Precipitation radar on the Weather Map</span></div></li>
-          <li><i className="dot idle" /><div><strong>iTunes Search</strong><span>Track search, artwork and 30-second previews</span></div></li>
-        </ul>
-        <Row title="Saved data" hint="Removes your saved location, recent places and preferences from this browser.">
-          <button className="btn btn-ghost" onClick={() => { clearAll(); window.location.reload() }}><Trash2 size={14} aria-hidden="true" /> Clear &amp; reload</button>
-        </Row>
-      </section>
+      </div>
     </div>
   )
 }

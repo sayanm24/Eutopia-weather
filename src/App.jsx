@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { FlaskConical, WifiOff, TriangleAlert, Info, X, RotateCw, Search, LocateFixed, Loader2, CloudOff } from 'lucide-react'
+import { FlaskConical, WifiOff, TriangleAlert, RotateCw, Search, LocateFixed, Loader2, CloudOff } from 'lucide-react'
 import Atmosphere from './components/WeatherAnimations/Atmosphere.jsx'
 import Navigation, { Logo } from './components/Navigation/Navigation.jsx'
 import LocationSearch from './components/LocationSearch/LocationSearch.jsx'
@@ -60,7 +60,6 @@ export default function App() {
   const { data } = weather
   const [view, setView] = useState('home')
   const [searchFocus, setSearchFocus] = useState(0) // bump to focus the search bar
-  const [noticeDismissed, setNoticeDismissed] = useState(false)
 
   // Re-run classification every minute so sunrise / sunset / nightfall arrive on time.
   const [minute, setMinute] = useState(0)
@@ -127,7 +126,6 @@ export default function App() {
     )
   }
 
-  const owNotice = data?.notices.openWeather
   const updatedAt = data ? fmt.time(Math.floor(data.fetchedAt / 1000), data.tzOffset, settings.h12) : null
 
   return (
@@ -164,20 +162,6 @@ export default function App() {
               <TriangleAlert size={15} aria-hidden="true" />
               <span>Couldn’t refresh: {weather.error.message} Showing data from {updatedAt}.</span>
               <button className="btn btn-ghost" onClick={weather.refresh}><RotateCw size={13} aria-hidden="true" /> Retry</button>
-            </div>
-          )}
-          {owNotice && !noticeDismissed && (
-            <div className="banner">
-              <Info size={15} aria-hidden="true" />
-              <span>
-                {owNotice === 'invalid-key'
-                  ? 'OpenWeather rejected the API key (new keys can take a couple of hours to activate).'
-                  : owNotice === 'rate-limit'
-                    ? 'OpenWeather rate limit reached.'
-                    : 'OpenWeather is unreachable right now.'}
-                {' '}Current conditions are live from Open-Meteo instead.
-              </span>
-              <button className="icon-btn" onClick={() => setNoticeDismissed(true)} aria-label="Dismiss"><X size={15} /></button>
             </div>
           )}
         </div>
