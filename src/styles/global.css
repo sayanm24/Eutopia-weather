@@ -338,23 +338,6 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .mini-info small { color: var(--text-3); font-size: 12.5px; }
 .mini-bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); transition: width 0.3s linear; }
 
-/* ───────── Radar ───────── */
-.radar-frame { position: relative; overflow: hidden; height: min(66vh, 640px); min-height: 380px; padding: 0; }
-.radar-map { position: absolute; inset: 0; background: #0b0f17; border-radius: inherit; z-index: 0; }
-.radar-zoom { position: absolute; top: 14px; right: 14px; z-index: 500; display: grid; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(8, 12, 24, 0.72); border: 1px solid var(--line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-.radar-status { position: absolute; z-index: 500; top: 14px; left: 14px; display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 14px; font-size: 13.5px; background: rgba(8, 12, 24, 0.8); border: 1px solid var(--line); }
-.radar-timeline { position: absolute; z-index: 500; left: 14px; right: 14px; bottom: 26px; display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border-radius: 999px; }
-.radar-time { display: grid; text-align: right; min-width: 74px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.radar-time small { color: var(--text-3); font-size: 11px; }
-.radar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 4px; font-size: 12px; color: var(--text-2); }
-.radar-legend i { width: 160px; height: 6px; border-radius: 6px; background: linear-gradient(90deg, #8ee6f5, #2f9bf0, #1c4fd8, #f2e94e, #f29c3c, #e8433a, #b61d6a); }
-.radar-legend .fineprint { flex-basis: 100%; }
-.leaflet-container { font-family: var(--font); background: #10141c; }
-/* Dark treatment for the OpenStreetMap base layer so radar colours stand out. */
-.radar-base { filter: invert(1) hue-rotate(190deg) saturate(0.35) brightness(0.82) contrast(0.95); }
-.leaflet-control-attribution { background: rgba(8, 12, 24, 0.7) !important; color: rgba(255, 255, 255, 0.6) !important; font-size: 10px !important; }
-.leaflet-control-attribution a { color: rgba(255, 255, 255, 0.82) !important; }
-
 /* ───────── Settings ───────── */
 .set-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; }
 .set-nav { position: sticky; top: calc(var(--nav-h) + 16px); display: grid; gap: 2px; padding: 8px; border-radius: 18px; }
@@ -453,8 +436,6 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
   .track { grid-template-columns: 44px minmax(0, 1fr); }
   .track-album { display: none; }
   .music-search .btn { padding: 8px 12px; }
-  .radar-frame { height: 62vh; }
-  .radar-timeline { gap: 10px; }
   .banner { flex-wrap: wrap; }
   .set-card { padding: 2px 16px; }
   .set-nav { margin: 0 -16px; padding: 8px 12px; gap: 2px; justify-content: space-between; }

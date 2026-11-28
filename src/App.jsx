@@ -14,9 +14,10 @@ import { useWeather } from './hooks/useWeather.js'
 import { classifyCurrent } from './engines/weatherClassifier.js'
 import { resolveTheme, applyPalette } from './engines/weatherThemeEngine.js'
 import * as fmt from './utils/format.js'
+import { coordLabel } from './utils/location.js'
 
-// Leaflet is only needed on the map view, so it loads on demand.
-const WeatherRadar = lazy(() => import('./components/WeatherRadar/WeatherRadar.jsx'))
+// The 3D weather map (MapLibre GL) is only needed on the map view, so it loads on demand.
+const WeatherMap = lazy(() => import('./components/WeatherMap/WeatherMap.jsx'))
 // The interactive forecast (and its chart library) also loads on demand.
 const ForecastView = lazy(() => import('./components/WeatherDashboard/ForecastView.jsx'))
 
@@ -114,8 +115,11 @@ export default function App() {
     ))
   } else if (view === 'map') {
     content = (
-      <Suspense fallback={<div className="view"><div className="skeleton sk-panel" style={{ height: '60vh' }} /></div>}>
-        <WeatherRadar location={data?.location || location} h12={settings.h12} />
+      <Suspense fallback={<div className="wmap"><div className="skeleton sk-panel" style={{ height: '100%' }} /></div>}>
+        <WeatherMap
+          location={data?.location || location} h12={settings.h12}
+          onOpenForecast={(lat, lon) => { setLocation({ lat, lon, name: null, isCoords: true, label: coordLabel(lat, lon) }); changeView('forecast') }}
+        />
       </Suspense>
     )
   } else if (view === 'music') {
@@ -142,7 +146,7 @@ export default function App() {
         )}
       />
 
-      <main>
+      <main className={view === 'map' ? 'main-map' : undefined}>
         <div className="banners" aria-live="polite">
           {simulated && (
             <div className="banner banner-sim">
@@ -181,7 +185,7 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {view !== 'music' && <MiniPlayer onOpen={() => changeView('music')} />}
+      {view !== 'music' && view !== 'map' && <MiniPlayer onOpen={() => changeView('music')} />}
     </div>
   )
 }
