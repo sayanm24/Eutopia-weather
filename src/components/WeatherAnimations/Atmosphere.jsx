@@ -4,7 +4,7 @@ import { playThunder } from '../../audio/thunder.js'
 import { useSettings } from '../../hooks/useSettings.jsx'
 
 /** Full-screen living sky. Receives scene parameters and eases toward them. */
-export default function Atmosphere({ scene }) {
+export default function Atmosphere({ scene, paused = false }) {
   const canvasRef = useRef(null)
   const engineRef = useRef(null)
   const { settings, lowPower, reducedMotion } = useSettings()
@@ -30,9 +30,10 @@ export default function Atmosphere({ scene }) {
 
   useEffect(() => { engineRef.current?.setTarget(scene) }, [scene])
   useEffect(() => { engineRef.current?.setOptions({ lowPower, reducedMotion }) }, [lowPower, reducedMotion])
+  useEffect(() => { engineRef.current?.setPaused(paused) }, [paused])
 
   return (
-    <div className="atmosphere" aria-hidden="true">
+    <div className="atmosphere" aria-hidden="true" style={paused ? { visibility: 'hidden' } : undefined}>
       <canvas ref={canvasRef} />
       <div className="atmosphere-scrim" />
     </div>

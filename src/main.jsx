@@ -14,3 +14,8 @@ createRoot(document.getElementById('root')).render(
     </PlayerProvider>
   </SettingsProvider>,
 )
+
+// Installable app: register the service worker in production builds only (dev keeps hot reload clean).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
+}

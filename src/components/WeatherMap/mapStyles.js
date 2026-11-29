@@ -1,5 +1,5 @@
 // Base maps: Esri satellite imagery, a hybrid (imagery + labels), and OpenFreeMap vector maps.
-// All keyless. Terrain uses the open AWS Terrarium elevation tiles.
+// All keyless. 3D means the globe projection (as on Windy); there is no terrain relief.
 
 const OFM = 'https://tiles.openfreemap.org/styles/'
 const vectorCache = new Map()
@@ -29,19 +29,10 @@ const SATELLITE = {
   attribution: 'Imagery © <a href="https://www.esri.com/">Esri</a>, Maxar, Earthstar Geographics',
 }
 
-const DEM = (id) => ({
-  type: 'raster-dem',
-  tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-  encoding: 'terrarium',
-  tileSize: 256,
-  maxzoom: 14,
-  ...(id === 'dem' ? { attribution: 'Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>' } : {}),
-})
-
 const LABEL_PAINT = { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0, 0, 0, 0.8)', 'text-halo-width': 1.4 }
 
 /** Full style for a base map. Weather overlays are added separately after the style loads. */
-export async function buildStyle(id, { globe, terrain }) {
+export async function buildStyle(id, { globe }) {
   let style
   if (id === 'satellite' || id === 'hybrid') {
     style = {
@@ -77,15 +68,6 @@ export async function buildStyle(id, { globe, terrain }) {
     'horizon-fog-blend': 0.6,
     'fog-ground-blend': 0.4,
     'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0],
-  }
-  style.sources.dem = DEM('dem')
-  style.sources['dem-shade'] = DEM('dem-shade')
-  if (terrain) {
-    style.terrain = { source: 'dem', exaggeration: 1.5 }
-    const firstSymbol = style.layers.find((l) => l.type === 'symbol')?.id
-    const shade = { id: 'hillshade', type: 'hillshade', source: 'dem-shade', paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#0a0f1e' } }
-    const at = firstSymbol ? style.layers.findIndex((l) => l.id === firstSymbol) : style.layers.length
-    style.layers.splice(at, 0, shade)
   }
   return style
 }

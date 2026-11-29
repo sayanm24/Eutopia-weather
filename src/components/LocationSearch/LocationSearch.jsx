@@ -2,12 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Search, X, LocateFixed, MapPin, History, Star, Loader2, Crosshair } from 'lucide-react'
 import { searchLocations } from '../../services/weatherApi.js'
+import { isNonLatin } from '../../services/placesApi.js'
 import { locKey, sameLoc } from '../../utils/location.js'
 
 const DEBOUNCE_MS = 300
 
-const regionLine = (r) =>
-  r.isCoords ? 'Coordinates' : [r.admin, r.countryName || r.country].filter(Boolean).join(', ')
+const regionLine = (r) => {
+  if (r.isCoords) return 'Coordinates'
+  const where = [r.admin, r.countryName || r.country].filter(Boolean).join(', ')
+  return r.kind ? `${r.kind} · ${where}` : where
+}
 
 /**
  * Global location search: an always-visible glass search bar with debounced,
@@ -15,7 +19,7 @@ const regionLine = (r) =>
  * "use my location" button.
  */
 export default function LocationSearch({
-  onSelect, onLocate, geo, recents, favourites, currentLabel, busy, focusSignal,
+  onSelect, onLocate, geo, recents, favourites, currentLabel, busy, focusSignal, near,
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -27,6 +31,9 @@ export default function LocationSearch({
   const inputRef = useRef(null)
   const listRef = useRef(null)
   const typed = query.trim()
+  // Bias towards where the user is, without re-running a search when the location changes.
+  const nearRef = useRef(near)
+  nearRef.current = near
 
   // Other parts of the app ("Search for a city" buttons) can focus the bar.
   useEffect(() => {
@@ -48,7 +55,7 @@ export default function LocationSearch({
     setStatus('loading')
     const timer = setTimeout(async () => {
       try {
-        const list = await searchLocations(typed, { signal: ctrl.signal })
+        const list = await searchLocations(typed, { signal: ctrl.signal, near: nearRef.current })
         if (ctrl.signal.aborted) return
         setResults(list)
         setStatus('done')
@@ -61,7 +68,7 @@ export default function LocationSearch({
           : err.message || 'Search failed. Please try again.')
         setStatus('error')
       }
-    }, DEBOUNCE_MS)
+    }, isNonLatin(typed) ? 700 : DEBOUNCE_MS) // native-script search uses Nominatim: wait for a typing pause
     return () => { clearTimeout(timer); ctrl.abort() }
   }, [typed])
 
@@ -82,7 +89,7 @@ export default function LocationSearch({
   }, [active])
 
   const choose = (loc) => {
-    const { label, isCoords, countryName, ...rest } = loc
+    const { label, isCoords, countryName, kind, ...rest } = loc
     onSelect({ ...rest, country: rest.country || countryName || null, isGeo: false })
     setQuery('')
     setOpen(false)
@@ -125,7 +132,7 @@ export default function LocationSearch({
             onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
             onFocus={() => setOpen(true)}
             onKeyDown={onKeyDown}
-            placeholder={open || !currentLabel ? 'Search any place, or lat, lon' : currentLabel}
+            placeholder={open || !currentLabel ? 'Search any city, village, area or PIN code' : currentLabel}
             role="combobox" aria-expanded={open} aria-controls="loc-listbox" aria-autocomplete="list"
             aria-activedescendant={active >= 0 ? `loc-opt-${active}` : undefined}
             aria-label="Search for a location" autoComplete="off" spellCheck="false" enterKeyHint="search"
@@ -183,12 +190,12 @@ export default function LocationSearch({
             {status === 'loading' && results.length === 0 && <p className="loc-note"><Loader2 size={14} className="spin" aria-hidden="true" /> Searching…</p>}
             {noMatches && (
               <p className="loc-note" role="status">
-                We couldn’t find “{typed}”. Check the spelling, try a nearby town, or enter coordinates like 22.57, 88.36.
+                We couldn’t find “{typed}”. Check the spelling, add the district or state (e.g. “Andheri, Mumbai”), try the PIN code, or enter coordinates like 22.57, 88.36.
               </p>
             )}
             {status === 'error' && <p className="loc-note" role="alert">{error}</p>}
             {typed.length < 2 && groups.length === 0 && (
-              <p className="loc-note">Type a city, town, region or country — or coordinates such as 35.68, 139.69.</p>
+              <p className="loc-note">Type any city, town, village, neighbourhood, landmark or PIN code — in English or your language — or coordinates such as 22.57, 88.36.</p>
             )}
             {geo.message && typed.length < 2 && <p className="loc-note">{geo.message}</p>}
           </motion.div>

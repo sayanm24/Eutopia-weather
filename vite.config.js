@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { proxyRoutes } from './server/routes.js'
+import { createGridHandler } from './server/gridCache.js'
 
 export default defineConfig(({ mode }) => {
   // Load every variable (no prefix filter) for the proxy only. Nothing here is exposed to client code.
@@ -9,8 +10,15 @@ export default defineConfig(({ mode }) => {
   for (const r of proxyRoutes(env)) {
     proxy[r.prefix] = { target: r.target, changeOrigin: true, rewrite: r.rewrite }
   }
+  // Cached, lattice-aligned map grids (/api/grid): the same handler as the production server.
+  const grid = createGridHandler(env)
+  const gridCache = {
+    name: 'eutopia-grid-cache',
+    configureServer: (server) => { server.middlewares.use(grid) },
+    configurePreviewServer: (server) => { server.middlewares.use(grid) },
+  }
   return {
-    plugins: [react()],
+    plugins: [react(), gridCache],
     // A boolean only (never the key itself): lets the client skip WeatherAPI.com when no key is configured.
     define: { __WEATHERAPI_ENABLED__: JSON.stringify(Boolean(env.WEATHERAPI_KEY || env.VITE_WEATHERAPI_KEY)) },
     server: { proxy },

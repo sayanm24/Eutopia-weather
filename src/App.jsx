@@ -134,14 +134,14 @@ export default function App() {
 
   return (
     <div className="app">
-      <Atmosphere scene={resolved.scene} />
+      <Atmosphere scene={resolved.scene} paused={view === 'map'} />
       <Navigation
         view={view} onChange={changeView}
         search={(
           <LocationSearch
             onSelect={setLocation} onLocate={locate} geo={geo}
             recents={recents} favourites={favourites}
-            currentLabel={data?.location.name} busy={weather.status === 'loading'} focusSignal={searchFocus}
+            currentLabel={data?.location.name} near={data?.location} busy={weather.status === 'loading'} focusSignal={searchFocus}
           />
         )}
       />

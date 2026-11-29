@@ -28,6 +28,44 @@ function sampleAt(arr, off, nx, ny, fx, fy) {
   return wsum > 0.25 ? sum / wsum : NaN
 }
 
+/**
+ * Index of the nearest grid node (within 2 cells) that has a value. Used for coastal water, where the
+ * surrounding grid points may all lie on land and carry no marine data.
+ */
+function nearestValid(arr, off, nx, ny, fx, fy) {
+  const ci = Math.round(fx); const cj = Math.round(fy)
+  let best = -1; let bestD = Infinity
+  for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+    const i = ci + di; const j = cj + dj
+    if (i < 0 || j < 0 || i >= nx || j >= ny) continue
+    const k = j * nx + i
+    if (Number.isNaN(arr[off + k])) continue
+    const d = (i - fx) ** 2 + (j - fy) ** 2
+    if (d < bestD) { bestD = d; best = k }
+  }
+  return best
+}
+
+const gridCoords = (grid, lng, lat) => {
+  let x = lng
+  while (x < grid.w) x += 360
+  while (x > grid.w + 360) x -= 360
+  return [((x - grid.w) / (grid.e - grid.w)) * (grid.nx - 1), ((lat - grid.s) / (grid.n - grid.s)) * (grid.ny - 1)]
+}
+
+/** Vector from the nearest valid node — the coastal fallback for ocean particles. */
+export function nearestVector(grid, speedVar, dirVar, t, lng, lat) {
+  const [fx, fy] = gridCoords(grid, lng, lat)
+  if (fx < -0.5 || fy < -0.5 || fx > grid.nx - 0.5 || fy > grid.ny - 0.5) return null
+  const off = t * grid.nx * grid.ny
+  const k = nearestValid(grid.data[speedVar], off, grid.nx, grid.ny, fx, fy)
+  if (k < 0) return null
+  const s = grid.data[speedVar][off + k]; const d = grid.data[dirVar][off + k]
+  if (Number.isNaN(d)) return null
+  const r = (d * Math.PI) / 180
+  return { u: -Math.sin(r) * s, v: -Math.cos(r) * s, speed: s }
+}
+
 /** Value of `varName` at a lng/lat for time index t. */
 export function sample(grid, varName, t, lng, lat) {
   const arr = grid?.data?.[varName]
@@ -74,7 +112,7 @@ let canvas = null
  * Colour image of one variable at time t, in Web Mercator rows so MapLibre places it exactly.
  * Returns { url, coordinates } for an image source.
  */
-export function renderField(grid, varName, t, palette, maxWidth = 1024) {
+export function renderField(grid, varName, t, palette, maxWidth = 1024, { mask = null } = {}) {
   const arr = grid.data[varName]
   const n = Math.min(MAX_LAT, grid.n); const s = Math.max(-MAX_LAT, grid.s)
   const spanX = grid.e - grid.w
@@ -88,15 +126,22 @@ export function renderField(grid, varName, t, palette, maxWidth = 1024) {
   const px = img.data
   const off = t * grid.nx * grid.ny
   const fxs = new Float32Array(W)
-  for (let x = 0; x < W; x++) fxs[x] = ((x + 0.5) / W) * (grid.nx - 1)
+  const lngs = new Float32Array(W)
+  for (let x = 0; x < W; x++) { fxs[x] = ((x + 0.5) / W) * (grid.nx - 1); lngs[x] = grid.w + (spanX * (x + 0.5)) / W }
   const rgba = [0, 0, 0, 0]
   for (let y = 0; y < H; y++) {
     const lat = fromMerc(mercTop + ((mercBot - mercTop) * (y + 0.5)) / H)
     const fy = ((lat - grid.s) / (grid.n - grid.s)) * (grid.ny - 1)
     for (let x = 0; x < W; x++) {
-      const v = sampleAt(arr, off, grid.nx, grid.ny, fxs[x], fy)
-      colorAt(palette, v, rgba)
       const k = (y * W + x) * 4
+      // Ocean-only layers: land is drawn flat grey (as on Windy) instead of smeared coastal values.
+      if (mask && mask.isLand(lngs[x], lat)) { px[k] = 96; px[k + 1] = 100; px[k + 2] = 108; px[k + 3] = 245; continue }
+      let v = sampleAt(arr, off, grid.nx, grid.ny, fxs[x], fy)
+      if (mask && Number.isNaN(v)) {
+        const n = nearestValid(arr, off, grid.nx, grid.ny, fxs[x], fy)
+        if (n >= 0) v = arr[off + n]
+      }
+      colorAt(palette, v, rgba)
       px[k] = rgba[0]; px[k + 1] = rgba[1]; px[k + 2] = rgba[2]; px[k + 3] = rgba[3]
     }
   }

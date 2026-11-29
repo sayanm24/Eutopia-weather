@@ -9,6 +9,7 @@
 import * as wa from './weatherApiCom.js'
 import * as ow from './openWeatherApi.js'
 import * as om from './openMeteoApi.js'
+import * as places from './placesApi.js'
 import { ApiError } from './http.js'
 import { coordLabel, locKey, parseCoordinates } from '../utils/location.js'
 
@@ -118,7 +119,7 @@ async function viaOpenWeather(location) {
   }
 }
 
-export async function fetchWeather(location) {
+async function fetchFromProviders(location) {
   if (wa.usable()) {
     try {
       return await viaWeatherApi(location)
@@ -128,6 +129,16 @@ export async function fetchWeather(location) {
     }
   }
   return viaOpenWeather(location)
+}
+
+export async function fetchWeather(location) {
+  // A bare point (GPS fix, map tap, typed coordinates) is named after the nearest OSM village / town /
+  // neighbourhood, looked up in parallel with the weather so it adds no wait.
+  const naming = location.name ? null : places.reversePlace(location.lat, location.lon).catch(() => null)
+  const result = await fetchFromProviders(location)
+  const place = naming && await naming
+  if (place) result.location = { ...result.location, name: place.name, admin: place.admin, country: place.country || place.countryName }
+  return result
 }
 
 // ───────── Location search ─────────
@@ -160,7 +171,7 @@ const dedupe = (list) => {
  * "City, Country/Region" ("London, UK") and coordinates ("22.57, 88.36").
  * Pass an AbortSignal to cancel a request that has been superseded.
  */
-export async function searchLocations(query, { signal } = {}) {
+export async function searchLocations(query, { signal, near } = {}) {
   const q = query.trim()
 
   const coords = parseCoordinates(q)
@@ -174,7 +185,15 @@ export async function searchLocations(query, { signal } = {}) {
   let results = []
   let failure = null
 
-  if (wa.usable()) {
+  // OpenStreetMap first: it has every village, hamlet, neighbourhood, PIN code and landmark worldwide.
+  // Native-script names (कोलकाता, কলকাতা) go to Nominatim, which indexes them; Photon is the fallback.
+  const native = places.isNonLatin(q)
+  for (const search of native ? [places.searchPlacesNative, places.searchPlaces] : [places.searchPlaces]) {
+    if (results.length) break
+    try { results = await search(q, { signal, near }) } catch (err) { if (fatal(err)) throw err; failure = err }
+  }
+
+  if (!results.length && wa.usable()) {
     try { results = await wa.search(q, { signal }) } catch (err) { if (fatal(err)) throw err }
   }
 
@@ -189,7 +208,7 @@ export async function searchLocations(query, { signal } = {}) {
       results = narrowed.length ? narrowed : found
     } catch (err) {
       if (fatal(err)) throw err
-      failure = err
+      failure = failure || err
     }
   }
 
@@ -200,6 +219,7 @@ export async function searchLocations(query, { signal } = {}) {
     }
   }
 
+  if (results.length) failure = null
   if (!results.length && failure) throw failure // a real failure, not "no matches" — don't cache it
 
   results = dedupe(results).slice(0, 8)

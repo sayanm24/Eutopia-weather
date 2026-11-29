@@ -4,8 +4,10 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { proxyRoutes } from './routes.js'
+import { createGridHandler } from './gridCache.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
@@ -20,6 +22,7 @@ if (fs.existsSync(envFile)) {
 }
 
 const routes = proxyRoutes(process.env)
+const grid = createGridHandler(process.env)
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -28,6 +31,7 @@ const MIME = {
 
 const server = http.createServer(async (req, res) => {
   try {
+    if (await grid(req, res)) return
     const route = routes.find((r) => req.url.startsWith(r.prefix + '/'))
     if (route) {
       if (req.method !== 'GET') { res.writeHead(405).end(); return }
@@ -46,8 +50,17 @@ const server = http.createServer(async (req, res) => {
     if (!file.startsWith(dist)) { res.writeHead(403).end(); return }
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(dist, 'index.html')
     if (!fs.existsSync(file)) { res.writeHead(404).end('Run "npm run build" first.'); return }
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' })
-    fs.createReadStream(file).pipe(res)
+    const ext = path.extname(file)
+    const headers = { 'content-type': MIME[ext] || 'application/octet-stream' }
+    // Hashed build files never change → cache for a year; everything else revalidates (sw.js, index.html).
+    headers['cache-control'] = urlPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+    // Gzip text on the fly: the map bundle shrinks ~1.1 MB → ~0.3 MB, which matters on mobile data.
+    const zip = ['.js', '.css', '.html', '.json', '.svg', '.webmanifest'].includes(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')
+    if (zip) { headers['content-encoding'] = 'gzip'; headers.vary = 'Accept-Encoding' }
+    res.writeHead(200, headers)
+    const stream = fs.createReadStream(file)
+    if (zip) stream.pipe(zlib.createGzip({ level: 6 })).pipe(res)
+    else stream.pipe(res)
   } catch (err) {
     res.writeHead(502, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ cod: 502, message: 'Upstream request failed' }))

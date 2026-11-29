@@ -138,3 +138,17 @@ main.main-map > .banners:empty { display: none; }
   .wm-chip span { display: none; }
   .wm-chip { padding: 7px 9px; }
 }
+
+/* 2D / 3D view toggle (Windy-style): the active option uses the theme accent. */
+.wm-dim button { min-width: 40px; font-weight: 600; letter-spacing: 0.04em; }
+.wm-dim button.active { background: var(--accent); color: #0b1020; }
+
+/* Phones and tablets: blurred glass over a moving WebGL map forces the GPU to re-blur every frame.
+   Solid tinted panels look nearly the same and keep low-end devices smooth. */
+@media (pointer: coarse), (max-width: 820px) {
+  .wmap .glass, .wmap .glass-strong, .wm-point {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: rgba(var(--glass-rgb), 0.93);
+  }
+  .wmap .maplibregl-ctrl-group { background: rgba(var(--glass-rgb), 0.95); }
+}

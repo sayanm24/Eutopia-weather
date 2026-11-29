@@ -2,15 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
-  Layers, Globe2, Map as MapIcon, Mountain, Maximize, Minimize, Play, Pause, X, Loader2, TriangleAlert, Wind, Spline, ChevronRight,
+  Layers, Maximize, Minimize, Play, Pause, X, Loader2, TriangleAlert, Wind, Spline, ChevronRight,
 } from 'lucide-react'
 import { LAYERS, LEVELS, MODELS, WIND_LAYER, SURFACE_BUNDLE, layerById, isGridLayer, fetchVars, display } from './mapLayers.js'
-import { renderField, sample, vectorAt, isolines, timeIndex, legend } from './field.js'
+import { renderField, sample, vectorAt, nearestVector, isolines, timeIndex, legend } from './field.js'
 import { ParticleLayer } from './particles.js'
 import { BASEMAPS, buildStyle } from './mapStyles.js'
 import PointForecast from './PointForecast.jsx'
 import { fetchGrid, fetchImagery } from '../../services/mapDataApi.js'
 import { useSettings } from '../../hooks/useSettings.jsx'
+import { load, save } from '../../utils/storage.js'
+import { loadLandMask } from './landMask.js'
 
 const EMPTY_IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 const WORLD = [[-180, 85], [180, 85], [180, -85], [-180, -85]]
@@ -55,13 +57,16 @@ function useGrid({ src, vars, model, view, enabled }) {
     let live = true
     let timer = 0
     setState((s) => ({ ...s, status: 'loading', error: null }))
-    fetchGrid({ src, vars, model: src === 'forecast' ? model : null, bbox: view, nx: view.nx, ny: view.ny })
+    fetchGrid({ src, vars, model: src === 'forecast' ? model : null, bbox: view, nx: view.nx, ny: view.ny, max: view.global ? 330 : 300 })
       .then((grid) => { if (live) setState({ grid: { ...grid, global: view.global }, status: 'ready', error: null }) })
       .catch((error) => {
         if (!live) return
+        // Rate limits wait 30 s; passing upstream / network failures retry sooner, backing off to 60 s.
         const limited = error.kind === 'rate-limit'
-        setState((s) => ({ ...s, status: 'error', error: limited ? { message: 'Map data is busy (provider rate limit). Retrying in 30 s…' } : error }))
-        if (limited) timer = setTimeout(() => setRetry((r) => r + 1), 30000)
+        const transient = limited || ['server', 'timeout', 'network'].includes(error.kind)
+        const wait = limited ? 30 : Math.min(60, 8 * 2 ** Math.min(retry, 3))
+        setState((s) => ({ ...s, status: 'error', error: transient ? { message: `${limited ? 'Map data is busy' : 'Map data didn’t load'}. Retrying in ${wait} s…` } : error }))
+        if (transient) timer = setTimeout(() => setRetry((r) => r + 1), wait * 1000)
       })
     return () => { live = false; clearTimeout(timer) }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,8 +85,9 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
   const homeMarker = useRef(null)
 
   const [base, setBase] = useState('satellite')
-  const [globe, setGlobe] = useState(true)
-  const [terrain, setTerrain] = useState(false)
+  // 2D (flat) or 3D (globe), as on Windy. Remembered; phones and tablets start in the lighter 2D view.
+  const [globe, setGlobeState] = useState(() => load('mapGlobe', !lowPower))
+  const setGlobe = (on) => { setGlobeState(on); save('mapGlobe', on) }
   const [layerId, setLayerId] = useState('wind')
   const [level, setLevel] = useState('surface')
   const [model, setModel] = useState('best_match')
@@ -99,8 +105,14 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
   const [point, setPoint] = useState(null)
   const [full, setFull] = useState(false)
   const [mapError, setMapError] = useState(null)
+  const [landMask, setLandMask] = useState(null)
 
   const layer = layerById(layerId)
+  // The coastline mask loads only when an ocean layer is first opened (lazy chunk, ~150 kB gzipped).
+  useEffect(() => {
+    if (layer.src !== 'marine' || landMask) return
+    loadLandMask(lowPower ? 1440 : 2880).then(setLandMask).catch(() => setMapError('Coastline data failed to load.'))
+  }, [layer.src]) // eslint-disable-line react-hooks/exhaustive-deps
   const gridLayer = isGridLayer(layer)
   const lvl = layer.levels ? level : 'surface'
   const vars = useMemo(() => (gridLayer ? layer.vars(lvl) : []), [layer, lvl, gridLayer])
@@ -121,18 +133,30 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
   useEffect(() => {
     let disposed = false
     let map
-    buildStyle(base, { globe, terrain }).then((style) => {
+    buildStyle(base, { globe }).then((style) => {
       if (disposed) return
       map = new maplibregl.Map({
         container: mapEl.current,
         style,
         center: location ? [location.lon, location.lat] : [10, 25],
         zoom: location ? 2.6 : 1.6,
-        maxPitch: 80,
         attributionControl: { compact: true },
+        // Like Windy: north-up, no tilt or rotation (also avoids accidental gestures on phones).
+        maxPitch: 0,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        // Lighter rendering for low-memory phones: fewer pixels, smaller tile cache, no fades or MSAA.
+        ...(lowPower ? {
+          pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+          maxTileCacheSize: 60,
+          fadeDuration: 0,
+          canvasContextAttributes: { antialias: false, powerPreference: 'low-power' },
+        } : {}),
       })
       mapRef.current = map
-      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
+      map.touchZoomRotate.disableRotation()
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
       map.addControl(new maplibregl.ScaleControl({ unit: units === 'imperial' ? 'imperial' : 'metric' }), 'top-left')
       map.on('style.load', () => setStyleGen((g) => g + 1))
       map.on('error', (e) => { if (e?.error?.message && !/tile|Failed to fetch|AbortError/i.test(e.error.message)) setMapError(e.error.message) })
@@ -160,7 +184,7 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Base map / terrain changes rebuild the style; overlays are re-added on style.load.
+  // Base map changes rebuild the style; overlays are re-added on style.load.
   const firstRun = useRef(true)
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return }
@@ -168,15 +192,16 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
     if (!map) return
     let cancelled = false
     // diff:false — always rebuild cleanly; overlays are re-added on style.load.
-    buildStyle(base, { globe, terrain }).then((style) => { if (!cancelled) map.setStyle(style, { diff: false }) }).catch((err) => setMapError(err.message))
-    if (terrain && map.getPitch() < 30) map.easeTo({ pitch: 55, duration: 900 })
-    if (!terrain && map.getPitch() > 0) map.easeTo({ pitch: 0, duration: 700 })
+    buildStyle(base, { globe }).then((style) => { if (!cancelled) map.setStyle(style, { diff: false }) }).catch((err) => setMapError(err.message))
     return () => { cancelled = true }
-  }, [base, terrain]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [base]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const map = mapRef.current
-    if (map && styleGen) map.setProjection({ type: globe ? 'globe' : 'mercator' })
+    if (!map || !styleGen) return
+    map.setProjection({ type: globe ? 'globe' : 'mercator' })
+    // Old trails belong to the other projection: wipe and reseed once the new one has rendered.
+    map.once('idle', () => { particlesRef.current?.clear(); particlesRef.current?.respawnAll() })
   }, [globe, styleGen])
 
   // Weather overlay sources/layers, re-installed after every style load.
@@ -245,10 +270,12 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
     const src = map?.getSource('wx-field')
     if (!src) return
     if (!gridLayer || !main.grid || t < 0) { src.updateImage({ url: EMPTY_IMG, coordinates: WORLD }); return }
-    const { url, coordinates } = renderField(main.grid, vars[0], t, layer.palette, lowPower ? 640 : 1024)
+    const ocean = layer.src === 'marine'
+    if (ocean && !landMask) { src.updateImage({ url: EMPTY_IMG, coordinates: WORLD }); return } // wait for the mask
+    const { url, coordinates } = renderField(main.grid, vars[0], t, layer.palette, lowPower ? 512 : 1024, { mask: ocean ? landMask : null })
     src.updateImage({ url, coordinates })
     map.setPaintProperty('wx-field', 'raster-opacity', base === 'satellite' || base === 'hybrid' ? 0.62 : 0.72)
-  }, [main.grid, t, vars, layer, gridLayer, renderTick, base, lowPower])
+  }, [main.grid, t, vars, layer, gridLayer, renderTick, base, lowPower, landMask])
 
   // Radar / satellite tiles
   useEffect(() => {
@@ -282,10 +309,15 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
     const g = layer.particles ? main.grid : wind.grid
     const [sv, dv] = layer.particles ? vars : WIND_LAYER.vars('surface')
     const ti = timeIndex(g, time)
-    if (!showParticles || reducedMotion || !g || ti < 0 || !g.data[dv]) { pl.setField(null); pl.stop(); return }
-    pl.setField((lng, lat) => vectorAt(g, sv, dv, ti, lng, lat), layer.src === 'marine' ? 'waves' : 'wind')
+    const ocean = layer.src === 'marine'
+    if (!showParticles || reducedMotion || !g || ti < 0 || !g.data[dv] || (ocean && !landMask)) { pl.setField(null); pl.stop(); return }
+    // Waves and swell: particles only on water, with the nearest sea value filling coastal gaps.
+    const field = ocean
+      ? (lng, lat) => vectorAt(g, sv, dv, ti, lng, lat) || nearestVector(g, sv, dv, ti, lng, lat)
+      : (lng, lat) => vectorAt(g, sv, dv, ti, lng, lat)
+    pl.setField(field, ocean ? 'waves' : 'wind', { mask: ocean ? landMask : null })
     pl.start()
-  }, [main.grid, wind.grid, layer, vars, time, showParticles, reducedMotion])
+  }, [main.grid, wind.grid, layer, vars, time, showParticles, reducedMotion, landMask])
 
   // App location → mark it; fly there when it changes (the map already opens centred on it).
   const lastLoc = useRef(location ? `${location.lat},${location.lon}` : '')
@@ -351,12 +383,10 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
           ))}
         </div>
         <span className="wm-sep" />
-        <button className={`wm-chip${globe ? ' on' : ''}`} onClick={() => setGlobe((g) => !g)} aria-pressed={globe} title={globe ? 'Switch to flat map' : 'Switch to 3D globe'}>
-          {globe ? <Globe2 size={15} aria-hidden="true" /> : <MapIcon size={15} aria-hidden="true" />}<span>{globe ? '3D globe' : 'Flat'}</span>
-        </button>
-        <button className={`wm-chip${terrain ? ' on' : ''}`} onClick={() => setTerrain((v) => !v)} aria-pressed={terrain} title="3D terrain relief">
-          <Mountain size={15} aria-hidden="true" /><span>3D terrain</span>
-        </button>
+        <div className="segmented wm-dim" role="radiogroup" aria-label="Map view">
+          <button role="radio" aria-checked={!globe} className={!globe ? 'active' : ''} onClick={() => setGlobe(false)} title="Flat map">2D</button>
+          <button role="radio" aria-checked={globe} className={globe ? 'active' : ''} onClick={() => setGlobe(true)} title="3D globe">3D</button>
+        </div>
         <button className="wm-chip icon" onClick={toggleFull} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen' : 'Full screen'}>
           {full ? <Minimize size={15} /> : <Maximize size={15} />}
         </button>

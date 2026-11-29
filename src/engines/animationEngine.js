@@ -76,8 +76,15 @@ export class AtmosphereEngine {
     if (this.cur) this.render()
   }
 
+  /** Paused while something opaque (the weather map) covers the sky: no frames, no battery drain. */
+  setPaused(paused) {
+    this.paused = paused
+    if (paused) this.stop()
+    else this.start()
+  }
+
   start() {
-    if (this.running || document.hidden) return
+    if (this.running || document.hidden || this.paused) return
     this.running = true
     this.last = performance.now()
     this.schedule()
