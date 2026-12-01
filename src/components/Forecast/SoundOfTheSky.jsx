@@ -2,14 +2,20 @@ import { Play, ArrowRight, ListMusic } from 'lucide-react'
 import { classifyForecast } from '../../engines/weatherClassifier.js'
 import { resolveTheme } from '../../engines/weatherThemeEngine.js'
 import { useForecastExplorer } from '../../hooks/useForecastExplorer.jsx'
+import { buildMusicProfile } from '../../engines/musicMood.js'
 import * as fmt from '../../utils/format.js'
 
 /** Music mood for the selected day: today follows the live sky; other days follow their forecast conditions. */
 export default function SoundOfTheSky({ resolved, onOpenMusic }) {
-  const { day, isToday, tzFor } = useForecastExplorer()
+  const { day, isToday, tzFor, data } = useForecastExplorer()
   const dayName = isToday ? 'Today' : fmt.dayLong(day?.dt, tzFor(day))
   const theme = isToday || !day ? resolved : resolveTheme(classifyForecast(day).env, false)
   const mood = theme.music
+  // Same engine as the Music page: that day's sky, local time and season (midday for future days).
+  const at = isToday || !day ? Date.now() / 1000 : day.dt + 13 * 3600
+  const profile = buildMusicProfile({
+    env: theme.id, current: isToday ? data.current : null, tzOffset: tzFor(day), at, location: data.location,
+  })
 
   return (
     <section className="panel glass mood sky-sound" aria-labelledby="sound-title">
@@ -21,17 +27,17 @@ export default function SoundOfTheSky({ resolved, onOpenMusic }) {
         <div className="mood">
           <h3>{mood.title}</h3>
           <p>{mood.blurb}</p>
-          <ul className="chips">{mood.genres.map((g) => <li key={g}>{g}</li>)}</ul>
+          <ul className="chips">{profile.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
         </div>
         <ul className="sky-mixes" aria-label="Recommended mixes">
-          {mood.mixes.map((m) => (
-            <li key={m.name}><ListMusic size={14} aria-hidden="true" /><span>{m.name}</span><small>{m.query}</small></li>
+          {profile.mixes.map((m) => (
+            <li key={m.id}><ListMusic size={14} aria-hidden="true" /><span>{m.name}</span><small>{m.tags.join(' · ')}</small></li>
           ))}
         </ul>
       </div>
       <button
         className="btn btn-accent"
-        onClick={() => onOpenMusic(isToday ? null : { music: mood, label: `${dayName}’s forecast · ${theme.label}` })}
+        onClick={() => onOpenMusic(isToday ? null : { music: mood, envId: theme.id, at, label: `${dayName}’s forecast · ${theme.label}` })}
       >
         <Play size={15} aria-hidden="true" /> Listen to {isToday ? 'today’s' : `${dayName}’s`} mix <ArrowRight size={15} aria-hidden="true" />
       </button>

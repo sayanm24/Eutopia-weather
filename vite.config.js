@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { proxyRoutes } from './server/routes.js'
 import { createGridHandler } from './server/gridCache.js'
+import { createMusicHandler } from './server/music.js'
 
 export default defineConfig(({ mode }) => {
   // Load every variable (no prefix filter) for the proxy only. Nothing here is exposed to client code.
@@ -12,10 +13,12 @@ export default defineConfig(({ mode }) => {
   }
   // Cached, lattice-aligned map grids (/api/grid): the same handler as the production server.
   const grid = createGridHandler(env)
+  // Music search (/api/music/*): YouTube + Jamendo/Audius, keys server-side.
+  const music = createMusicHandler(env)
   const gridCache = {
     name: 'eutopia-grid-cache',
-    configureServer: (server) => { server.middlewares.use(grid) },
-    configurePreviewServer: (server) => { server.middlewares.use(grid) },
+    configureServer: (server) => { server.middlewares.use(grid); server.middlewares.use(music) },
+    configurePreviewServer: (server) => { server.middlewares.use(grid); server.middlewares.use(music) },
   }
   return {
     plugins: [react(), gridCache],

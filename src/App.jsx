@@ -123,7 +123,7 @@ export default function App() {
       </Suspense>
     )
   } else if (view === 'music') {
-    content = <MusicView resolved={resolved} simulated={simulated} override={musicMood} />
+    content = <MusicView resolved={resolved} simulated={simulated} override={musicMood} data={data} />
   } else {
     content = (
       <SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} />

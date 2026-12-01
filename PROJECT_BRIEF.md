@@ -9,6 +9,12 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
 - Place search: OSM Photon (autocomplete, every village/area/PIN/landmark, biased to user's location) +
   Nominatim (native-script queries only, ≤1 req/s); reverse-geocode names GPS fixes / map taps.
   Fallbacks: WeatherAPI.com → Open-Meteo geocoding → OpenWeather. Code: `src/services/placesApi.js`
+- Music (`server/music.js`, /api/music/*, keys server-side): YouTube Data API (any song, official embedded
+  player in a persistent floating dock; search cached 24 h, daily unit guard, 1.5–9 min songs only) +
+  Jamendo (needs JAMENDO_CLIENT_ID) or Audius fallback (keyless) for full background-playable tracks.
+  Picks: `engines/musicMood.js` (sky + rain + feels-like + local daypart + weekend + India monsoon season →
+  energy/valence/tempo targets, mixes, per-language YouTube queries) ranked in `services/musicApi.js`;
+  skips/completions/likes learned per weather situation on-device (`utils/musicTaste.js`).
 - OpenFreeMap vector styles (liberty, dark) · Esri World Imagery · AWS Terrarium DEM
 
 ## Done
@@ -26,6 +32,8 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
 
 ## Known limits
 - RainViewer's infrared satellite feed is currently empty → layer shown as unavailable.
+- Jamendo (checked 2026-12-02): key valid, but its search index is down — search/tags/any `order=` return 0,
+  `lang` 500s; only unranked field filters work. Audius fallback serves full tracks meanwhile; no code change needed.
 - Grids are still coarse-ish (~0.5–3° regional, 15° global) and interpolated; not Windy's native model resolution.
 - Not built (need paid keys): webcams, airport METAR, station obs, route planner.
 
