@@ -54,5 +54,5 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
   prod server gzips text + caches /assets for a year. Grid fetches retry transient errors with backoff.
 
 ## Next step
-Deploy: `render.yaml` (Render free Node service, HTTPS by Render) committed locally, not pushed yet (user's call).
+Deploy: live on Vercel (https://eutopia-weather.vercel.app): `vercel.json` rewrites /api/* → `api/handler.js` (same handlers as server/index.js) and SPA fallback (covers /spotify/callback). Keys = Vercel env vars. `render.yaml` kept as an alternative.
 Push main → Render "New Blueprint" → enter keys in dashboard. Cache is in-memory (resets on restart); a paid `OPEN_METEO_API_KEY` raises grid size to 2000 points.

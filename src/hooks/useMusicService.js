@@ -10,7 +10,21 @@ import { load, save } from '../utils/storage.js'
  */
 export function useMusicService() {
   const [status, setStatus] = useState(undefined) // undefined = checking, null = no music server
-  useEffect(() => { musicStatus().then(setStatus) }, [])
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let alive = true
+    musicStatus().then((s) => { if (alive) setStatus(s) })
+    return () => { alive = false }
+  }, [attempt])
+  // Not reachable (server restarting, network blip): keep retrying — sooner when the tab regains focus.
+  useEffect(() => {
+    if (status !== null) return
+    const retry = () => setAttempt((a) => a + 1)
+    const id = setTimeout(retry, Math.min(30e3, 2e3 * 2 ** Math.min(attempt, 4)))
+    window.addEventListener('focus', retry)
+    window.addEventListener('online', retry)
+    return () => { clearTimeout(id); window.removeEventListener('focus', retry); window.removeEventListener('online', retry) }
+  }, [status, attempt])
   const [session, setSession] = useState(spotifySession)
   useEffect(() => onSpotifySession(setSession), [])
   const [choice, setChoiceState] = useState(() => load('musicService', 'youtube'))

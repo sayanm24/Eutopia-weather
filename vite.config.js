@@ -24,7 +24,8 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), gridCache],
     // A boolean only (never the key itself): lets the client skip WeatherAPI.com when no key is configured.
     define: { __WEATHERAPI_ENABLED__: JSON.stringify(Boolean(env.WEATHERAPI_KEY || env.VITE_WEATHERAPI_KEY)) },
-    server: { proxy },
-    preview: { proxy },
+    // 127.0.0.1 (not ::1 only): Spotify login accepts only http://127.0.0.1 redirects in development.
+    server: { proxy, host: '127.0.0.1' },
+    preview: { proxy, host: '127.0.0.1' },
   }
 })
