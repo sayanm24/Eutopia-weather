@@ -205,15 +205,22 @@ export default function MusicView({ resolved, simulated, override = null, data =
     <div className="view music">
       <header className="view-head">
         <p className="eyebrow">{label}</p>
-        <h1>{mood.title}</h1>
-        <p>{mood.blurb}</p>
+        <h1>{profile.title || mood.title}</h1>
+        <p>{profile.blurb || mood.blurb}</p>
         <ul className="chips" aria-label="Why these picks">{profile.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
       </header>
 
       <NowPlaying bucket={profile.bucket} />
 
+      {status === undefined && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Checking music services…</p>}
       {status === null && (
-        <p className="panel glass empty">Music needs the EUTOPIA server (<code>npm start</code> or <code>npm run dev</code>); it isn’t available on static hosting.</p>
+        <p className="panel glass empty">Can’t reach the EUTOPIA music server right now. Retrying…</p>
+      )}
+      {status && !service && (
+        <p className="panel glass empty">
+          Music isn’t set up on this server yet: add <code>YOUTUBE_API_KEY</code> and/or <code>SPOTIFY_CLIENT_ID</code> to the
+          server’s environment variables (on Vercel: Project → Settings → Environment Variables), then redeploy.
+        </p>
       )}
 
       {hasSpotify && status?.youtube && (
