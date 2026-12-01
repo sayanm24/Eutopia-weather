@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { MapPin, Navigation2, RefreshCw, Play, ArrowRight, FlaskConical, Star } from 'lucide-react'
+import { MapPin, Navigation2, RefreshCw, Play, ArrowRight, FlaskConical, Star, Youtube, Music2 } from 'lucide-react'
+import { buildMusicProfile, describeTargets } from '../../engines/musicMood.js'
+import { load } from '../../utils/storage.js'
+import { useMusicService } from '../../hooks/useMusicService.js'
 import Metrics from '../WeatherCards/Metrics.jsx'
 import HourlyForecast from '../HourlyForecast/HourlyForecast.jsx'
 import WeeklyForecast from '../WeeklyForecast/WeeklyForecast.jsx'
@@ -34,6 +37,50 @@ export function DashboardSkeleton() {
       <div className="skeleton sk-panel" style={{ height: 168 }} />
       <div className="skeleton sk-panel" style={{ height: 300 }} />
     </div>
+  )
+}
+
+/**
+ * Music suggestion for the live moment: the same profile as the Music page (sky, rain strength, feels-like,
+ * time of day / golden hour, season, festivals, rain due soon). Re-evaluated every minute so time of day moves on.
+ */
+function SkySound({ data, resolved, simulated, onOpenMusic }) {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 60e3)
+    return () => clearInterval(id)
+  }, [])
+  const profile = useMemo(() => buildMusicProfile({
+    env: resolved.id,
+    current: data.current,
+    tzOffset: data.tzOffset ?? 0,
+    location: data.location,
+    languages: load('musicLangs', null) || undefined,
+    hourly: simulated ? null : data.hourly,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [resolved.id, simulated, data.fetchedAt, tick])
+  const { service } = useMusicService()
+  const picks = (service === 'spotify' ? profile.spotifyMixes : profile.ytMixes).slice(0, 3)
+
+  return (
+    <section className="panel glass mood" aria-label="Music for this weather">
+      <header className="panel-head"><h2>Sound of the sky</h2></header>
+      <h3>{profile.title || resolved.music.title}</h3>
+      <p>{profile.blurb || resolved.music.blurb}</p>
+      <ul className="chips" aria-label="Why these picks">{profile.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+      <p className="mood-targets">{describeTargets(profile.targets)}</p>
+      <ul className="mood-picks" aria-label="Suggested mixes">
+        {picks.map((m) => (
+          <li key={m.id}>
+            {m.kind === 'youtube' ? <Youtube size={14} aria-hidden="true" /> : <Music2 size={14} aria-hidden="true" />}
+            <span>{m.name}</span>
+          </li>
+        ))}
+      </ul>
+      <button className="btn btn-accent" onClick={onOpenMusic}>
+        <Play size={15} aria-hidden="true" /> Listen <ArrowRight size={15} aria-hidden="true" />
+      </button>
+    </section>
   )
 }
 
@@ -93,15 +140,7 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
 
       <div className="split">
         <WeeklyForecast daily={daily} tzOffset={tzOffset} units={units} h12={h12} />
-        <section className="panel glass mood" aria-label="Music for this weather">
-          <header className="panel-head"><h2>Sound of the sky</h2></header>
-          <h3>{resolved.music.title}</h3>
-          <p>{resolved.music.blurb}</p>
-          <ul className="chips">{resolved.music.genres.map((g) => <li key={g}>{g}</li>)}</ul>
-          <button className="btn btn-accent" onClick={onOpenMusic}>
-            <Play size={15} aria-hidden="true" /> Listen <ArrowRight size={15} aria-hidden="true" />
-          </button>
-        </section>
+        <SkySound data={data} resolved={resolved} simulated={simulated} onOpenMusic={onOpenMusic} />
       </div>
 
       <footer className="source">

@@ -52,14 +52,14 @@ function ErrorState({ error, onRetry, onSearch }) {
   )
 }
 
-export default function App() {
+export default function App({ initialView = 'home' }) {
   const { settings, sim, setSim } = useSettings()
   const {
     location, setLocation, locate, geo, recents, favourites, isFavourite, toggleFavourite, removeFavourite,
   } = useLocation()
   const weather = useWeather(location, settings.refreshMin)
   const { data } = weather
-  const [view, setView] = useState('home')
+  const [view, setView] = useState(initialView)
   const [searchFocus, setSearchFocus] = useState(0) // bump to focus the search bar
 
   // Re-run classification every minute so sunrise / sunset / nightfall arrive on time.

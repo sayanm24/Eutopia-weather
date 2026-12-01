@@ -21,7 +21,7 @@ services:
         sync: false
       - key: YOUTUBE_API_KEY
         sync: false
-      - key: JAMENDO_CLIENT_ID
+      - key: SPOTIFY_CLIENT_ID
         sync: false
       - key: OPEN_METEO_API_KEY
         sync: false

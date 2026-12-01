@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
   }
   // Cached, lattice-aligned map grids (/api/grid): the same handler as the production server.
   const grid = createGridHandler(env)
-  // Music search (/api/music/*): YouTube + Jamendo/Audius, keys server-side.
+  // Music (/api/music/*): YouTube search (key server-side) + Spotify status. Spotify itself runs in the browser.
   const music = createMusicHandler(env)
   const gridCache = {
     name: 'eutopia-grid-cache',

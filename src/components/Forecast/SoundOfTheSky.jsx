@@ -4,6 +4,7 @@ import { resolveTheme } from '../../engines/weatherThemeEngine.js'
 import { useForecastExplorer } from '../../hooks/useForecastExplorer.jsx'
 import { buildMusicProfile } from '../../engines/musicMood.js'
 import * as fmt from '../../utils/format.js'
+import { load } from '../../utils/storage.js'
 
 /** Music mood for the selected day: today follows the live sky; other days follow their forecast conditions. */
 export default function SoundOfTheSky({ resolved, onOpenMusic }) {
@@ -13,8 +14,10 @@ export default function SoundOfTheSky({ resolved, onOpenMusic }) {
   const mood = theme.music
   // Same engine as the Music page: that day's sky, local time and season (midday for future days).
   const at = isToday || !day ? Date.now() / 1000 : day.dt + 13 * 3600
+  const languages = load('musicLangs', null) || undefined
   const profile = buildMusicProfile({
-    env: theme.id, current: isToday ? data.current : null, tzOffset: tzFor(day), at, location: data.location,
+    env: theme.id, current: isToday ? data.current : null, sun: isToday ? data.current : day,
+    tzOffset: tzFor(day), at, location: data.location, languages, hourly: isToday ? data.hourly : null,
   })
 
   return (
@@ -31,7 +34,7 @@ export default function SoundOfTheSky({ resolved, onOpenMusic }) {
         </div>
         <ul className="sky-mixes" aria-label="Recommended mixes">
           {profile.mixes.map((m) => (
-            <li key={m.id}><ListMusic size={14} aria-hidden="true" /><span>{m.name}</span><small>{m.tags.join(' · ')}</small></li>
+            <li key={m.id}><ListMusic size={14} aria-hidden="true" /><span>{m.name}</span></li>
           ))}
         </ul>
       </div>

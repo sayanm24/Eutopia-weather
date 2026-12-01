@@ -9,12 +9,22 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
 - Place search: OSM Photon (autocomplete, every village/area/PIN/landmark, biased to user's location) +
   Nominatim (native-script queries only, ≤1 req/s); reverse-geocode names GPS fixes / map taps.
   Fallbacks: WeatherAPI.com → Open-Meteo geocoding → OpenWeather. Code: `src/services/placesApi.js`
-- Music (`server/music.js`, /api/music/*, keys server-side): YouTube Data API (any song, official embedded
-  player in a persistent floating dock; search cached 24 h, daily unit guard, 1.5–9 min songs only) +
-  Jamendo (needs JAMENDO_CLIENT_ID) or Audius fallback (keyless) for full background-playable tracks.
-  Picks: `engines/musicMood.js` (sky + rain + feels-like + local daypart + weekend + India monsoon season →
-  energy/valence/tempo targets, mixes, per-language YouTube queries) ranked in `services/musicApi.js`;
-  skips/completions/likes learned per weather situation on-device (`utils/musicTaste.js`).
+- Music: "Play with" Spotify (Premium) or YouTube (free), choice in `hooks/useMusicService.js`.
+  YouTube: `server/music.js` /api/music/youtube (key server-side, cached 24 h, daily unit guard, 1.5–9 min songs),
+  official embedded player in a persistent floating dock. Spotify: `services/spotify.js`, browser-side PKCE login
+  (SPOTIFY_CLIENT_ID, public; /api/music/status hands it out; callback /spotify/callback handled in main.jsx
+  before render), search ≤10/request (paged), Web Playback SDK on desktop, Spotify Connect to the listener's app
+  on phones (`usePlayer` gives Spotify the rest of the queue and follows its state). 2026 Dev Mode: owner needs
+  Premium, ≤5 listeners added by email, GET /me has no `product` → Premium detected by playback refusal
+  (account_error / 403) → auto-switch to YouTube. Other people's playlist items unreadable; no audio features.
+  Jamendo + Audius removed 2026-12-02.
+  Picks: `engines/musicMood.js` turns sky, rain tier (drizzle/steady/downpour/storm), feels-like, daypart
+  (golden hour from real sunset), weekend, India season (monsoon / winter ghazal), festival weeks (lunar dates
+  table 2025–27 — extend yearly) and rain due in ≤3 h into targets {energy, valence, acoustic, BPM} (shown in
+  words + choose mood words), per-language YouTube queries and Spotify queries (`keyword genre:"filmi"` etc.,
+  rain word per language). Ranking (`services/musicApi.js`): source relevance + on-device taste + session
+  no-repeat + 3 "New" discovery slots. Languages asked once. Learning per weather×daypart (`utils/musicTaste.js`;
+  skip <30 s = −, ≥70 % or like = +; like on Spotify also saves to their library). Home card = same profile.
 - OpenFreeMap vector styles (liberty, dark) · Esri World Imagery · AWS Terrarium DEM
 
 ## Done
@@ -32,8 +42,6 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
 
 ## Known limits
 - RainViewer's infrared satellite feed is currently empty → layer shown as unavailable.
-- Jamendo (checked 2026-12-02): key valid, but its search index is down — search/tags/any `order=` return 0,
-  `lang` 500s; only unranked field filters work. Audius fallback serves full tracks meanwhile; no code change needed.
 - Grids are still coarse-ish (~0.5–3° regional, 15° global) and interpolated; not Windy's native model resolution.
 - Not built (need paid keys): webcams, airport METAR, station obs, route planner.
 
@@ -46,4 +54,5 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
   prod server gzips text + caches /assets for a year. Grid fetches retry transient errors with backoff.
 
 ## Next step
-None pending. Cache is in-memory (resets on restart); a paid `OPEN_METEO_API_KEY` raises grid size to 2000 points.
+Deploy: `render.yaml` (Render free Node service, HTTPS by Render) committed locally, not pushed yet (user's call).
+Push main → Render "New Blueprint" → enter keys in dashboard. Cache is in-memory (resets on restart); a paid `OPEN_METEO_API_KEY` raises grid size to 2000 points.

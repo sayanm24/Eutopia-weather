@@ -279,6 +279,10 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .mood h3 { font-family: var(--display); font-weight: 300; font-size: 26px; line-height: 1.15; }
 .mood p { color: var(--text-2); }
 .mood .btn { justify-self: start; margin-top: 6px; }
+.mood-targets { font-size: 13px; letter-spacing: 0.02em; }
+.mood-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mood-picks li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+.mood-picks svg { color: var(--accent); flex: none; }
 
 .source { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 0 4px; font-size: 12.5px; color: var(--text-2); text-shadow: 0 1px 12px rgba(0, 0, 20, 0.5); }
 .source .btn { padding: 6px 12px; font-size: 12.5px; }
@@ -336,8 +340,13 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .track-art > svg { position: absolute; inset: 0; margin: auto; color: var(--text-3); }
 .src-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 11px; color: var(--text-2); border: 1px solid var(--line); white-space: nowrap; }
 .src-youtube svg { color: #ff5a5a; }
-.src-jamendo svg, .src-audius svg { color: var(--accent); }
+.src-spotify svg { color: #1ed760; }
+.src-badge.discovery { color: var(--text); border-color: var(--accent); }
 .music-langs { display: grid; gap: 10px; }
+.music-langs.ask { padding: 18px; }
+.music-langs .muted { margin: 0; font-size: 13px; color: var(--text-2); }
+.lang-line { margin: 0; font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.link-btn { color: var(--accent); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .lang-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-btn { padding: 6px 14px; border-radius: 999px; font-size: 13px; color: var(--text-2); border: 1px solid rgba(255, 255, 255, 0.24); transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
 .chip-btn:hover { color: var(--text); }

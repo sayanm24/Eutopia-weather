@@ -2,18 +2,25 @@ import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import { SettingsProvider } from './hooks/useSettings.jsx'
 import { PlayerProvider } from './hooks/usePlayer.jsx'
+import { CALLBACK_PATH, completeSpotifyLogin } from './services/spotify.js'
 import './styles/global.css'
 import './styles/forecast.css'
 import './styles/weathermap.css'
 import './styles/animations.css'
 
-createRoot(document.getElementById('root')).render(
+// Back from Spotify's login page: finish the login first, then open on the Music page.
+const fromSpotify = window.location.pathname === CALLBACK_PATH
+const boot = fromSpotify
+  ? completeSpotifyLogin().then((r) => { if (r?.error) sessionStorage.setItem('spotifyLoginError', r.error) }).catch(() => {})
+  : Promise.resolve()
+
+boot.then(() => createRoot(document.getElementById('root')).render(
   <SettingsProvider>
     <PlayerProvider>
-      <App />
+      <App initialView={fromSpotify ? 'music' : 'home'} />
     </PlayerProvider>
   </SettingsProvider>,
-)
+))
 
 // Installable app: register the service worker in production builds only (dev keeps hot reload clean).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

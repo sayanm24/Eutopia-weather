@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, X, Heart, Youtube, Music2,
 } from 'lucide-react'
-import { fetchMix, musicStatus, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
-import { buildMusicProfile, LANGUAGES, rainSoon } from '../../engines/musicMood.js'
+import { fetchMix, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
+import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary } from '../../services/spotify.js'
+import { useMusicService } from '../../hooks/useMusicService.js'
+import { buildMusicProfile, LANGUAGES } from '../../engines/musicMood.js'
 import { isLiked, toggleLike } from '../../utils/musicTaste.js'
 import { load, save } from '../../utils/storage.js'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
@@ -26,7 +28,7 @@ export function PlayerControls({ compact = false }) {
 const SourceBadge = ({ source }) => (
   <span className={`src-badge src-${source}`}>
     {source === 'youtube' ? <Youtube size={11} aria-hidden="true" /> : <Music2 size={11} aria-hidden="true" />}
-    {source === 'youtube' ? 'YouTube' : 'Full track'}
+    {SOURCE_LABEL[source] || source}
   </span>
 )
 
@@ -43,7 +45,8 @@ function NowPlaying({ bucket }) {
       </div>
       <div className="np-body">
         <p className="eyebrow">
-          {!track ? 'Nothing playing yet' : yt ? 'Now playing · YouTube (video in the floating player)' : `Now playing · full track · ${SOURCE_LABEL[track.source]}`}
+          {!track ? 'Nothing playing yet' : yt ? 'Now playing · YouTube (video in the floating player)'
+            : `Now playing · Spotify${browserPlaybackSupported() ? '' : ' (on your Spotify app)'}`}
         </p>
         <h2>{track ? track.title : 'Pick a mix or search any song'}</h2>
         <p className="np-artist">{track ? `${track.artist}${track.album ? ` — ${track.album}` : ''}` : 'Picks follow the weather, the time of day and what you like.'}</p>
@@ -63,7 +66,11 @@ function NowPlaying({ bucket }) {
           <button
             className={`icon-btn like-btn${liked ? ' on' : ''}`} disabled={!track} aria-pressed={liked}
             aria-label={liked ? 'Unlike this song' : 'Like this song'} title="Like — tunes future picks"
-            onClick={() => { toggleLike(bucket, track); bump((n) => n + 1) }}
+            onClick={() => {
+              const nowLiked = toggleLike(bucket, track)
+              if (nowLiked && track.source === 'spotify') saveToSpotifyLibrary(track.uri).catch(() => {})
+              bump((n) => n + 1)
+            }}
           >
             <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
           </button>
@@ -76,7 +83,6 @@ function NowPlaying({ bucket }) {
         {track?.pageUrl && (
           <p className="np-links">
             <a href={track.pageUrl} target="_blank" rel="noreferrer">Open on {SOURCE_LABEL[track.source]} <ExternalLink size={12} aria-hidden="true" /></a>
-            {track.license && <a href={track.license} target="_blank" rel="noreferrer">Licence <ExternalLink size={12} aria-hidden="true" /></a>}
           </p>
         )}
       </div>
@@ -101,6 +107,7 @@ function TrackList({ tracks, onPlay }) {
                 <strong>{t.title}</strong>
                 <small>{t.artist}</small>
               </span>
+              {t.discovery && <span className="src-badge discovery" title="Something new that fits this weather">New</span>}
               <SourceBadge source={t.source} />
             </button>
           </li>
@@ -117,54 +124,68 @@ export default function MusicView({ resolved, simulated, override = null, data =
   // `override` carries a forecast day's mood when opened from the Forecast page.
   const mood = override?.music || resolved.music
   const envId = override?.envId || resolved.id
-  const { track: current, playing, playTrack, toggle, prepareYouTube } = usePlayer()
+  const { track: current, playing, playTrack, toggle, prepareYouTube, spotifyBlocked, clearSpotifyBlock } = usePlayer()
+  const { status, choice, setChoice, service, hasSpotify, spotifyConnected, spotifyName } = useMusicService()
+  const [spotifyMsg, setSpotifyMsg] = useState(() => sessionStorage.getItem('spotifyLoginError') || '')
+  useEffect(() => { sessionStorage.removeItem('spotifyLoginError') }, [])
+  // Spotify refused playback (not Premium, or not on the app's listener list): fall back to YouTube.
+  useEffect(() => {
+    if (!spotifyBlocked) return
+    setSpotifyMsg('Spotify playback needs Premium (and, while the app is in Spotify’s Development Mode, your account added by the app owner). Switched to YouTube.')
+    if (status?.youtube) setChoice('youtube')
+    clearSpotifyBlock()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spotifyBlocked])
+  const connect = () => connectSpotify(status.spotify).catch((err) => setSpotifyMsg(err.message))
+  // Song languages: asked once (pre-filled from the location), then changeable from a compact row.
   const [languages, setLanguagesState] = useState(() => load('musicLangs', null) || defaultLanguages(data?.location))
+  const [langsAsked, setLangsAsked] = useState(() => Boolean(load('musicLangs', null)))
+  const [editLangs, setEditLangs] = useState(false)
   const setLanguages = (l) => { setLanguagesState(l); save('musicLangs', l) }
-  const [status, setStatus] = useState(undefined) // undefined = checking, null = no music server
-  useEffect(() => { musicStatus().then(setStatus) }, [])
-  useEffect(() => { if (status?.youtube) prepareYouTube().catch(() => {}) }, [status, prepareYouTube])
+  const confirmLangs = () => { setLanguages(languages); setLangsAsked(true); setEditLangs(false) }
+  useEffect(() => { if (service === 'youtube') prepareYouTube().catch(() => {}) }, [service, prepareYouTube])
+  const ready = service === 'youtube' || (service === 'spotify' && spotifyConnected)
 
   const fetchedAt = data?.fetchedAt
   const profile = useMemo(() => buildMusicProfile({
     env: envId,
     current: override ? null : data?.current,
+    sun: override ? override.sun : data?.current,
     tzOffset: data?.tzOffset ?? 0,
     at: override?.at ?? Date.now() / 1000,
     location: data?.location,
     languages,
-    upcoming: override ? null : { rainSoon: rainSoon(data?.hourly) },
+    hourly: override ? null : data?.hourly,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [envId, override, fetchedAt, languages.join()])
 
   const mixes = useMemo(
-    () => [...(status?.youtube ? profile.ytMixes : []), ...profile.mixes],
-    [status, profile],
+    () => (service === 'spotify' ? profile.spotifyMixes : service === 'youtube' ? profile.ytMixes : []),
+    [service, profile],
   )
   const [mixId, setMixId] = useState(null)
   const mix = mixes.find((m) => m.id === mixId) || mixes[0]
 
   const [input, setInput] = useState('')
   const [term, setTerm] = useState('') // submitted search; empty = follow the mix
-  const [state, setState] = useState({ status: 'loading', tracks: [], search: null, error: '' })
+  const [state, setState] = useState({ status: 'loading', tracks: [], error: '' })
   const [attempt, setAttempt] = useState(0)
 
-  const mixKey = mix ? `${mix.id}|${mix.q}|${(mix.tags || []).join()}|${profile.speed.join()}` : ''
+  const mixKey = mix ? `${service}|${mix.id}|${mix.q || mix.queries?.join('|')}` : ''
   useEffect(() => {
-    if (!status || (!term && !mix)) return
+    if (!ready || (!term && !mix)) return
     const ctrl = new AbortController()
     setState((s) => ({ ...s, status: 'loading', error: '' }))
-    const job = term
-      ? searchMusic(term, profile, { signal: ctrl.signal, languages }).then((search) => ({ tracks: [], search }))
-      : fetchMix(mix, profile, { signal: ctrl.signal }).then((tracks) => ({ tracks, search: null }))
+    const job = term ? searchMusic(term, profile, { signal: ctrl.signal, languages, service }) : fetchMix(mix, profile, { signal: ctrl.signal })
     job
-      .then((r) => setState({ status: 'ready', ...r, error: '' }))
+      .then((tracks) => setState({ status: 'ready', tracks, error: '' }))
       .catch((err) => {
-        if (err.kind === 'aborted') return
-        setState({ status: 'error', tracks: [], search: null, error: err.message || 'Music search failed.' })
+        if (err.kind === 'aborted' || err.name === 'AbortError') return
+        setState({ status: 'error', tracks: [], error: err.message || 'Music search failed.' })
       })
     return () => ctrl.abort()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, term, mixKey, attempt])
+  }, [ready, term, mixKey, attempt])
 
   const submit = (e) => { e.preventDefault(); setTerm(input.trim()) }
   const clearSearch = () => { setInput(''); setTerm('') }
@@ -195,20 +216,62 @@ export default function MusicView({ resolved, simulated, override = null, data =
         <p className="panel glass empty">Music needs the EUTOPIA server (<code>npm start</code> or <code>npm run dev</code>); it isn’t available on static hosting.</p>
       )}
 
-      {status?.youtube && (
-        <section aria-label="Song languages" className="music-langs">
-          <h2 className="section-title">Song languages</h2>
-          <div className="lang-chips" role="group" aria-label="Languages for YouTube songs">
+      {hasSpotify && status?.youtube && (
+        <section className="music-service" aria-label="Play with">
+          <h2 className="section-title">Play with</h2>
+          <div className="lang-chips" role="group" aria-label="Music service">
+            <button type="button" className={`chip-btn${service === 'spotify' ? ' on' : ''}`} aria-pressed={service === 'spotify'} onClick={() => { setChoice('spotify'); setSpotifyMsg('') }}>
+              Spotify (Premium)
+            </button>
+            <button type="button" className={`chip-btn${service === 'youtube' ? ' on' : ''}`} aria-pressed={service === 'youtube'} onClick={() => setChoice('youtube')}>
+              YouTube (free)
+            </button>
+          </div>
+        </section>
+      )}
+      {spotifyMsg && <p className="np-error" role="status">{spotifyMsg}</p>}
+
+      {service === 'spotify' && !spotifyConnected && (
+        <section className="panel glass spotify-connect" aria-label="Connect Spotify">
+          <h2 className="section-title">Connect your Spotify Premium account</h2>
+          <p className="muted">
+            {browserPlaybackSupported()
+              ? 'Songs will play right here in your browser.'
+              : 'Songs will play through your Spotify app, so they keep going with the screen off. Keep the Spotify app open in the background.'}
+            {' '}You’ll log in on Spotify’s own page; EUTOPIA never sees your password.
+          </p>
+          <div><button type="button" className="btn btn-accent" onClick={connect}>Connect Spotify</button></div>
+        </section>
+      )}
+      {service === 'spotify' && spotifyConnected && (
+        <p className="lang-line">
+          Spotify{spotifyName ? `: ${spotifyName}` : ''} · {browserPlaybackSupported() ? 'plays in this browser' : 'plays on your Spotify app'}
+          <button type="button" className="link-btn" onClick={() => { disconnectSpotify(); setChoice('youtube') }}>Disconnect</button>
+        </p>
+      )}
+
+      {service && (!langsAsked || editLangs) && (
+        <section aria-label="Song languages" className={`music-langs${langsAsked ? '' : ' panel glass ask'}`}>
+          <h2 className="section-title">{langsAsked ? 'Song languages' : 'Which languages do you listen to?'}</h2>
+          {!langsAsked && <p className="muted">Your weather picks follow these. You can change them any time.</p>}
+          <div className="lang-chips" role="group" aria-label="Song languages">
             {LANGUAGES.map((l) => (
               <button key={l.id} type="button" className={`chip-btn${languages.includes(l.id) ? ' on' : ''}`} aria-pressed={languages.includes(l.id)} onClick={() => toggleLang(l.id)}>
                 {l.label}
               </button>
             ))}
           </div>
+          <div><button type="button" className="btn btn-accent" onClick={confirmLangs}>{langsAsked ? 'Done' : 'Save languages'}</button></div>
         </section>
       )}
+      {service && langsAsked && !editLangs && (
+        <p className="lang-line">
+          Songs in {LANGUAGES.filter((l) => languages.includes(l.id)).map((l) => l.label).join(', ')}
+          <button type="button" className="link-btn" onClick={() => setEditLangs(true)}>Change</button>
+        </p>
+      )}
 
-      {status && (
+      {ready && (
         <section aria-label="Recommended mixes">
           <h2 className="section-title">Picked for right now</h2>
           <div className="mixes">
@@ -217,9 +280,9 @@ export default function MusicView({ resolved, simulated, override = null, data =
               return (
                 <div key={m.id} className={`mix glass${active ? ' active' : ''}`}>
                   <button className="mix-main" onClick={() => { clearSearch(); setMixId(m.id) }} aria-pressed={active}>
-                    {m.kind === 'youtube' ? <Youtube size={18} aria-hidden="true" /> : <ListMusic size={18} aria-hidden="true" />}
+                    {m.kind === 'youtube' ? <Youtube size={18} aria-hidden="true" /> : <Music2 size={18} aria-hidden="true" />}
                     <span>{m.name}</span>
-                    <small>{m.kind === 'youtube' ? 'Songs on YouTube' : 'Full tracks · plays in background'}</small>
+                    <small>{m.kind === 'youtube' ? 'Songs on YouTube' : 'Songs on Spotify'}</small>
                   </button>
                 </div>
               )
@@ -228,7 +291,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
         </section>
       )}
 
-      {status && (
+      {ready && (
         <section className="panel glass" aria-label="Tracks">
           <form className="music-search" onSubmit={submit}>
             <Search size={16} aria-hidden="true" />
@@ -236,7 +299,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
             {term && <button type="button" className="icon-btn" onClick={clearSearch} aria-label="Clear search"><X size={16} /></button>}
             <button className="btn btn-accent" type="submit" disabled={!input.trim()}>Search</button>
           </form>
-          <p className="track-head">{term ? `Results for “${term}”` : mix?.name}</p>
+          <p className="track-head">{term ? `Results for “${term}” on ${SOURCE_LABEL[service]}` : mix?.name}</p>
 
           {state.status === 'loading' && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Loading tracks…</p>}
           {state.status === 'error' && (
@@ -245,29 +308,18 @@ export default function MusicView({ resolved, simulated, override = null, data =
               <button className="btn btn-ghost" onClick={() => setAttempt((a) => a + 1)}><RotateCw size={14} aria-hidden="true" /> Retry</button>
             </div>
           )}
-          {state.status === 'ready' && !state.search && (
-            state.tracks.length ? <TrackList tracks={state.tracks} onPlay={onPlay} /> : <p className="empty">No playable tracks for this mix right now. Try another mix or a search.</p>
-          )}
-          {state.status === 'ready' && state.search && (
-            <>
-              {state.search.youtube.length > 0 && <TrackList tracks={state.search.youtube} onPlay={onPlay} />}
-              {state.search.youtubeError && <p className="empty">YouTube: {state.search.youtubeError}</p>}
-              {state.search.library.length > 0 && (
-                <>
-                  <p className="track-head">Full tracks you can play in the background</p>
-                  <TrackList tracks={state.search.library} onPlay={onPlay} />
-                </>
-              )}
-              {!state.search.youtube.length && !state.search.library.length && !state.search.youtubeError && <p className="empty">Nothing found. Try another spelling.</p>}
-            </>
+          {state.status === 'ready' && (
+            state.tracks.length ? <TrackList tracks={state.tracks} onPlay={onPlay} />
+              : <p className="empty">{term ? 'Nothing found. Try another spelling.' : 'No playable songs for this mix right now. Try another mix or a search.'}</p>
           )}
         </section>
       )}
 
       <p className="fineprint">
-        Full tracks stream from {status?.library === 'jamendo' ? 'Jamendo (Creative Commons)' : 'Audius (independent artists)'} and keep playing with the screen off.
-        YouTube songs play in YouTube’s own player, which stays visible while it plays and pauses when the screen locks.
-        Likes and skips are remembered on this device only, to tune your picks.
+        {service === 'spotify'
+          ? 'Spotify songs play with your own Premium account, in this browser on a computer or through your Spotify app on a phone (which keeps playing with the screen off). Liking a song also saves it to your Spotify library.'
+          : 'YouTube songs play in YouTube’s own player, which stays visible while it plays and pauses when the screen locks. With Spotify Premium you can switch to Spotify above.'}
+        {' '}Likes and skips are remembered on this device only, to tune your picks.
       </p>
     </div>
   )

@@ -279,7 +279,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
             <Row title="EUTOPIA" hint="Experience the weather, don’t just forecast it.">
               <span className="set-version">Version {pkg.version}</span>
             </Row>
-            <Row title="Weather data" hint="OpenWeather · Open-Meteo (CC BY 4.0) · RainViewer radar · Map © OpenStreetMap contributors · Music: YouTube, Jamendo / Audius" />
+            <Row title="Weather data" hint="OpenWeather · Open-Meteo (CC BY 4.0) · RainViewer radar · Map © OpenStreetMap contributors · Music: Spotify, YouTube" />
           </Section>
         </div>
       </div>

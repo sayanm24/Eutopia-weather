@@ -59,4 +59,16 @@ export function tasteScore(bucket, track) {
   return s
 }
 
+/** True when this listener has no history with the track or its artist: a candidate "discovery" pick. */
+export function isUnheard(track) {
+  const e = state.buckets['*']
+  if (state.liked[track.id]) return false
+  return !e || (e.tracks[track.id] == null && e.artists[(track.artist || '').toLowerCase()] == null)
+}
+
+// Variety: what has played this session (memory only — a new session starts fresh).
+const played = new Set()
+export const markPlayed = (id) => { if (id) played.add(id) }
+export const playedThisSession = (id) => played.has(id)
+
 export function resetTaste() { state = { buckets: {}, liked: {} }; save(KEY, state) }
