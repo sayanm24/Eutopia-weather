@@ -34,7 +34,7 @@ function useScrolled(threshold = 8) {
   return scrolled
 }
 
-export default function Navigation({ view, onChange, search }) {
+export default function Navigation({ view, onChange, search, account }) {
   const scrolled = useScrolled()
   return (
     <>
@@ -48,7 +48,10 @@ export default function Navigation({ view, onChange, search }) {
             </button>
           ))}
         </nav>
-        <div className="topbar-search">{search}</div>
+        <div className="topbar-end">
+          <div className="topbar-search">{search}</div>
+          {account}
+        </div>
       </header>
 
       <nav className="nav-mobile" aria-label="Main">

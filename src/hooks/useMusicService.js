@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { musicStatus } from '../services/musicApi.js'
 import { onSpotifySession, spotifySession } from '../services/spotify.js'
-import { load, save } from '../utils/storage.js'
+import { load, onSaved, save } from '../utils/storage.js'
 
 /**
  * Which music service plays: the listener's choice ("spotify" for Premium, else "youtube"), limited to
@@ -29,6 +29,7 @@ export function useMusicService() {
   useEffect(() => onSpotifySession(setSession), [])
   const [choice, setChoiceState] = useState(() => load('musicService', 'youtube'))
   const setChoice = (c) => { setChoiceState(c); save('musicService', c) }
+  useEffect(() => onSaved((key, value, from) => { if (key === 'musicService' && from === 'cloud') setChoiceState(value) }), [])
 
   const hasSpotify = Boolean(status?.spotify)
   const service = !status ? null : choice === 'spotify' && hasSpotify ? 'spotify' : status.youtube ? 'youtube' : hasSpotify ? 'spotify' : null

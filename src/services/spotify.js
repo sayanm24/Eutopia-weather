@@ -35,6 +35,10 @@ const randomString = (n) => b64url(crypto.getRandomValues(new Uint8Array(n))).sl
 /** Sends the browser to Spotify's consent page. `returnTo` is restored after the callback. */
 export async function connectSpotify(clientId, returnTo = 'music') {
   if (!window.isSecureContext) throw new SpotifyError('Spotify login needs HTTPS (or http://127.0.0.1 during development).')
+  // Spotify rejects "localhost" redirect URIs; only the loopback IP is allowed for development.
+  if (window.location.hostname === 'localhost') {
+    throw new SpotifyError(`Spotify doesn’t accept “localhost”. Open ${window.location.href.replace('//localhost', '//127.0.0.1')} and connect from there.`)
+  }
   const verifier = randomString(64)
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
   const state = randomString(16)

@@ -25,11 +25,18 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
   rain word per language). Ranking (`services/musicApi.js`): source relevance + on-device taste + session
   no-repeat + 3 "New" discovery slots. Languages asked once. Learning per weather×daypart (`utils/musicTaste.js`;
   skip <30 s = −, ≥70 % or like = +; like on Spotify also saves to their library). Home card = same profile.
+- Accounts (optional, 2026-12-03): Firebase Auth (email+password with verification/reset, Google popup →
+  redirect fallback) + Firestore `users/{uid}` {settings, favourites, musicLangs, musicService, liked, updatedAt}.
+  Config = public `VITE_FIREBASE_*` (build-time; empty → sign-in hidden); SDK lazy-loaded (`services/firebase.js`).
+  `hooks/useAuth.jsx` (provider, dialog state), `services/userSync.js` (on sign-in cloud wins, missing keys
+  uploaded, likes merged; then `save()` → debounced setDoc mergeFields). `utils/storage.js` `onSaved` pub/sub;
+  hooks apply `from:'cloud'` values live. UI: `components/Account/` (topbar avatar menu, AuthDialog, delete
+  account). Rules in `firestore.rules` (own doc only, whitelisted keys). Skip/play taste stays on device.
 - OpenFreeMap vector styles (liberty, dark) · Esri World Imagery · AWS Terrarium DEM
 
 ## Done
 - Forecast page: interactive dashboard (`src/components/Forecast/`, `useForecastExplorer`)
-- Settings redesign (sidebar / sticky tab strip), banners cleaned up
+- Settings redesign (sidebar / sticky tab strip), banners cleaned up. Changes preview live; persisted only via the sticky Save bar (Save / Discard / Defaults, beforeunload warning) — `useSettings` keeps `saved` vs `settings`.
 
 - Weather Map rebuilt (Windy-style, `src/components/WeatherMap/`): 3D globe/flat, Satellite/Hybrid/Map/Dark,
   3D terrain, 23 layers (wind/temp at 6 altitudes, rain, CAPE, clouds, pressure + isobars, waves, AQ, radar),
@@ -55,4 +62,4 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
 
 ## Next step
 Deploy: live on Vercel (https://eutopia-weather.vercel.app): `vercel.json` rewrites /api/* → `api/handler.js` (same handlers as server/index.js) and SPA fallback (covers /spotify/callback). Keys = Vercel env vars. `render.yaml` kept as an alternative.
-Push main → Render "New Blueprint" → enter keys in dashboard. Cache is in-memory (resets on restart); a paid `OPEN_METEO_API_KEY` raises grid size to 2000 points.
+Accounts need the Firebase project's VITE_FIREBASE_* in `.env` + Vercel env, rules published, domains authorized. Cache is in-memory (resets on restart); a paid `OPEN_METEO_API_KEY` raises grid size to 2000 points.

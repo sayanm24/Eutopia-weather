@@ -1,4 +1,5 @@
-// Per-listener taste, learned on this device only (never sent anywhere).
+// Per-listener taste, learned on this device only. Skip/play history never leaves it; the list of liked
+// songs (`liked`) is also synced to the listener's account when they are signed in (services/userSync.js).
 //
 // Signals: a skip in the first 30 s counts against a track's tags and artist, playing it through counts
 // for them, a like counts double. Weights are kept per weather situation ("rain:evening") and globally,
@@ -70,5 +71,13 @@ export function isUnheard(track) {
 const played = new Set()
 export const markPlayed = (id) => { if (id) played.add(id) }
 export const playedThisSession = (id) => played.has(id)
+
+/** Liked songs from the listener's account, merged with this device's. Returns the merged map. */
+export function mergeLikes(cloud) {
+  state.liked = { ...state.liked, ...(cloud || {}) }
+  save(KEY, state, { from: 'cloud' })
+  return state.liked
+}
+export const likedSongs = () => state.liked
 
 export function resetTaste() { state = { buckets: {}, liked: {} }; save(KEY, state) }

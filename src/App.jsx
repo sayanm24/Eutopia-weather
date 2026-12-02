@@ -8,6 +8,8 @@ import FavouritesBar from './components/LocationSearch/FavouritesBar.jsx'
 import WeatherDashboard, { DashboardSkeleton } from './components/WeatherDashboard/WeatherDashboard.jsx'
 import MusicView, { MiniPlayer } from './components/MusicPlayer/MusicView.jsx'
 import SettingsView from './components/Settings/SettingsView.jsx'
+import AccountMenu from './components/Account/AccountMenu.jsx'
+import AuthDialog from './components/Account/AuthDialog.jsx'
 import { useSettings } from './hooks/useSettings.jsx'
 import { useLocation } from './hooks/useLocation.js'
 import { useWeather } from './hooks/useWeather.js'
@@ -136,7 +138,7 @@ export default function App({ initialView = 'home' }) {
     <div className="app">
       <Atmosphere scene={resolved.scene} paused={view === 'map'} />
       <Navigation
-        view={view} onChange={changeView}
+        view={view} onChange={changeView} account={<AccountMenu />}
         search={(
           <LocationSearch
             onSelect={setLocation} onLocate={locate} geo={geo}
@@ -185,6 +187,7 @@ export default function App({ initialView = 'home' }) {
         </AnimatePresence>
       </main>
 
+      <AuthDialog />
       {view !== 'music' && view !== 'map' && <MiniPlayer onOpen={() => changeView('music')} />}
     </div>
   )

@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import { SettingsProvider } from './hooks/useSettings.jsx'
 import { PlayerProvider } from './hooks/usePlayer.jsx'
+import { AuthProvider } from './hooks/useAuth.jsx'
 import { CALLBACK_PATH, completeSpotifyLogin } from './services/spotify.js'
 import './styles/global.css'
 import './styles/forecast.css'
@@ -16,9 +17,11 @@ const boot = fromSpotify
 
 boot.then(() => createRoot(document.getElementById('root')).render(
   <SettingsProvider>
-    <PlayerProvider>
-      <App initialView={fromSpotify ? 'music' : 'home'} />
-    </PlayerProvider>
+    <AuthProvider>
+      <PlayerProvider>
+        <App initialView={fromSpotify ? 'music' : 'home'} />
+      </PlayerProvider>
+    </AuthProvider>
   </SettingsProvider>,
 ))
 

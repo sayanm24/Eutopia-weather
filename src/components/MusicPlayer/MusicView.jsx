@@ -7,7 +7,7 @@ import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpot
 import { useMusicService } from '../../hooks/useMusicService.js'
 import { buildMusicProfile, LANGUAGES } from '../../engines/musicMood.js'
 import { isLiked, toggleLike } from '../../utils/musicTaste.js'
-import { load, save } from '../../utils/storage.js'
+import { load, onSaved, save } from '../../utils/storage.js'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -142,6 +142,9 @@ export default function MusicView({ resolved, simulated, override = null, data =
   const [langsAsked, setLangsAsked] = useState(() => Boolean(load('musicLangs', null)))
   const [editLangs, setEditLangs] = useState(false)
   const setLanguages = (l) => { setLanguagesState(l); save('musicLangs', l) }
+  useEffect(() => onSaved((key, value, from) => {
+    if (key === 'musicLangs' && from === 'cloud' && Array.isArray(value)) { setLanguagesState(value); setLangsAsked(true) }
+  }), [])
   const confirmLangs = () => { setLanguages(languages); setLangsAsked(true); setEditLangs(false) }
   useEffect(() => { if (service === 'youtube') prepareYouTube().catch(() => {}) }, [service, prepareYouTube])
   const ready = service === 'youtube' || (service === 'spotify' && spotifyConnected)
@@ -326,7 +329,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
         {service === 'spotify'
           ? 'Spotify songs play with your own Premium account, in this browser on a computer or through your Spotify app on a phone (which keeps playing with the screen off). Liking a song also saves it to your Spotify library.'
           : 'YouTube songs play in YouTube’s own player, which stays visible while it plays and pauses when the screen locks. With Spotify Premium you can switch to Spotify above.'}
-        {' '}Likes and skips are remembered on this device only, to tune your picks.
+        {' '}Skips and plays tune your picks on this device only. When you’re signed in, your liked songs and languages are also saved to your account.
       </p>
     </div>
   )

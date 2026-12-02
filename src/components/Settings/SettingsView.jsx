@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   SlidersHorizontal, MonitorSmartphone, Volume2, Clapperboard, ShieldCheck, Info,
-  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw,
+  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw, Save, Check,
 } from 'lucide-react'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { ENVIRONMENTS, THEMES } from '../../engines/weatherThemeEngine.js'
@@ -282,6 +282,37 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
             <Row title="Weather data" hint="OpenWeather · Open-Meteo (CC BY 4.0) · RainViewer radar · Map © OpenStreetMap contributors · Music: Spotify, YouTube" />
           </Section>
         </div>
+      </div>
+
+      <SaveBar />
+    </div>
+  )
+}
+
+/** Changes preview at once; Save keeps them (on this device, and in the account when signed in), Discard goes back to the last saved settings. */
+function SaveBar() {
+  const { dirty, saveSettings, discardSettings, resetSettings } = useSettings()
+  const [justSaved, setJustSaved] = useState(false)
+  useEffect(() => {
+    if (!justSaved) return
+    const id = setTimeout(() => setJustSaved(false), 2500)
+    return () => clearTimeout(id)
+  }, [justSaved])
+  useEffect(() => { if (dirty) setJustSaved(false) }, [dirty])
+
+  return (
+    <div className={`set-savebar glass-strong${dirty ? ' dirty' : ''}`} role="region" aria-label="Save settings">
+      <p aria-live="polite">
+        {dirty ? 'You have unsaved changes.' : justSaved ? <><Check size={15} aria-hidden="true" /> Settings saved.</> : 'All changes saved.'}
+      </p>
+      <div className="set-savebar-actions">
+        <button type="button" className="btn btn-ghost" onClick={resetSettings} title="Back to EUTOPIA’s default settings (press Save to keep)">
+          <RotateCcw size={14} aria-hidden="true" /> Defaults
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={discardSettings} disabled={!dirty}>Discard</button>
+        <button type="button" className="btn btn-accent" onClick={() => { saveSettings(); setJustSaved(true) }} disabled={!dirty}>
+          <Save size={14} aria-hidden="true" /> Save settings
+        </button>
       </div>
     </div>
   )

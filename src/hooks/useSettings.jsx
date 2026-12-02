@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { load, save } from '../utils/storage.js'
+import { load, onSaved, save } from '../utils/storage.js'
 
 const DEFAULTS = {
   units: 'metric', // metric | imperial
@@ -25,17 +25,34 @@ function useMediaQuery(query) {
 }
 
 export function SettingsProvider({ children }) {
-  const [settings, setSettings] = useState(() => ({ ...DEFAULTS, ...load('settings', {}) }))
+  // `saved` is what's stored on this device; `settings` is what's applied now. Changes apply at once (live
+  // preview) but are only kept after saveSettings(); discardSettings() goes back to the saved values.
+  const [saved, setSaved] = useState(() => ({ ...DEFAULTS, ...load('settings', {}) }))
+  const [settings, setSettings] = useState(saved)
   // Simulation is deliberately NOT persisted: a reload always returns to live weather.
   const [sim, setSim] = useState({ env: null, time: 'day' })
 
-  const update = useCallback((patch) => {
-    setSettings((s) => {
-      const next = { ...s, ...patch }
-      save('settings', next)
-      return next
-    })
-  }, [])
+  // Settings saved from another device arrive through the account sync.
+  useEffect(() => onSaved((key, value, from) => {
+    if (key !== 'settings' || from !== 'cloud') return
+    const next = { ...DEFAULTS, ...value }
+    setSaved(next)
+    setSettings(next)
+  }), [])
+
+  const update = useCallback((patch) => setSettings((s) => ({ ...s, ...patch })), [])
+  const dirty = Object.keys(DEFAULTS).some((k) => settings[k] !== saved[k])
+  const saveSettings = useCallback(() => { save('settings', settings); setSaved(settings) }, [settings])
+  const discardSettings = useCallback(() => setSettings(saved), [saved])
+  const resetSettings = useCallback(() => setSettings({ ...DEFAULTS }), [])
+
+  // Closing the tab with unsaved changes: let the browser ask first.
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   const smallScreen = useMediaQuery('(max-width: 820px), (pointer: coarse)')
   const prefersReduced = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -43,8 +60,8 @@ export function SettingsProvider({ children }) {
   const reducedMotion = settings.motion === 'reduced' || prefersReduced
 
   const value = useMemo(
-    () => ({ settings, update, sim, setSim, lowPower, reducedMotion, prefersReduced }),
-    [settings, update, sim, lowPower, reducedMotion, prefersReduced],
+    () => ({ settings, update, dirty, saveSettings, discardSettings, resetSettings, sim, setSim, lowPower, reducedMotion, prefersReduced }),
+    [settings, update, dirty, saveSettings, discardSettings, resetSettings, sim, lowPower, reducedMotion, prefersReduced],
   )
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }

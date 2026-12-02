@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { load, save } from '../utils/storage.js'
+import { load, onSaved, save } from '../utils/storage.js'
 import { sameLoc } from '../utils/location.js'
 
 const GEO_MESSAGES = {
@@ -17,6 +17,10 @@ export function useLocation() {
   const [location, setLocationState] = useState(() => load('location', null))
   const [recents, setRecents] = useState(() => load('recents', []))
   const [favourites, setFavourites] = useState(() => load('favourites', []))
+  // Favourites saved from another device arrive through the account sync.
+  useEffect(() => onSaved((key, value, from) => {
+    if (key === 'favourites' && from === 'cloud' && Array.isArray(value)) setFavourites(value)
+  }), [])
   const [geo, setGeo] = useState({ status: 'idle', message: null }) // idle | locating | granted | denied | unavailable | timeout | unsupported
 
   const setLocation = useCallback((loc) => {
