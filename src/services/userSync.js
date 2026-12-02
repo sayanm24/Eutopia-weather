@@ -1,5 +1,7 @@
 // Keeps a signed-in user's settings, favourite places, song languages, music service and liked songs in
-// Firestore at users/{uid}, so they follow the user to every device. Skip/play history stays on the device.
+// Firestore at users/{uid}, so they follow the user to every device. The same document holds the profile
+// (email, name, provider, createdAt, lastSeen) and the accepted Terms version. Daily activity lives in
+// users/{uid}/days (services/tracking.js).
 //
 // On sign-in: values already in the account win (they are written locally and announced with
 // from: 'cloud' so open screens update); anything the account doesn't have yet is uploaded from this
@@ -10,7 +12,13 @@ import { likedSongs, mergeLikes } from '../utils/musicTaste.js'
 const KEYS = ['settings', 'favourites', 'musicLangs', 'musicService']
 const DELAY = 1500
 
-export function startSync({ db, F }, uid, onStatus = () => {}) {
+const providerOf = (u) => (u.providerData.some((p) => p.providerId === 'google.com') ? 'google' : 'password')
+
+/**
+ * onProfile(cloudDoc | null) is called once the account document has been read (null if it couldn't be).
+ */
+export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {}) {
+  const uid = u.uid
   const ref = F.doc(db, 'users', uid)
   let stopped = false
   let pending = {}
@@ -48,10 +56,20 @@ export function startSync({ db, F }, uid, onStatus = () => {}) {
       const snap = await F.getDoc(ref)
       cloud = snap.exists() ? snap.data() : {}
     } catch {
-      if (!stopped) onStatus('error')
+      if (!stopped) { onStatus('error'); onProfile(null) }
       return
     }
     if (stopped) return
+    onProfile(cloud)
+
+    // Profile: who this is and when they were last here.
+    const created = u.metadata?.creationTime ? new Date(u.metadata.creationTime) : new Date()
+    const profile = {
+      email: u.email || '', name: u.displayName || '', provider: providerOf(u), lastSeen: F.serverTimestamp(),
+      ...(cloud.createdAt ? {} : { createdAt: F.Timestamp.fromDate(created) }),
+    }
+    F.setDoc(ref, profile, { merge: true }).catch(() => {})
+
     const upload = {}
     for (const key of KEYS) {
       if (cloud[key] !== undefined && cloud[key] !== null) save(key, cloud[key], { from: 'cloud' })
@@ -82,5 +100,30 @@ export function startSync({ db, F }, uid, onStatus = () => {}) {
   }
 }
 
-/** Removes the account's saved data (used before deleting the account). */
-export const deleteUserData = ({ db, F }, uid) => F.deleteDoc(F.doc(db, 'users', uid))
+/** Records that the user accepted this version of the Terms and Privacy Policy. */
+export const saveTermsAcceptance = ({ db, F }, uid, version) => F.setDoc(
+  F.doc(db, 'users', uid),
+  { termsVersion: version, acceptedTermsAt: F.serverTimestamp() },
+  { merge: true },
+)
+
+/** Removes the account's saved data and its whole activity record (used before deleting the account). */
+export async function deleteUserData({ db, F }, uid) {
+  const days = await F.getDocs(F.collection(db, 'users', uid, 'days'))
+  for (let i = 0; i < days.docs.length; i += 400) {
+    const batch = F.writeBatch(db)
+    days.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref))
+    await batch.commit()
+  }
+  await F.deleteDoc(F.doc(db, 'users', uid))
+}
+
+/** True when this account has an admins/{uid} document with role "admin" (created by hand in the console). */
+export async function checkAdmin({ db, F }, uid) {
+  try {
+    const snap = await F.getDoc(F.doc(db, 'admins', uid))
+    return snap.exists() && snap.data().role === 'admin'
+  } catch {
+    return false
+  }
+}

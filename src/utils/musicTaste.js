@@ -1,4 +1,4 @@
-// Per-listener taste, learned on this device only. Skip/play history never leaves it; the list of liked
+// Per-listener taste, learned on this device (the play/skip record in the account is separate: services/tracking.js); the list of liked
 // songs (`liked`) is also synced to the listener's account when they are signed in (services/userSync.js).
 //
 // Signals: a skip in the first 30 s counts against a track's tags and artist, playing it through counts

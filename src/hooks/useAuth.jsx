@@ -1,9 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { firebaseEnabled, getFirebase } from '../services/firebase.js'
-import { deleteUserData, startSync } from '../services/userSync.js'
+import { checkAdmin, deleteUserData, saveTermsAcceptance, startSync } from '../services/userSync.js'
+import { startTracking } from '../services/tracking.js'
+import { load, save } from '../utils/storage.js'
+import { TERMS_VERSION } from '../legal.js'
 
-// Optional accounts (Firebase Authentication): email + password or Google. Signing in syncs settings,
-// favourite places, song languages and liked songs across devices; the app works fully without it.
+// Accounts (Firebase Authentication): email + password or Google. Signing in is required to use the app
+// (see Root.jsx). It syncs settings, favourite places, song languages and liked songs across devices, and
+// starts the activity record described in the Privacy Policy (services/tracking.js).
+//
+// terms: 'loading' until the account document is read, then 'needed' (show the welcome screen) or 'ok'.
 
 const AuthContext = createContext(null)
 
@@ -24,13 +30,16 @@ const MESSAGES = {
   'auth/operation-not-allowed': 'This sign-in method isn’t turned on yet.',
   'auth/requires-recent-login': 'For your security, sign out, sign in again, then try once more.',
   'auth/user-disabled': 'This account has been disabled.',
+  'permission-denied': 'The database refused this (permission denied). The published Firestore rules may be out of date.',
+  unavailable: 'Can’t reach the database. Check your connection and try again.',
 }
 const SILENT = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'])
 
 export class AuthError extends Error {}
 const friendly = (err) => {
   if (SILENT.has(err?.code)) return null
-  return new AuthError(MESSAGES[err?.code] || 'Something went wrong. Please try again.')
+  console.error('[EUTOPIA account]', err)
+  return new AuthError(MESSAGES[err?.code] || `Something went wrong (${err?.code || err?.message || 'unknown'}). Please try again.`)
 }
 
 const snapshot = (u) => u && ({
@@ -46,8 +55,10 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [ready, setReady] = useState(!firebaseEnabled)
   const [sync, setSync] = useState('idle') // idle | loading | saving | saved | error
-  const [dialog, setDialog] = useState(null) // null | 'signin' | 'signup' | 'reset'
+  const [terms, setTerms] = useState('loading')
+  const [isAdmin, setIsAdmin] = useState(false)
   const fb = useRef(null)
+  const stopTrack = useRef(async () => {})
 
   useEffect(() => {
     if (!firebaseEnabled) return undefined
@@ -61,13 +72,25 @@ export function AuthProvider({ children }) {
       stopAuth = f.A.onAuthStateChanged(f.auth, (u) => {
         stopSync()
         stopSync = () => {}
+        stopTrack.current()
+        stopTrack.current = async () => {}
         setUser(snapshot(u))
+        setIsAdmin(false)
+        setTerms('loading')
         setReady(true)
-        if (u) stopSync = startSync(f, u.uid, setSync)
-        else setSync('idle')
+        if (!u) { setSync('idle'); return }
+        const localKey = `termsAccepted.${u.uid}`
+        stopSync = startSync(f, u, setSync, (cloud) => {
+          // Offline / unreadable account → trust this device's record of acceptance, if any.
+          const accepted = cloud ? cloud.termsVersion : load(localKey, null)
+          if (cloud?.termsVersion) save(localKey, cloud.termsVersion)
+          setTerms(accepted === TERMS_VERSION ? 'ok' : 'needed')
+        })
+        stopTrack.current = startTracking(f, u.uid)
+        checkAdmin(f, u.uid).then((yes) => { if (f.auth.currentUser?.uid === u.uid) setIsAdmin(yes) })
       })
     }).catch(() => setReady(true))
-    return () => { cancelled = true; stopAuth(); stopSync() }
+    return () => { cancelled = true; stopAuth(); stopSync(); stopTrack.current() }
   }, [])
 
   // Runs an auth action with the SDK loaded; turns Firebase error codes into readable messages.
@@ -86,7 +109,10 @@ export function AuthProvider({ children }) {
 
   const signUp = useCallback((name, email, password) => run(async (f) => {
     const { user: u } = await f.A.createUserWithEmailAndPassword(f.auth, email.trim(), password)
-    if (name.trim()) await f.A.updateProfile(u, { displayName: name.trim() })
+    if (name.trim()) {
+      await f.A.updateProfile(u, { displayName: name.trim() })
+      f.F.setDoc(f.F.doc(f.db, 'users', u.uid), { name: name.trim() }, { merge: true }).catch(() => {})
+    }
     f.A.sendEmailVerification(u).catch(() => {})
     refresh(f)
     return true
@@ -126,24 +152,42 @@ export function AuthProvider({ children }) {
     return true
   }), [run])
 
-  const signOut = useCallback(() => run((f) => f.A.signOut(f.auth)), [run])
+  const signOut = useCallback(() => run(async (f) => {
+    await stopTrack.current() // write what's left while still signed in
+    stopTrack.current = async () => {}
+    await f.A.signOut(f.auth)
+    return true
+  }), [run])
 
-  /** Deletes the saved data, then the account itself. Data already on this device is kept. */
+  /** Accepts the current Terms + Privacy Policy (welcome screen). */
+  const acceptTerms = useCallback(() => run(async (f) => {
+    const u = f.auth.currentUser
+    if (!u) return false
+    await saveTermsAcceptance(f, u.uid, TERMS_VERSION)
+    save(`termsAccepted.${u.uid}`, TERMS_VERSION)
+    setTerms('ok')
+    return true
+  }), [run])
+
+  /** Deletes the saved data and activity record, then the account itself. Data already on this device is kept. */
   const deleteAccount = useCallback(() => run(async (f) => {
     const u = f.auth.currentUser
     if (!u) return false
+    await stopTrack.current() // last flush first, so nothing is written after the delete
+    stopTrack.current = async () => {}
     await deleteUserData(f, u.uid)
     await f.A.deleteUser(u)
     return true
   }), [run])
 
-  const openAuth = useCallback((mode = 'signin') => setDialog(mode), [])
-  const closeAuth = useCallback(() => setDialog(null), [])
+
+  /** Firebase handles for the admin panel (SDK already loaded once signed in). */
+  const firebase = useCallback(() => (fb.current ? Promise.resolve(fb.current) : getFirebase()), [])
 
   const value = useMemo(() => ({
-    enabled: firebaseEnabled, ready, user, sync, dialog, openAuth, closeAuth,
-    signUp, signIn, signInWithGoogle, resetPassword, resendVerification, reloadUser, signOut, deleteAccount,
-  }), [ready, user, sync, dialog, openAuth, closeAuth, signUp, signIn, signInWithGoogle, resetPassword, resendVerification, reloadUser, signOut, deleteAccount])
+    enabled: firebaseEnabled, ready, user, sync, terms, isAdmin, firebase,
+    signUp, signIn, signInWithGoogle, resetPassword, resendVerification, reloadUser, signOut, deleteAccount, acceptTerms,
+  }), [ready, user, sync, terms, isAdmin, firebase, signUp, signIn, signInWithGoogle, resetPassword, resendVerification, reloadUser, signOut, deleteAccount, acceptTerms])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

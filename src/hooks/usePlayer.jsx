@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { X } from 'lucide-react'
 import { load, save } from '../utils/storage.js'
 import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
+import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
   browserPlaybackSupported, loadSpotifySdk, pickConnectDevice, spotifyPause, spotifyPlay, spotifyResume, spotifySeek,
   spotifyState, spotifyToken,
@@ -66,9 +67,17 @@ export function PlayerProvider({ children }) {
     const L = listenRef.current
     listenRef.current = null
     if (!L || L.done || L.failed) return
-    if (L.max < 30 && (!L.duration || L.max < L.duration * 0.5)) recordSkip(bucketRef.current, L.track)
+    const skipped = L.max < 30 && (!L.duration || L.max < L.duration * 0.5)
+    recordPlay(L.track, L.max, skipped)
+    if (skipped) recordSkip(bucketRef.current, L.track)
     else if (L.duration && L.max >= L.duration * 0.7) recordComplete(bucketRef.current, L.track)
   }, [])
+  // A song that played to its end.
+  const finishListen = (L) => {
+    L.done = true
+    recordComplete(bucketRef.current, L.track)
+    recordPlay(L.track, Math.max(L.max, L.duration || 0), false)
+  }
   const beginListen = (t) => {
     listenRef.current = { track: t, max: 0, duration: t.duration || 0, done: false, failed: false }
     markPlayed(t.id)
@@ -121,7 +130,8 @@ export function PlayerProvider({ children }) {
     const at = q.findIndex((t) => t.uri === s.uri)
     if (at >= 0 && at !== indexRef.current) {
       const L = listenRef.current
-      if (L && !L.done && at === indexRef.current + 1) { L.done = true; recordComplete(bucketRef.current, L.track) } else settleListen()
+      if (L && !L.done && at === indexRef.current + 1) finishListen(L)
+      else settleListen()
       setIndex(at)
       beginListen(q[at])
     }
@@ -244,7 +254,7 @@ export function PlayerProvider({ children }) {
 
   const onEnded = useCallback(() => {
     const L = listenRef.current
-    if (L && !L.done) { L.done = true; recordComplete(bucketRef.current, L.track) }
+    if (L && !L.done) finishListen(L)
     const q = queueRef.current
     if (q.length > 1) startAt((indexRef.current + 1) % q.length)
     else setPlaying(false)
@@ -257,6 +267,9 @@ export function PlayerProvider({ children }) {
   spotifyFailedRef.current = spotifyFailed
   const progressRef = useRef(progress)
   progressRef.current = progress
+
+  // Signed-in listening time (services/tracking.js).
+  useEffect(() => { setMusicPlaying(playing) }, [playing])
 
   const setVolume = useCallback((v) => { setVolumeState(v); save('volume', v) }, [])
   useEffect(() => {

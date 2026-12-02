@@ -9,7 +9,6 @@ import WeatherDashboard, { DashboardSkeleton } from './components/WeatherDashboa
 import MusicView, { MiniPlayer } from './components/MusicPlayer/MusicView.jsx'
 import SettingsView from './components/Settings/SettingsView.jsx'
 import AccountMenu from './components/Account/AccountMenu.jsx'
-import AuthDialog from './components/Account/AuthDialog.jsx'
 import { useSettings } from './hooks/useSettings.jsx'
 import { useLocation } from './hooks/useLocation.js'
 import { useWeather } from './hooks/useWeather.js'
@@ -187,7 +186,6 @@ export default function App({ initialView = 'home' }) {
         </AnimatePresence>
       </main>
 
-      <AuthDialog />
       {view !== 'music' && view !== 'map' && <MiniPlayer onOpen={() => changeView('music')} />}
     </div>
   )

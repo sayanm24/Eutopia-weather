@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Cloud, CloudOff, Loader2, LogOut, MailWarning, Trash2, UserRound } from 'lucide-react'
+import { CloudOff, Loader2, LogOut, MailWarning, ShieldCheck, Trash2 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.jsx'
+import { Link } from '../../utils/route.jsx'
 
 const SYNC_TEXT = {
-  loading: 'Loading your saved settings…',
-  saving: 'Saving to your account…',
-  saved: 'Settings, places and liked songs are saved to your account.',
   error: 'Couldn’t reach your account. Changes are kept on this device and will sync later.',
 }
 
@@ -20,7 +18,7 @@ function Avatar({ user, size = 32 }) {
 
 /** Top-bar account control: "Sign in" when signed out, the user's avatar with a menu when signed in. */
 export default function AccountMenu() {
-  const { enabled, ready, user, sync, openAuth, signOut, deleteAccount, resendVerification, reloadUser } = useAuth()
+  const { enabled, ready, user, sync, isAdmin, signOut, deleteAccount, resendVerification, reloadUser } = useAuth()
   const [open, setOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -38,13 +36,7 @@ export default function AccountMenu() {
 
   if (!enabled) return null
   if (!ready) return <span className="account-btn account-wait" aria-hidden="true" />
-  if (!user) {
-    return (
-      <button className="account-btn account-signin" onClick={() => openAuth('signin')}>
-        <UserRound size={16} aria-hidden="true" /><span>Sign in</span>
-      </button>
-    )
-  }
+  if (!user) return null // the sign-in screen (Root.jsx) comes before the app
 
   const act = async (fn, after) => {
     setBusy(true)
@@ -83,11 +75,18 @@ export default function AccountMenu() {
               </div>
             )}
 
-            <p className={`account-sync sync-${sync}`}>
-              {sync === 'error' ? <CloudOff size={14} aria-hidden="true" /> : sync === 'saved' ? <Cloud size={14} aria-hidden="true" /> : <Loader2 size={14} className="spin" aria-hidden="true" />}
-              <span>{SYNC_TEXT[sync] || SYNC_TEXT.loading}</span>
-            </p>
-            <p className="account-fine">Your skip and play history stays on this device.</p>
+            {sync === 'error' && (
+              <p className="account-sync sync-error">
+                <CloudOff size={14} aria-hidden="true" />
+                <span>{SYNC_TEXT.error}</span>
+              </p>
+            )}
+
+            {isAdmin && (
+              <Link to="/admin" className="btn btn-ghost account-admin" onClick={() => setOpen(false)}>
+                <ShieldCheck size={14} aria-hidden="true" /> Admin panel
+              </Link>
+            )}
 
             {note && <p className="account-note" role="status">{note}</p>}
 

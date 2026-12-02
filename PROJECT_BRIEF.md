@@ -35,31 +35,32 @@ Rule: every value shown comes from a live API; nothing is synthesised. Keys stay
 - OpenFreeMap vector styles (liberty, dark) · Esri World Imagery · AWS Terrarium DEM
 
 ## Done
-- Forecast page: interactive dashboard (`src/components/Forecast/`, `useForecastExplorer`)
-- Settings redesign (sidebar / sticky tab strip), banners cleaned up. Changes preview live; persisted only via the sticky Save bar (Save / Discard / Defaults, beforeunload warning) — `useSettings` keeps `saved` vs `settings`.
-
-- Weather Map rebuilt (Windy-style, `src/components/WeatherMap/`): 3D globe/flat, Satellite/Hybrid/Map/Dark,
-  3D terrain, 23 layers (wind/temp at 6 altitudes, rain, CAPE, clouds, pressure + isobars, waves, AQ, radar),
-  7 forecast models, animated particles, timeline + play, legend, cursor readout, point meteogram + model comparison.
-  Open-Meteo bills per location (10 vars = 1 call) → layers fetched in bundles, 429 auto-retry.
-- Server grid cache (`server/gridCache.js`, `/api/grid`, wired into Vite dev/preview + `server/index.js`):
-  grids snapped to a global lattice (0.25°–15°), per-point 1 h cache, only missing points fetched,
-  rolling call budget coarsens the grid instead of failing. ~250–330 points per view. Client falls back to
-  direct Open-Meteo (~110 points) when `/api/grid` is absent (static hosting).
+- Forecast dashboard (`components/Forecast/`, `useForecastExplorer`). Settings: sidebar/tab strip, live preview, sticky Save bar (`useSettings` saved vs settings).
+- Weather Map (`components/WeatherMap/`): 2D/3D toggle, Satellite/Hybrid/Map/Dark, 23 layers, 7 models, particles,
+  timeline, legend, readout, meteogram + model comparison. Layers fetched in bundles (Open-Meteo bills per location), 429 retry.
+  Waves land mask (`landMask.js`, lazy). Low-end phones: pixelRatio ≤1.5, ~1200 particles at 30 fps, no blur on map panels.
+- Server grid cache (`server/gridCache.js`, `/api/grid`): global lattice 0.25°–15°, 1 h per-point cache, call budget
+  coarsens grid; ~250–330 points/view; client falls back to direct Open-Meteo (~110 points).
+- PWA: manifest, icons, `public/sw.js` (prod, app shell only). Prod server gzips + caches /assets 1 y.
+- Sign-in required + tracking + admin (built 2026-12-03):
+  `src/Root.jsx` routes: /terms, /privacy (public, `components/Legal/LegalPage.jsx`) → sign-in screen
+  (`Account/Gate.jsx` + `AuthForm.jsx`, no guest mode) → Welcome terms checkbox (re-asked when `TERMS_VERSION`
+  in `src/legal.js` changes; termsVersion + acceptedTermsAt on users/{uid}) → /admin (lazy) or App.
+  No VITE_FIREBASE_* → app opens without the gate (local dev). Tiny router `utils/route.jsx` (navigate/usePath/Link).
+  Tracking `services/tracking.js`: users/{uid}/days/{yyyy-mm-dd} {appSeconds (visible tab), musicSeconds,
+  musicByHour, plays[{t,a,s,skip,src,at}]}, 15 s tick, flush 60 s / hide / sign-out; hooked in `usePlayer`.
+  Profile (email, name, provider, createdAt, lastSeen) written by `userSync.startSync`. Delete account removes days too.
+  Admin `components/Admin/` (Overview, Users table+search+sort, user detail, Music, Time; Recharts; 7/30/90 d).
+  Admins = `admins/{uid}` {role:"admin"} made by hand; `firestore.rules` isAdmin() reads all users/days.
+  Collection-group index on days.date in `firestore.indexes.json` (without it admin reads all days, filters locally).
 
 ## Known limits
-- RainViewer's infrared satellite feed is currently empty → layer shown as unavailable.
-- Grids are still coarse-ish (~0.5–3° regional, 15° global) and interpolated; not Windy's native model resolution.
-- Not built (need paid keys): webcams, airport METAR, station obs, route planner.
-
-- Map: 3D terrain removed; Windy-style 2D/3D toggle (remembered; 2D default on low-power). North-up, no tilt/rotate.
-- Waves/swell: land mask (`WeatherMap/landMask.js`, world-atlas land-50m, lazy) → particles + colours on sea only,
-  land grey; coastal gaps filled from nearest sea node. Server skips |lat|>85 points (marine API 400s on poles).
-- Low-end phones: map pixelRatio ≤1.5, small tile cache, no fades/MSAA; particles 30 fps, ~1200, hidden while
-  panning/hidden tab; no backdrop blur on map panels (touch); sky animation paused on map view.
-- PWA: `public/manifest.webmanifest`, PNG icons, `public/sw.js` (prod only; caches app shell, never API data);
-  prod server gzips text + caches /assets for a year. Grid fetches retry transient errors with backoff.
+- RainViewer infrared feed empty → layer shown as unavailable. Grids coarse-ish and interpolated.
+- Not built (need paid keys): webcams, METAR, station obs, route planner.
+- Firestore free tier ≈ 20k writes/day → ~300–500 daily active users (≈1 write/min/active user).
+- Legal text drafted by Claude, not a lawyer — have it reviewed.
 
 ## Next step
-Deploy: live on Vercel (https://eutopia-weather.vercel.app): `vercel.json` rewrites /api/* → `api/handler.js` (same handlers as server/index.js) and SPA fallback (covers /spotify/callback). Keys = Vercel env vars. `render.yaml` kept as an alternative.
-Accounts need the Firebase project's VITE_FIREBASE_* in `.env` + Vercel env, rules published, domains authorized. Cache is in-memory (resets on restart); a paid `OPEN_METEO_API_KEY` raises grid size to 2000 points.
+Publish new `firestore.rules`; add days.date collection-group index; create admins/{uid} docs; redeploy Vercel.
+Deploy: https://eutopia-weather.vercel.app — `vercel.json` rewrites /api/* → `api/handler.js` + SPA fallback.
+Keys = Vercel env vars; Firebase project eutopia-weather-eb639 (VITE_FIREBASE_* in `.env` + Vercel, domains authorized).

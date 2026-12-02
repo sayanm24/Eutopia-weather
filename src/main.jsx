@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import App from './App.jsx'
+import Root from './Root.jsx'
 import { SettingsProvider } from './hooks/useSettings.jsx'
 import { PlayerProvider } from './hooks/usePlayer.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
@@ -8,6 +8,7 @@ import './styles/global.css'
 import './styles/forecast.css'
 import './styles/weathermap.css'
 import './styles/animations.css'
+import './styles/account.css'
 
 // Back from Spotify's login page: finish the login first, then open on the Music page.
 const fromSpotify = window.location.pathname === CALLBACK_PATH
@@ -19,7 +20,7 @@ boot.then(() => createRoot(document.getElementById('root')).render(
   <SettingsProvider>
     <AuthProvider>
       <PlayerProvider>
-        <App initialView={fromSpotify ? 'music' : 'home'} />
+        <Root initialView={fromSpotify ? 'music' : 'home'} />
       </PlayerProvider>
     </AuthProvider>
   </SettingsProvider>,

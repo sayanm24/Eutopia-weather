@@ -329,7 +329,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
         {service === 'spotify'
           ? 'Spotify songs play with your own Premium account, in this browser on a computer or through your Spotify app on a phone (which keeps playing with the screen off). Liking a song also saves it to your Spotify library.'
           : 'YouTube songs play in YouTube’s own player, which stays visible while it plays and pauses when the screen locks. With Spotify Premium you can switch to Spotify above.'}
-        {' '}Skips and plays tune your picks on this device only. When you’re signed in, your liked songs and languages are also saved to your account.
+        {' '}Liked songs and languages follow you to every device.
       </p>
     </div>
   )
