@@ -38,10 +38,23 @@ export const SOURCE_LABEL = { spotify: 'Spotify', youtube: 'YouTube' }
 const qs = (o) => Object.entries(o).filter(([, v]) => v != null && v !== '')
   .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
 
-function score(track, i, n, mix, profile) {
+// Variety without randomness: the "dice" are seeded by the mix and the hour, so every device on the
+// same account (same synced taste) shows the same songs at the same time, and they still change hourly.
+function seeded(text) {
+  let h = 1779033703 ^ text.length
+  for (let i = 0; i < text.length; i++) { h = Math.imul(h ^ text.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19) }
+  return () => { // mulberry32
+    h = (h + 0x6D2B79F5) | 0
+    let t = Math.imul(h ^ (h >>> 15), 1 | h)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function score(track, i, n, mix, profile, rnd) {
   // The source's relevance order; it dominates for a typed search, where the listener named what they want.
   const s = (1 - i / n) * (mix ? 2 : 6) + 0.8 * tasteScore(profile.bucket, track)
-  return s + (mix ? Math.random() * 0.6 : 0) // a little variety between visits to the same mix
+  return s + (mix ? rnd() * 0.6 : 0) // a little variety between hours for the same mix
 }
 
 /**
@@ -50,7 +63,8 @@ function score(track, i, n, mix, profile) {
  * from the better half of the results, so the list doesn't settle into the same ten songs.
  */
 function rank(tracks, mix, profile, limit = 20) {
-  const scored = tracks.map((t, i) => ({ t, s: score(t, i, tracks.length, mix, profile) })).sort((a, b) => b.s - a.s)
+  const rnd = seeded(`${mix?.id}|${mix?.q || mix?.queries?.[0] || ''}|${Math.floor(Date.now() / 3600e3)}`)
+  const scored = tracks.map((t, i) => ({ t, s: score(t, i, tracks.length, mix, profile, rnd) })).sort((a, b) => b.s - a.s)
   const fresh = scored.filter((x) => !playedThisSession(x.t.id))
   const pool = fresh.length >= 5 ? fresh : [...fresh, ...scored.filter((x) => playedThisSession(x.t.id))]
 
@@ -71,7 +85,7 @@ function rank(tracks, mix, profile, limit = 20) {
   const half = allowed.slice(0, Math.ceil(allowed.length / 2) + slots)
   const candidates = half.filter((x) => !taken.has(x.t.id) && isUnheard(x.t))
   for (let k = 0; k < slots && candidates.length; k++) {
-    const { t } = candidates.splice(Math.floor(Math.random() * candidates.length), 1)[0]
+    const { t } = candidates.splice(Math.floor(rnd() * candidates.length), 1)[0]
     out.splice(Math.min(out.length, 3 + k * 5), 0, { ...t, discovery: true })
   }
   return out

@@ -20,7 +20,7 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
         && request.resource.data.keys().hasOnly([
-          'settings', 'favourites', 'musicLangs', 'musicService', 'liked', 'updatedAt',
+          'settings', 'favourites', 'musicLangs', 'musicService', 'liked', 'taste', 'updatedAt',
           'email', 'name', 'provider', 'createdAt', 'lastSeen', 'termsVersion', 'acceptedTermsAt'
         ]);
 

@@ -1,8 +1,8 @@
 // EUTOPIA service worker: makes the app installable and quick to open on slow or flaky connections.
 // It caches only the app's own files. Weather data (/api/*, Open-Meteo, RainViewer) and map tiles are
 // never cached here, so readings are always live.
-const CACHE = 'eutopia-shell-v1'
-const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png']
+const CACHE = 'eutopia-shell-v2'
+const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/logo-96.png', '/icon-512.png']
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))

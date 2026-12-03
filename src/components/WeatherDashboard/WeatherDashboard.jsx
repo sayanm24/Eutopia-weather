@@ -54,8 +54,13 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 60e3)
-    return () => clearInterval(id)
+    // Back on screen (phone unlocked, app reopened): catch up now instead of showing an hours-old pick.
+    const onShow = () => { if (document.visibilityState === 'visible') setTick((t) => t + 1) }
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('pageshow', onShow)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('pageshow', onShow) }
   }, [])
+  const hour = Math.floor(Date.now() / 3600e3) // songs are picked per hour (same on every device)
   const profile = useMemo(() => buildMusicProfile({
     env: resolved.id,
     current: data.current,
@@ -88,7 +93,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
   const [songs, setSongs] = useState({ key: null, tracks: [], status: 'idle' })
   useEffect(() => {
     if (!mix) return
-    const key = `${mix.id}|${mix.q || mix.queries?.[0]}|${Math.floor(Date.now() / 3600e3)}`
+    const key = `${mix.id}|${mix.q || mix.queries?.[0]}|${hour}`
     const hit = homeCache.get(key)
     if (hit) { setSongs({ key, tracks: hit, status: 'ready' }); return }
     const ctl = new AbortController()
@@ -98,7 +103,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
       .catch((err) => { if (err.kind !== 'aborted' && err.name !== 'AbortError') setSongs({ key, tracks: [], status: 'error' }) })
     return () => ctl.abort()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mix?.id, mix?.q, mix?.queries?.[0], spArtists])
+  }, [mix?.id, mix?.q, mix?.queries?.[0], spArtists, hour])
 
   const festivalName = profile.festival ? (profile.title || '').replace(/ week$/, '') : null
   const { line, because } = personalLine({ profile, feels, festivalName, spotifyArtists: spArtists })

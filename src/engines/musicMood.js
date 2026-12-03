@@ -224,7 +224,9 @@ function ytMood({ env, rain, daypart, season, hot, cold, cool, india, soon }) {
   if (daypart === 'golden') return 'sunset romantic songs'
   if (cold && (daypart === 'early' || daypart === 'morning')) return 'acoustic morning songs'
   if (env === 'fog') return 'soulful slow songs'
-  if (daypart === 'late' || daypart === 'night') return 'late night lofi songs'
+  // Not "late night lofi songs": on YouTube that finds only hour-long mixes and jukeboxes, which the
+  // song-length filter drops, leaving the mix empty. "slow lofi song" finds single songs (bug #21).
+  if (daypart === 'late' || daypart === 'night') return 'slow lofi song'
   if (env === 'snow' || (season === 'winter' && cool)) return 'winter romantic songs'
   if (env === 'overcast') return 'sad emotional songs'
   if (daypart === 'evening') return 'evening chill songs'
@@ -387,7 +389,7 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
       name: `${festival.name} · ${l.label}`, q: `${l.yt} ${festival.byLang?.[l.id] || festival.q}`,
     })) : []),
     ...langs.map((l) => ({
-      id: `yt:${l.id}`, kind: 'youtube', lang: l.id, name: `${l.label} · ${ytQuery(l, mood).slice(l.yt.length + 1).replace(/ songs$/, '')}`,
+      id: `yt:${l.id}`, kind: 'youtube', lang: l.id, name: `${l.label} · ${ytQuery(l, mood).slice(l.yt.length + 1).replace(/ songs?$/, '')}`,
       q: ytQuery(l, mood),
     })),
   ]
@@ -419,7 +421,7 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
     ...headline,
     env, daypart, season, india, festival: festival?.id || null, reasons, languages,
     energy, valence, acoustic, bpm,
-    moodWords: mood.replace(/ songs$/, ''), // e.g. "late night lofi": For you searches pair it with the listener's artists
+    moodWords: mood.replace(/ songs?$/, ''), // e.g. "late night lofi": For you searches pair it with the listener's artists
     targets: { energy, valence, acoustic, bpm },
     bucket: `${rain ? (rain === 'storm' ? 'storm' : 'rain') : GROUP[env] || 'cloud'}:${part}`,
     mixes: moodMixes, spotifyMixes, ytMixes,

@@ -48,6 +48,7 @@ function apply(bucket, track, delta) {
     bump(entry.tracks, track.id, delta)
     if (track.lang) bump(entry.tags, `lang:${track.lang}`, delta * 0.5)
     if (key) { entry.when ||= {}; entry.when[key] = Date.now(); trimWhen(entry) }
+    entry.at = Date.now() // newest copy of a situation wins when devices merge (mergeTaste)
   }
   save(KEY, state)
 }
@@ -187,5 +188,24 @@ export function mergeLikes(cloud) {
   return state.liked
 }
 export const likedSongs = () => state.liked
+
+/** What the account keeps of the learned taste (likes are synced separately). */
+export const tasteForSync = () => ({ buckets: state.buckets, names: state.names || {}, recent: state.recent })
+
+/**
+ * Taste from the listener's account merged with this device's, so every device ranks songs the same way.
+ * Per situation the more recently updated copy wins; recently-played marks and artist names are combined.
+ */
+export function mergeTaste(cloud) {
+  if (!cloud?.buckets) return
+  const buckets = { ...state.buckets }
+  for (const [b, entry] of Object.entries(cloud.buckets)) {
+    if (!buckets[b] || (entry.at || 0) > (buckets[b].at || 0)) buckets[b] = entry
+  }
+  const recent = { ...(cloud.recent || {}) }
+  for (const [id, at] of Object.entries(state.recent)) recent[id] = Math.max(at, recent[id] || 0)
+  state = { ...state, buckets, names: { ...(cloud.names || {}), ...(state.names || {}) }, recent }
+  save(KEY, state, { from: 'cloud' })
+}
 
 export function resetTaste() { state = { buckets: {}, liked: {}, recent: {} }; save(KEY, state) }

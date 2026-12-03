@@ -7,7 +7,7 @@
 // from: 'cloud' so open screens update); anything the account doesn't have yet is uploaded from this
 // device; liked songs from both are merged. After that, every local save is uploaded (debounced).
 import { load, onSaved, save } from '../utils/storage.js'
-import { likedSongs, mergeLikes } from '../utils/musicTaste.js'
+import { likedSongs, mergeLikes, mergeTaste, tasteForSync } from '../utils/musicTaste.js'
 
 const KEYS = ['settings', 'favourites', 'musicLangs', 'musicService']
 const DELAY = 1500
@@ -24,6 +24,8 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
   let pending = {}
   let timer = null
   let lastLiked = ''
+  let lastTaste = ''
+  let tasteAllowed = true // false if the published Firestore rules don't list 'taste' yet
 
   const flush = async () => {
     timer = null
@@ -36,13 +38,23 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
       // while leaving the account's other fields alone.
       await F.setDoc(ref, { ...data, updatedAt: F.serverTimestamp() }, { mergeFields: [...Object.keys(data), 'updatedAt'] })
       if (!stopped) onStatus('saved')
-    } catch {
+    } catch (err) {
       if (stopped) return
+      // Older published rules refuse the 'taste' field: keep syncing everything else without it.
+      if (err?.code === 'permission-denied' && 'taste' in data && tasteAllowed) {
+        tasteAllowed = false
+        const { taste, ...rest } = data
+        pending = { ...rest, ...pending }
+        timer = setTimeout(flush, 0)
+        return
+      }
       pending = { ...data, ...pending } // try again with the next change
       onStatus('error')
     }
   }
   const queue = (patch) => {
+    if (!tasteAllowed) delete patch.taste
+    if (!Object.keys(patch).length) return
     Object.assign(pending, patch)
     clearTimeout(timer)
     timer = setTimeout(flush, DELAY)
@@ -81,6 +93,10 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
     const merged = mergeLikes(cloud.liked)
     lastLiked = JSON.stringify(merged)
     if (lastLiked !== JSON.stringify(cloud.liked || {})) upload.liked = merged
+    // Learned taste: merged both ways, so the phone and the computer rank songs alike.
+    mergeTaste(cloud.taste)
+    lastTaste = JSON.stringify(tasteForSync())
+    if (lastTaste !== JSON.stringify(cloud.taste || null)) upload.taste = tasteForSync()
 
     unsubscribe = onSaved((key, value, from) => {
       if (from === 'cloud') return
@@ -88,8 +104,27 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
       else if (key === 'musicTaste') {
         const liked = JSON.stringify(likedSongs())
         if (liked !== lastLiked) { lastLiked = liked; queue({ liked: likedSongs() }) }
+        const taste = JSON.stringify(tasteForSync())
+        if (taste !== lastTaste) { lastTaste = taste; queue({ taste: tasteForSync() }) }
       }
     })
+    // Back after a while (phone unlocked, app reopened): take in what other devices learned meanwhile.
+    let hiddenAt = 0
+    const onVisible = async () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
+      if (!hiddenAt || Date.now() - hiddenAt < 2 * 60e3) return
+      hiddenAt = 0
+      try {
+        const snap = await F.getDoc(ref)
+        if (stopped || !snap.exists()) return
+        const c = snap.data()
+        if (c.liked) lastLiked = JSON.stringify(mergeLikes(c.liked))
+        if (c.taste) { mergeTaste(c.taste); lastTaste = JSON.stringify(tasteForSync()) }
+      } catch { /* offline: try next time */ }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    const stopSaved = unsubscribe
+    unsubscribe = () => { stopSaved(); document.removeEventListener('visibilitychange', onVisible) }
     if (Object.keys(upload).length) { Object.assign(pending, upload); await flush() } else onStatus('saved')
   })()
 

@@ -42,7 +42,10 @@ export function createMusicHandler(env = {}) {
     if (hit && Date.now() - hit.at < ttl) return hit.body
     if (inflight.has(key)) return inflight.get(key)
     const job = load().then((body) => {
-      cache.set(key, { at: Date.now(), body })
+      // An empty answer is kept only 10 min (not the full day), so one bad search doesn't stick.
+      const list = Array.isArray(body) ? body : body?.tracks
+      const empty = Array.isArray(list) && !list.length
+      cache.set(key, { at: empty ? Date.now() - Math.max(0, ttl - 10 * 60e3) : Date.now(), body })
       while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value)
       return body
     }).finally(() => inflight.delete(key))

@@ -13,10 +13,8 @@ export const VIEWS = [
 export function Logo() {
   return (
     <span className="logo" aria-label="EUTOPIA">
-      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-        <circle cx="16" cy="15" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        <path d="M4 22h24M9 26h14" stroke="var(--accent)" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
+      {/* Same artwork as the Android app icon (resources/app-icon-source.png) */}
+      <img src="/logo-96.png" width="26" height="26" alt="" aria-hidden="true" />
       <span>EUTOPIA</span>
     </span>
   )
@@ -38,7 +36,7 @@ export default function Navigation({ view, onChange, search, account }) {
   const scrolled = useScrolled()
   return (
     <>
-      <header className={`topbar${scrolled ? ' is-scrolled' : ''}`}>
+      <header className={`topbar${scrolled ? ' is-scrolled' : ''}${view === 'settings' ? ' on-settings' : ''}`}>
         <button className="logo-btn" onClick={() => onChange('home')} aria-label="EUTOPIA home"><Logo /></button>
         <nav className="nav-desktop" aria-label="Main">
           {VIEWS.map((v) => (
