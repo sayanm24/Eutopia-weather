@@ -1,4 +1,4 @@
-import { Droplet } from 'lucide-react'
+import { Droplet } from '../WeatherCards/meteoIcons.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { classifyForecast } from '../../engines/weatherClassifier.js'
 import * as fmt from '../../utils/format.js'

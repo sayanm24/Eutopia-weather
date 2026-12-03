@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { ChevronDown, Droplet } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
+import { Droplet } from '../WeatherCards/meteoIcons.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { classifyForecast } from '../../engines/weatherClassifier.js'
 import * as fmt from '../../utils/format.js'
+import { linkProps } from '../../utils/linkProps.js'
 
 /** Seven-day forecast. With `detailed`, rows expand to show sunrise, UV, wind and rainfall. */
-export default function WeeklyForecast({ daily, tzOffset, units, h12, detailed = false }) {
+export default function WeeklyForecast({ daily, tzOffset, units, h12, detailed = false, onOpen }) {
   const [open, setOpen] = useState(detailed ? 0 : -1)
   const days = daily.slice(0, 7)
   const lo = Math.min(...days.map((d) => d.min))
@@ -46,7 +48,7 @@ export default function WeeklyForecast({ daily, tzOffset, units, h12, detailed =
                     <ChevronDown size={16} className="day-chevron" aria-hidden="true" />
                   </button>
                 ) : (
-                  <div className="day-row">{row}</div>
+                  <div {...linkProps(onOpen && (() => onOpen({ type: 'day', dt: d.dt, index: i })), `${isToday ? 'Today' : fmt.dayLong(d.dt, tzOffset)}: open in Forecast`)} className={`day-row${onOpen ? ' is-link' : ''}`}>{row}</div>
                 )}
                 {detailed && open === i && (
                   <dl className="day-detail">

@@ -1,10 +1,11 @@
-import { Droplet } from 'lucide-react'
+import { Droplet } from '../WeatherCards/meteoIcons.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { classifyForecast } from '../../engines/weatherClassifier.js'
 import * as fmt from '../../utils/format.js'
+import { linkProps } from '../../utils/linkProps.js'
 
 /** Horizontally scrollable hourly forecast. */
-export default function HourlyForecast({ hourly, tzOffset, units, h12, count = 24, title = 'Next 24 hours' }) {
+export default function HourlyForecast({ hourly, tzOffset, units, h12, count = 24, title = 'Next 24 hours', onOpen }) {
   const slots = hourly.slice(0, count)
   const nowSec = Date.now() / 1000
 
@@ -20,7 +21,7 @@ export default function HourlyForecast({ hourly, tzOffset, units, h12, count = 2
             const isNow = s.dt <= nowSec
             const newDay = i > 0 && !fmt.sameLocalDay(s.dt, slots[i - 1].dt, tzOffset)
             return (
-              <li key={s.dt} className={`hour${isNow ? ' is-now' : ''}`} title={c.label}>
+              <li key={s.dt} title={c.label} {...linkProps(onOpen && (() => onOpen({ type: 'hour', dt: s.dt })), `${isNow ? 'Now' : fmt.hour(s.dt, tzOffset, h12)}: ${c.label}, open in Forecast`)} className={`hour${isNow ? ' is-now' : ''}${onOpen ? ' is-link' : ''}`}>
                 <span className="hour-time">{isNow ? 'Now' : newDay ? fmt.dayShort(s.dt, tzOffset) : fmt.hour(s.dt, tzOffset, h12)}</span>
                 <WeatherGlyph env={c.env} isNight={c.isNight} size={24} label={c.label} />
                 <span className="hour-temp">{fmt.tempText(s.temp, units)}</span>

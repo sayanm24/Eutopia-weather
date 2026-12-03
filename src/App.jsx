@@ -88,6 +88,9 @@ export default function App({ initialView = 'home' }) {
   // A forecast day's music mood, when the user opens Music from the Forecast page; null follows the live sky.
   const [musicMood, setMusicMood] = useState(null)
   const changeView = (v) => { setView(v); setMusicMood(null); window.scrollTo({ top: 0 }) }
+  // A Home tile (metric, hour or day) opens Forecast at the matching section, with that item selected.
+  const [forecastFocus, setForecastFocus] = useState(null)
+  const openForecast = (focus) => { changeView('forecast'); setForecastFocus(focus) }
   const openSearch = () => { window.scrollTo({ top: 0 }); setSearchFocus((n) => n + 1) }
 
   const weatherView = (render) => {
@@ -103,14 +106,14 @@ export default function App({ initialView = 'home' }) {
       <WeatherDashboard
         data={data} live={live} resolved={resolved} simulated={simulated}
         units={settings.units} h12={settings.h12}
-        refreshing={weather.refreshing} onRefresh={weather.refresh} onOpenMusic={() => changeView('music')}
+        refreshing={weather.refreshing} onRefresh={weather.refresh} onOpenMusic={() => changeView('music')} onOpenForecast={openForecast}
         isFavourite={isFavourite(data.location)} onToggleFavourite={() => toggleFavourite(data.location)}
       />
     ))
   } else if (view === 'forecast') {
     content = weatherView(() => (
       <Suspense fallback={<DashboardSkeleton />}>
-        <ForecastView data={data} units={settings.units} h12={settings.h12} />
+        <ForecastView data={data} units={settings.units} h12={settings.h12} focus={forecastFocus} onFocusDone={() => setForecastFocus(null)} />
       </Suspense>
     ))
   } else if (view === 'map') {

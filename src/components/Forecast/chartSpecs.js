@@ -2,7 +2,7 @@
 //   'day'  — one row per real hourly forecast slot of the selected day
 //   'week' — one row per forecast day
 // Values are converted to display units here; a missing measurement stays null and is drawn as a gap.
-import { Thermometer, Droplets, Gauge, Wind, CloudRain, SunMedium, Eye } from 'lucide-react'
+import { Thermometer, Droplets, Gauge, Wind, CloudRain, SunMedium, Eye } from '../WeatherCards/meteoIcons.jsx'
 import * as fmt from '../../utils/format.js'
 import { summarizeDay, uvCategory, rainIntensity } from '../../utils/forecastStats.js'
 

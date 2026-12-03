@@ -1,8 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  Thermometer, ThermometerSun, Droplets, Wind, Navigation2, Tornado, SunMedium, Eye, Gauge, Cloud, CloudRain, Umbrella, X, ChartSpline,
-} from 'lucide-react'
+import { Navigation2, X, ChartSpline } from 'lucide-react'
+import { Thermometer, ThermometerSun, Droplets, Wind, Tornado, SunMedium, Eye, Gauge, Cloud, CloudRain, Umbrella } from '../WeatherCards/meteoIcons.jsx'
 import WeatherMetricCard from './WeatherMetricCard.jsx'
 import MetricSummary from './MetricSummary.jsx'
 import { CHART_COMPONENTS } from './Charts/WeatherCharts.jsx'
@@ -16,9 +15,10 @@ import {
 const unavailable = (source) => `Not reported by ${source}`
 
 /** Live readings as twelve clickable cards. Clicking a card opens that measurement's graph for the selected day. */
-export default function WeatherMetricsGrid({ onOpenInsights }) {
+export default function WeatherMetricsGrid({ onOpenInsights, focusMetric = null }) {
   const { data, days, todayIndex, units, h12, nowSec, tzFor, day, isToday } = useForecastExplorer()
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(focusMetric || null)
+  useEffect(() => { if (focusMetric) setOpen(focusMetric) }, [focusMetric])
   const detailRef = useRef(null)
   const { current, sources } = data
   const src = sources.current

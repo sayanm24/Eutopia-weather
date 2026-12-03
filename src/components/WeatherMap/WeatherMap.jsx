@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
-  Layers, Maximize, Minimize, Play, Pause, X, Loader2, TriangleAlert, Wind, Spline, ChevronRight,
+  Layers, Maximize, Minimize, Play, Pause, X, Loader2, TriangleAlert, Spline, ChevronRight,
 } from 'lucide-react'
+import { Wind } from '../WeatherCards/meteoIcons.jsx'
 import { LAYERS, LEVELS, MODELS, WIND_LAYER, SURFACE_BUNDLE, layerById, isGridLayer, fetchVars, display } from './mapLayers.js'
 import { renderField, sample, vectorAt, nearestVector, isolines, timeIndex, legend } from './field.js'
 import { ParticleLayer } from './particles.js'

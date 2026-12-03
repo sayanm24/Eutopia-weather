@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Droplet, Wind, Droplets } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { Droplet, Wind, Droplets } from '../WeatherCards/meteoIcons.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import HourlyDetailPanel from './HourlyDetailPanel.jsx'
 import { classifyForecast } from '../../engines/weatherClassifier.js'

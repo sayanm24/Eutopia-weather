@@ -1,9 +1,7 @@
 // Weather map layer catalogue. Every layer maps to real API variables; values are kept in the
 // provider's base unit (m/s, °C, mm, hPa, m, %) and converted only for display.
-import {
-  Wind, Tornado, Thermometer, ThermometerSun, Droplet, Droplets, CloudRain, CloudLightning, Cloud, CloudFog,
-  Gauge, Eye, Snowflake, MountainSnow, SunMedium, Waves, Ship, Factory, Leaf, Radar, Satellite,
-} from 'lucide-react'
+import { Waves, Ship, Factory, Leaf, Radar, Satellite } from 'lucide-react'
+import { Wind, Tornado, Thermometer, ThermometerSun, Droplet, Droplets, CloudRain, CloudLightning, Cloud, CloudFog, Gauge, Eye, Snowflake, MountainSnow, SunMedium } from '../WeatherCards/meteoIcons.jsx'
 
 const hex = (h, a = 1) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), a]
 

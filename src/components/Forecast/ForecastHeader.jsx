@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { MapPin, Navigation2, Sunrise, Sunset, Umbrella, Thermometer } from 'lucide-react'
+import { MapPin, Navigation2 } from 'lucide-react'
+import { Sunrise, Sunset, Umbrella, Thermometer } from '../WeatherCards/meteoIcons.jsx'
 import { useForecastExplorer } from '../../hooks/useForecastExplorer.jsx'
 import * as fmt from '../../utils/format.js'
 

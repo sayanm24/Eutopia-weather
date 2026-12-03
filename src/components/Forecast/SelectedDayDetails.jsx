@@ -1,7 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  CloudRain, Wind, Droplets, Gauge, Sun, Sparkles, Moon, TriangleAlert, Leaf, Thermometer,
-} from 'lucide-react'
+import { Info, TriangleAlert, Leaf } from 'lucide-react'
+import { CloudRain, Wind, Droplets, Gauge, Sun, Moon, Thermometer } from '../WeatherCards/meteoIcons.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import WindCompass from './Charts/WindCompass.jsx'
 import { HumidityChart, PressureChart, PrecipitationChart } from './Charts/WeatherCharts.jsx'
@@ -100,15 +99,15 @@ export default function SelectedDayDetails() {
           transition={{ duration: 0.25, ease: 'easeOut' }}
         >
           <header className="day-head">
-            <WeatherGlyph env={c.env} size={42} />
+            <WeatherGlyph env={c.env} size={46} animated />
             <div>
               <p className="eyebrow">{isToday ? 'Today' : 'Selected day'}</p>
               <h2 id="day-title">{fmt.dateFull(day.dt, tz)}</h2>
               <p className="day-cond">{c.label || 'Conditions unavailable'}</p>
             </div>
             <div className="day-temps">
-              <span><small>High</small>{T(day.max)}</span>
-              <span><small>Low</small>{T(day.min)}</span>
+              <span><small>High</small><b>{T(day.max)}</b></span>
+              <span><small>Low</small><b>{T(day.min)}</b></span>
             </div>
           </header>
           <p className="day-desc">{describeDay(day, s, units, c.label)}</p>
@@ -178,7 +177,7 @@ export default function SelectedDayDetails() {
               {uv && <p className="uv-advice"><i className="swatch" style={{ background: uv.color }} aria-hidden="true" />{uv.advice}</p>}
             </Group>
 
-            <Group icon={Sparkles} title="Additional information" wide>
+            <Group icon={Info} title="Additional information" wide>
               <div className="dextra">
                 <div className="dextra-item">
                   <h4><Moon size={14} aria-hidden="true" /> Moon</h4>
@@ -186,13 +185,13 @@ export default function SelectedDayDetails() {
                   {(moon.moonrise || moon.moonset) && (
                     <p className="muted">Rise {fmt.time(moon.moonrise, tz, h12)} · Set {fmt.time(moon.moonset, tz, h12)}</p>
                   )}
-                  <p className="muted">{moon.source === 'calculated' ? 'Astronomical calculation (the forecast source has no moon data).' : `Source: ${moon.source}`}</p>
+                  <p className="muted">{moon.source === 'calculated' ? 'Astronomical calculation.' : `Source: ${moon.source}`}</p>
                 </div>
 
-                <div className="dextra-item">
+                {/* No alert feed for this place → no block at all (an empty "not available" note only adds noise). */}
+                {alerts != null && <div className="dextra-item">
                   <h4><TriangleAlert size={14} aria-hidden="true" /> Weather alerts</h4>
-                  {alerts == null && <p className="muted">Official weather alerts aren’t available for this location.</p>}
-                  {alerts && alerts.length === 0 && <p>No active alerts for this day.</p>}
+                  {alerts.length === 0 && <p>No active alerts for this day.</p>}
                   {alerts && alerts.length > 0 && (
                     <ul className="alerts">
                       {alerts.map((a, i) => (
@@ -204,7 +203,7 @@ export default function SelectedDayDetails() {
                       ))}
                     </ul>
                   )}
-                </div>
+                </div>}
 
                 <div className="dextra-item">
                   <h4><Leaf size={14} aria-hidden="true" /> Air quality</h4>

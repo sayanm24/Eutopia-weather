@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { MapPin, Navigation2, RefreshCw, ArrowRight, FlaskConical, Star, Sparkles, Loader2 } from 'lucide-react'
+import { MapPin, Navigation2, RefreshCw, ArrowRight, FlaskConical, Star, Headphones, Loader2 } from 'lucide-react'
 import { buildMusicProfile } from '../../engines/musicMood.js'
 import { personalLine } from '../../engines/musicLine.js'
 import { fetchMix, forYouMix } from '../../services/musicApi.js'
@@ -109,7 +109,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
       <header className="panel-head"><h2>Sound of the sky</h2></header>
       <h3>{profile.title || resolved.music.title}</h3>
       <p className="mood-line">{line}</p>
-      {because && <p className="mood-because"><Sparkles size={12} aria-hidden="true" /> {because}</p>}
+      {because && <p className="mood-because"><Headphones size={12} aria-hidden="true" /> {because}</p>}
       <ul className="chips" aria-label="Why these picks">{profile.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
 
       <div className="mood-songs" aria-live="polite">
@@ -126,7 +126,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
 }
 const homeCache = new Map()
 
-export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, isFavourite, onToggleFavourite }) {
+export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite }) {
   const { current, location, tzOffset, hourly, daily } = data
   const today = daily.find((d) => fmt.sameLocalDay(d.dt, Date.now() / 1000, tzOffset))
   const tempValue = fmt.temp(current.temp, units)
@@ -162,7 +162,7 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
         </div>
 
         <p className="hero-cond">
-          <WeatherGlyph env={live.env} isNight={live.isNight} size={26} />
+          <WeatherGlyph env={live.env} isNight={live.isNight} size={30} animated />
           <span>{live.label}</span>
         </p>
         <p className="hero-sub">
@@ -177,11 +177,11 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
         )}
       </section>
 
-      <Metrics current={current} units={units} />
-      <HourlyForecast hourly={hourly} tzOffset={tzOffset} units={units} h12={h12} />
+      <Metrics current={current} units={units} onOpen={onOpenForecast} />
+      <HourlyForecast hourly={hourly} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
 
       <div className="split">
-        <WeeklyForecast daily={daily} tzOffset={tzOffset} units={units} h12={h12} />
+        <WeeklyForecast daily={daily} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
         <SkySound data={data} resolved={resolved} simulated={simulated} onOpenMusic={onOpenMusic} />
       </div>
 

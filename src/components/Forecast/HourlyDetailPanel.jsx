@@ -44,7 +44,7 @@ export default function HourlyDetailPanel() {
         initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}
       >
         <header className="hour-detail-head">
-          <WeatherGlyph env={c.env} isNight={c.isNight} size={30} />
+          <WeatherGlyph env={c.env} isNight={c.isNight} size={32} animated />
           <div>
             <h3>{fmt.time(h.dt, tz, h12)} · {fmt.dateLong(h.dt, tz)}</h3>
             <p>{c.label || 'Conditions unavailable'}{h.isDay != null ? ` · ${h.isDay ? 'Daylight' : 'Night'}` : ''}</p>

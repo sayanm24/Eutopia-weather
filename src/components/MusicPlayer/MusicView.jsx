@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, X, Heart, Youtube, Music2, Sparkles,
+  Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, X, Heart,
 } from 'lucide-react'
 import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
 import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyTopArtists } from '../../services/spotify.js'
@@ -10,6 +10,9 @@ import { buildMusicProfile, LANGUAGES } from '../../engines/musicMood.js'
 import { isLiked, toggleLike } from '../../utils/musicTaste.js'
 import { load, onSaved, save } from '../../utils/storage.js'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
+import { Meteo } from '../WeatherCards/meteoIcons.jsx'
+import { mixIcon } from './mixIcon.js'
+import { ListHeart, MusicNotes } from './phosphor.jsx'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -335,7 +338,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
               return (
                 <div key={m.id} className={`mix glass${active ? ' active' : ''}`}>
                   <button className={`mix-main${m.forYou ? ' for-you' : ''}`} onClick={() => { clearSearch(); setMixId(m.id) }} aria-pressed={active}>
-                    {m.forYou ? <Sparkles size={18} aria-hidden="true" /> : m.kind === 'youtube' ? <Youtube size={18} aria-hidden="true" /> : <Music2 size={18} aria-hidden="true" />}
+                    {m.forYou ? <ListHeart size={22} aria-hidden="true" /> : mixIcon(m) ? <Meteo name={mixIcon(m)} size={22} aria-hidden="true" /> : <MusicNotes size={22} aria-hidden="true" />}
                     <span>{m.name}</span>
                     <small>{m.forYou
                       ? (m.artists.length ? `${m.artists.join(' & ')} for this weather` : 'Songs you loved, for this weather')
