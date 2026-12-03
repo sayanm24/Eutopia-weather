@@ -325,7 +325,7 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .track-head { margin: 18px 4px 8px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-3); }
 .tracks li { display: flex; align-items: center; gap: 6px; border-radius: 12px; }
 .tracks li:hover, .tracks li.current { background: rgba(255, 255, 255, 0.07); }
-.track { flex: 1; min-width: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 7px 8px; text-align: left; }
+.track { flex: 1; min-width: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; align-items: center; gap: 14px; padding: 7px 8px; text-align: left; }
 .track-art { position: relative; width: 44px; height: 44px; border-radius: 8px; overflow: hidden; background: rgba(255, 255, 255, 0.08); }
 .track-state { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity 0.2s; }
 .track:hover .track-state, .track:focus-visible .track-state, .current .track-state { opacity: 1; }
@@ -339,8 +339,8 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .track-art img { width: 100%; height: 100%; object-fit: cover; }
 .track-art > svg { position: absolute; inset: 0; margin: auto; color: var(--text-3); }
 .src-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 11px; color: var(--text-2); border: 1px solid var(--line); white-space: nowrap; }
-.src-youtube svg { color: #ff5a5a; }
-.src-spotify svg { color: #1ed760; }
+.src-logo { gap: 6px; padding: 3px 9px 3px 5px; }
+.src-logo svg { flex: none; display: block; }
 .src-badge.discovery { color: var(--text); border-color: var(--accent); }
 .music-langs { display: grid; gap: 10px; }
 .music-langs.ask { padding: 18px; }
@@ -482,7 +482,9 @@ body:has(.mini-player) .set-savebar { bottom: 100px; } /* clear of the mini play
   button.day-row { grid-template-columns: 82px 26px 42px 34px minmax(20px, 1fr) 34px 16px; gap: 6px; }
   .now-playing { grid-template-columns: 1fr; gap: 18px; }
   .np-art { width: min(220px, 60%); margin: 0 auto; }
-  .track { grid-template-columns: 44px minmax(0, 1fr); }
+  .track { gap: 10px; }
+  .src-logo { padding: 0; border: 0; }
+  .src-logo .src-name { display: none; }
   .track-album { display: none; }
   .music-search .btn { padding: 8px 12px; }
   .banner { flex-wrap: wrap; }

@@ -25,10 +25,24 @@ export function PlayerControls({ compact = false }) {
   )
 }
 
+// Brand marks: Spotify (green disc, three arcs) and YouTube (red rounded rectangle, white play).
+const SpotifyLogo = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+    <circle cx="12" cy="12" r="12" fill="#1ed760" />
+    <path d="M6.2 9.4c3.9-1.1 8.2-.8 11.6 1.2M6.8 12.6c3.2-.9 6.6-.6 9.5 1M7.4 15.6c2.5-.7 5.1-.5 7.3.8" fill="none" stroke="#000" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+)
+const YouTubeLogo = () => (
+  <svg viewBox="0 0 24 17" width="20" height="14" aria-hidden="true">
+    <rect width="24" height="17" rx="4.5" fill="#ff0000" />
+    <path d="M9.6 4.8v7.4l6.3-3.7z" fill="#fff" />
+  </svg>
+)
+
 const SourceBadge = ({ source }) => (
-  <span className={`src-badge src-${source}`}>
-    {source === 'youtube' ? <Youtube size={11} aria-hidden="true" /> : <Music2 size={11} aria-hidden="true" />}
-    {SOURCE_LABEL[source] || source}
+  <span className={`src-badge src-logo src-${source}`} title={SOURCE_LABEL[source] || source}>
+    {source === 'youtube' ? <YouTubeLogo /> : <SpotifyLogo />}
+    <span className="src-name">{SOURCE_LABEL[source] || source}</span>
   </span>
 )
 
