@@ -122,19 +122,27 @@ main.main-map > .banners:empty { display: none; }
   .wm-top .segmented { flex: none; flex-wrap: nowrap; }
   .wm-top .segmented button { padding: 6px 10px; }
   .wm-chip { flex: none; }
-  .wm-panel-toggle { top: 60px; right: 8px; }
+  .wm-panel-toggle { top: 66px; right: 8px; }
   .wm-panel { top: 8px; right: 8px; bottom: 8px; width: min(86vw, 320px); z-index: 8; }
-  .wm-status { top: 108px; }
+  .wm-status { top: 114px; }
   .wm-legend { left: 8px; right: 8px; width: auto; bottom: 118px; }
   .wm-timeline { left: 8px; right: 8px; bottom: 8px; grid-template-columns: auto minmax(0, 1fr); row-gap: 4px; padding: 8px 12px 6px 8px; }
   .wm-timeline .play-btn { grid-row: 1; }
   .wm-time { grid-column: 2; grid-row: 1; text-align: left; min-width: 0; }
   .wm-scrub { grid-column: 1 / -1; grid-row: 2; }
   .wmap .maplibregl-ctrl-bottom-right { bottom: 200px; }
-  .wmap .maplibregl-ctrl-top-left { top: 104px; }
+  .wmap .maplibregl-ctrl-top-left { top: 112px; }
   .wm-point { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 72%; z-index: 9; }
 }
 @media (max-width: 640px) {
+  /* The whole bar fits a 360 px phone without scrolling. */
+  .wm-top { gap: 4px; padding: 4px; justify-content: space-between; }
+  .wm-sep { display: none; }
+  .wm-top .segmented { padding: 2px; gap: 1px; }
+  .wm-top .segmented button { padding: 6px 8px; font-size: 12px; }
+  .wm-top .wm-dim button { min-width: 32px; }
+  .wm-top .wm-chip.icon { padding: 6px 7px; }
+  .wm-panel-toggle { top: 60px; }
   .wm-chip span { display: none; }
   .wm-chip { padding: 7px 9px; }
 }

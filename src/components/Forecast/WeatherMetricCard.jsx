@@ -10,7 +10,7 @@ export default function WeatherMetricCard({ id, icon: Icon, iconRotate, label, v
     >
       <span className="mcard-head">
         <Icon size={15} strokeWidth={1.6} aria-hidden="true" style={iconRotate != null ? { transform: `rotate(${iconRotate}deg)` } : undefined} />
-        {label}
+        <span className="mcard-label">{label}</span>
         <ChevronDown size={14} className="mcard-chev" aria-hidden="true" />
       </span>
       <span className="mcard-value">

@@ -88,7 +88,6 @@ export default function App({ initialView = 'home' }) {
   // A forecast day's music mood, when the user opens Music from the Forecast page; null follows the live sky.
   const [musicMood, setMusicMood] = useState(null)
   const changeView = (v) => { setView(v); setMusicMood(null); window.scrollTo({ top: 0 }) }
-  const openMusicFor = (mood) => { changeView('music'); setMusicMood(mood) }
   const openSearch = () => { window.scrollTo({ top: 0 }); setSearchFocus((n) => n + 1) }
 
   const weatherView = (render) => {
@@ -111,7 +110,7 @@ export default function App({ initialView = 'home' }) {
   } else if (view === 'forecast') {
     content = weatherView(() => (
       <Suspense fallback={<DashboardSkeleton />}>
-        <ForecastView data={data} units={settings.units} h12={settings.h12} resolved={resolved} onOpenMusic={openMusicFor} />
+        <ForecastView data={data} units={settings.units} h12={settings.h12} />
       </Suspense>
     ))
   } else if (view === 'map') {

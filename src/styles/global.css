@@ -79,15 +79,17 @@ main {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;
   padding: 0 28px;
   background: linear-gradient(180deg, rgba(4, 8, 20, 0.5), rgba(4, 8, 20, 0));
-  border-bottom: 1px solid transparent;
-  transition: background-color 0.3s var(--ease), border-color 0.3s var(--ease);
+  border-bottom: 0;
+  transition: background-color 0.3s var(--ease);
 }
 /* Once content scrolls beneath it, the bar becomes frosted glass so nothing shows through. */
 .topbar.is-scrolled {
   background: rgba(var(--glass-rgb), 0.82);
-  border-bottom-color: var(--line);
   -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%);
 }
+/* No hard edge under the bar: the glass fades out over a few pixels instead of ending in a line. */
+.topbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 16px; pointer-events: none; opacity: 0; transition: opacity 0.3s var(--ease); background: linear-gradient(180deg, rgba(var(--glass-rgb), 0.55), rgba(var(--glass-rgb), 0)); }
+.topbar.is-scrolled::after { opacity: 1; }
 .logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 400; letter-spacing: 0.34em; font-size: 15px; }
 .logo svg path { transition: stroke 2.5s var(--ease); }
 .logo-btn { justify-self: start; }
@@ -383,7 +385,7 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .set-nav button.active svg { color: var(--accent); }
 .set-sections { display: grid; gap: 30px; min-width: 0; }
 .set-savebar {
-  position: sticky; bottom: 16px; z-index: 5; margin-top: 28px;
+  margin-top: 28px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding: 12px 16px; border-radius: 16px; border: 1px solid var(--line);
 }
@@ -391,10 +393,7 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .set-savebar p { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-2); }
 .set-savebar.dirty p { color: var(--text); }
 .set-savebar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-body:has(.mini-player) .set-savebar { bottom: 100px; } /* clear of the mini player */
 @media (max-width: 820px) {
-  .set-savebar { bottom: calc(80px + env(safe-area-inset-bottom)); } /* above the bottom tab bar */
-  body:has(.mini-player) .set-savebar { bottom: calc(150px + env(safe-area-inset-bottom)); }
   .set-savebar-actions { width: 100%; }
   .set-savebar-actions .btn-accent { flex: 1; justify-content: center; }
 }
@@ -434,7 +433,10 @@ body:has(.mini-player) .set-savebar { bottom: 100px; } /* clear of the mini play
 /* ───────── Responsive ───────── */
 @media (max-width: 900px) {
   .split { grid-template-columns: 1fr; }
-  .set-layout { grid-template-columns: 1fr; gap: 18px; }
+  /* Phones/tablets: the section tabs sit first, directly under the top bar, with the page title below them. */
+  .settings { display: flex; flex-direction: column; }
+  .set-layout { display: contents; }
+  .set-nav { order: -1; }
   /* Section tabs become a full-width band joined to the top bar: no gap for content to show through. */
   .set-nav {
     top: var(--nav-h); z-index: 15; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
@@ -483,7 +485,7 @@ body:has(.mini-player) .set-savebar { bottom: 100px; } /* clear of the mini play
   .metric + .metric::before { display: none; }
   .metric { padding: 12px; }
   .day-row { grid-template-columns: 46px 26px 44px 34px minmax(30px, 1fr) 34px; gap: 8px; }
-  button.day-row { grid-template-columns: 82px 26px 42px 34px minmax(20px, 1fr) 34px 16px; gap: 6px; }
+  button.day-row { grid-template-columns: 92px 24px 42px 34px minmax(20px, 1fr) 34px 16px; gap: 7px; }
   .now-playing { grid-template-columns: 1fr; gap: 18px; }
   .np-art { width: min(220px, 60%); margin: 0 auto; }
   .track { gap: 10px; }

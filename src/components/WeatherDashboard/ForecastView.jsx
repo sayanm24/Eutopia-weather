@@ -7,9 +7,8 @@ import SevenDayForecast from '../Forecast/SevenDayForecast.jsx'
 import TemperatureRangeChart from '../Forecast/TemperatureRangeChart.jsx'
 import SelectedDayDetails from '../Forecast/SelectedDayDetails.jsx'
 import WeatherInsights from '../Forecast/WeatherInsights.jsx'
-import SoundOfTheSky from '../Forecast/SoundOfTheSky.jsx'
 
-function ForecastPage({ resolved, onOpenMusic }) {
+function ForecastPage() {
   const { data, days, setMetric, setRange } = useForecastExplorer()
 
   const openInsights = (metric) => {
@@ -41,7 +40,6 @@ function ForecastPage({ resolved, onOpenMusic }) {
         </>
       )}
 
-      <SoundOfTheSky resolved={resolved} onOpenMusic={onOpenMusic} />
       {data.sources.forecast && (
         <p className="fineprint">
           Current conditions: {data.sources.current} · Forecast: {data.sources.week || data.sources.forecast}
@@ -53,10 +51,10 @@ function ForecastPage({ resolved, onOpenMusic }) {
 }
 
 /** Interactive forecast: every section follows the selected day, hour and metric held in shared state. */
-export default function ForecastView({ data, units, h12, resolved, onOpenMusic }) {
+export default function ForecastView({ data, units, h12 }) {
   return (
     <ForecastExplorerProvider data={data} units={units} h12={h12}>
-      <ForecastPage resolved={resolved} onOpenMusic={onOpenMusic} />
+      <ForecastPage />
     </ForecastExplorerProvider>
   )
 }

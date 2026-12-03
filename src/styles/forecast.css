@@ -28,9 +28,10 @@
 .mcard:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.2); }
 .mcard:active { transform: scale(0.985); }
 .mcard.is-open { background: rgba(140, 190, 255, 0.1); border-color: var(--hi); }
-.mcard-head { display: flex; align-items: center; gap: 7px; font-size: 12px; letter-spacing: 0.04em; color: var(--text-3); }
+.mcard-head { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; letter-spacing: 0.04em; color: var(--text-3); }
 .mcard-head svg:first-child { color: var(--accent); transition: transform 0.4s var(--ease), color 2.5s var(--ease); }
-.mcard-chev { margin-left: auto; transition: transform 0.25s; }
+.mcard-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcard-chev { flex: none; margin-left: auto; padding-left: 4px; box-sizing: content-box; transition: transform 0.25s; }
 .mcard.is-open .mcard-chev { transform: rotate(180deg); color: var(--text); }
 .mcard-value { display: flex; align-items: baseline; gap: 5px; margin-top: 4px; }
 .mcard-value strong { font-family: var(--display); font-weight: 300; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -146,7 +147,8 @@
 }
 .fday:hover { background: rgba(255, 255, 255, 0.05); }
 .fday.is-selected { background: var(--sel); box-shadow: inset 0 0 0 1px var(--hi); }
-.fday-name { display: grid; line-height: 1.25; }
+.fday-name { display: grid; line-height: 1.25; min-width: 0; }
+.fday-name strong, .fday-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fday-name strong { font-weight: 500; }
 .fday-name small { font-size: 11.5px; color: var(--text-3); }
 .fday-icon { display: grid; place-items: center; color: var(--text-2); }
@@ -180,10 +182,11 @@
 /* ───────── Selected day ───────── */
 .day-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; }
 .day-head > svg { color: var(--accent); }
-.day-head h2 { font-family: var(--display); font-weight: 300; font-size: clamp(22px, 3vw, 30px); line-height: 1.15; letter-spacing: -0.01em; margin-top: 2px; }
+.day-head > div:not(.day-temps) { display: grid; gap: 6px; }
+.day-head h2 { font-family: var(--display); font-weight: 300; font-size: clamp(22px, 3vw, 30px); line-height: 1.2; letter-spacing: -0.01em; }
 .day-cond { color: var(--text-2); }
-.day-temps { display: flex; gap: 18px; }
-.day-temps span { display: grid; font-family: var(--display); font-weight: 300; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.day-temps { display: flex; gap: 28px; }
+.day-temps span { display: grid; justify-items: center; gap: 4px; font-family: var(--display); font-weight: 300; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .day-temps small { font-family: var(--font); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); }
 .day-desc { margin: 12px 0 18px; color: var(--text-2); max-width: 75ch; }
 .dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -244,15 +247,6 @@
 .data-table thead th { position: sticky; top: 0; background: rgba(10, 14, 30, 0.95); color: var(--text-3); font-weight: 500; font-size: 12px; }
 .data-table th[scope='row'] { text-align: left; font-weight: 400; color: var(--text-2); }
 
-/* ───────── Sound of the sky ───────── */
-.sky-sound { display: grid; gap: 14px; }
-.sky-sound .btn { justify-self: start; }
-.sky-sound-body { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-.sky-mixes { display: grid; gap: 8px; }
-.sky-mixes li { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
-.sky-mixes svg { color: var(--accent); }
-.sky-mixes span { font-size: 14px; }
-.sky-mixes small { grid-column: 2; font-size: 12px; color: var(--text-3); }
 
 /* ───────── Responsive ───────── */
 @media (max-width: 1000px) {
@@ -263,7 +257,6 @@
   .trange { height: auto; }
   .insights-grid { grid-template-columns: 1fr; }
   .dextra { grid-template-columns: 1fr; }
-  .sky-sound-body { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .forecast { gap: 16px; }
@@ -274,7 +267,7 @@
   .mdetail-inner { padding: 14px 12px; }
   .panel-head { flex-wrap: wrap; }
   .panel-note { text-align: left; }
-  .fday { grid-template-columns: 74px 24px 40px 32px minmax(24px, 1fr) 32px; gap: 7px; padding: 10px 6px; }
+  .fday { grid-template-columns: 92px 22px 40px 32px minmax(20px, 1fr) 32px; gap: 8px; padding: 10px 6px; }
   .fday-cond { display: none; }
   .trange { min-height: 220px; gap: 2px; }
   .trange-track { min-height: 120px; }
