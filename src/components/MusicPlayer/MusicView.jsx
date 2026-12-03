@@ -145,7 +145,13 @@ export default function MusicView({ resolved, simulated, override = null, data =
   const { track: current, playing, playTrack, toggle, prepareYouTube, spotifyBlocked, clearSpotifyBlock } = usePlayer()
   const { status, choice, setChoice, service, hasSpotify, spotifyConnected, spotifyName } = useMusicService()
   const [spotifyMsg, setSpotifyMsg] = useState(() => sessionStorage.getItem('spotifyLoginError') || '')
-  useEffect(() => { sessionStorage.removeItem('spotifyLoginError') }, [])
+  useEffect(() => {
+    sessionStorage.removeItem('spotifyLoginError')
+    // Android app: the Spotify login comes back while this page is open (native/setup.js).
+    const onAppLoginError = (e) => setSpotifyMsg(e.detail)
+    window.addEventListener('eutopia:spotify-login-error', onAppLoginError)
+    return () => window.removeEventListener('eutopia:spotify-login-error', onAppLoginError)
+  }, [])
   // Spotify refused playback (not Premium, or not on the app's listener list): fall back to YouTube.
   useEffect(() => {
     if (!spotifyBlocked) return

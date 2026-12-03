@@ -2,7 +2,7 @@
 // for deployments on Vercel, where there is no long-running Node server. vercel.json rewrites every
 // /api/* request here; keys come from the project's Environment Variables and never reach the browser.
 // The grid cache is in memory, so it lasts as long as a warm function instance.
-import { proxyRoutes } from '../server/routes.js'
+import { applyCors, proxyRoutes } from '../server/routes.js'
 import { createGridHandler } from '../server/gridCache.js'
 import { createMusicHandler } from '../server/music.js'
 
@@ -19,6 +19,7 @@ export default async function handler(req, res) {
     const qs = url.searchParams.toString()
     req.url = `/api/${p.replace(/^\/+/, '')}${qs ? `?${qs}` : ''}`
   }
+  if (applyCors(req, res)) return
   try {
     if (await grid(req, res)) return
     if (await music(req, res)) return

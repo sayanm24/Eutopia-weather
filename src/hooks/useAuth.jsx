@@ -4,6 +4,7 @@ import { checkAdmin, deleteUserData, saveTermsAcceptance, startSync } from '../s
 import { startTracking } from '../services/tracking.js'
 import { load, save } from '../utils/storage.js'
 import { TERMS_VERSION } from '../legal.js'
+import { isNative } from '../native.js'
 
 // Accounts (Firebase Authentication): email + password or Google. Signing in is required to use the app
 // (see Root.jsx). It syncs settings, favourite places, song languages and liked songs across devices, and
@@ -68,7 +69,7 @@ export function AuthProvider({ children }) {
     getFirebase().then((f) => {
       if (cancelled) return
       fb.current = f
-      f.A.getRedirectResult(f.auth).catch(() => {}) // finishes a Google sign-in that used a redirect
+      if (!isNative) f.A.getRedirectResult(f.auth).catch(() => {}) // finishes a Google sign-in that used a redirect
       stopAuth = f.A.onAuthStateChanged(f.auth, (u) => {
         stopSync()
         stopSync = () => {}
@@ -124,6 +125,20 @@ export function AuthProvider({ children }) {
   }), [run])
 
   const signInWithGoogle = useCallback(() => run(async (f) => {
+    if (isNative) {
+      // Android app: Google doesn't allow its sign-in page inside apps, so the phone's own Google account
+      // picker signs in (needs the Android app + SHA-1 in Firebase), then Firebase takes its token.
+      const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication')
+      let r
+      try {
+        r = await FirebaseAuthentication.signInWithGoogle()
+      } catch (err) {
+        if (/cancel/i.test(err?.message || '')) throw Object.assign(new Error('cancelled'), { code: 'auth/user-cancelled' })
+        throw err
+      }
+      await f.A.signInWithCredential(f.auth, f.A.GoogleAuthProvider.credential(r.credential?.idToken))
+      return true
+    }
     const provider = new f.A.GoogleAuthProvider()
     provider.setCustomParameters({ prompt: 'select_account' })
     try {
@@ -156,6 +171,8 @@ export function AuthProvider({ children }) {
     await stopTrack.current() // write what's left while still signed in
     stopTrack.current = async () => {}
     await f.A.signOut(f.auth)
+    // Android app: also forget the phone's Google choice, so the next sign-in can pick another account.
+    if (isNative) import('@capacitor-firebase/authentication').then((m) => m.FirebaseAuthentication.signOut()).catch(() => {})
     return true
   }), [run])
 

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">EUTOPIA</string>
+    <string name="title_activity_main">EUTOPIA</string>
+    <string name="package_name">app.eutopia.weather</string>
+    <string name="custom_url_scheme">app.eutopia.weather</string>
+</resources>

@@ -92,6 +92,15 @@ export default function App({ initialView = 'home' }) {
   const [forecastFocus, setForecastFocus] = useState(null)
   const openForecast = (focus) => { changeView('forecast'); setForecastFocus(focus) }
   const openSearch = () => { window.scrollTo({ top: 0 }); setSearchFocus((n) => n + 1) }
+  // Android app back button (nativeSetup.js): from any other page, back goes to Home first.
+  const viewRef = useRef(view)
+  viewRef.current = view
+  useEffect(() => {
+    const onBack = (e) => { if (viewRef.current !== 'home') { e.preventDefault(); changeView('home') } }
+    window.addEventListener('eutopia:back', onBack)
+    return () => window.removeEventListener('eutopia:back', onBack)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const weatherView = (render) => {
     if (!location) return <Welcome geo={geo} onSearch={openSearch} onLocate={locate} />

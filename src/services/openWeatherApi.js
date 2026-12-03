@@ -1,8 +1,9 @@
 // OpenWeather (primary provider for current conditions + geocoding).
 // Requests go to /api/ow/*; the proxy appends the API key server-side.
 import { getJson } from './http.js'
+import { apiUrl } from '../native.js'
 
-const BASE = '/api/ow'
+const BASE = apiUrl('/api/ow')
 const RETRY_AFTER_REJECTION = 10 * 60 * 1000
 
 // If the key is rejected we stop calling OpenWeather for a while (a brand-new

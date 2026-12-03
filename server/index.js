@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { proxyRoutes } from './routes.js'
+import { applyCors, proxyRoutes } from './routes.js'
 import { createGridHandler } from './gridCache.js'
 import { createMusicHandler } from './music.js'
 
@@ -32,6 +32,7 @@ const MIME = {
 }
 
 const server = http.createServer(async (req, res) => {
+  if (applyCors(req, res)) return
   try {
     if (await grid(req, res)) return
     if (await music(req, res)) return

@@ -6,6 +6,8 @@
 // detected when playback is refused (SDK account_error / 403 PREMIUM_REQUIRED). Search returns ≤ 10
 // results per request, so a mix pages through a few requests.
 
+import { APP_SPOTIFY_CALLBACK, isNative } from '../native.js'
+
 const AUTH = 'https://accounts.spotify.com'
 const API = 'https://api.spotify.com/v1'
 const SCOPES = 'streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state user-library-modify user-top-read'
@@ -17,7 +19,11 @@ export class SpotifyError extends Error {
   constructor(message, { status = 0, reason = '' } = {}) { super(message); this.status = status; this.reason = reason }
 }
 
-const redirectUri = () => `${window.location.origin}${CALLBACK_PATH}`
+// The app gets the login back through its own link (eutopia://spotify-callback), the website through a page.
+const redirectUri = () => (isNative ? APP_SPOTIFY_CALLBACK : `${window.location.origin}${CALLBACK_PATH}`)
+// In the app the login happens in a browser tab while the app waits, so the pending login is kept in
+// localStorage (survives Android restarting the app in the background); the website keeps it per tab.
+const pendingStore = () => (isNative ? localStorage : sessionStorage)
 const read = (k, store = localStorage) => { try { return JSON.parse(store.getItem(k)) } catch { return null } }
 const write = (k, v, store = localStorage) => { try { v == null ? store.removeItem(k) : store.setItem(k, JSON.stringify(v)) } catch { /* storage blocked */ } }
 
@@ -34,20 +40,26 @@ const randomString = (n) => b64url(crypto.getRandomValues(new Uint8Array(n))).sl
 
 /** Sends the browser to Spotify's consent page. `returnTo` is restored after the callback. */
 export async function connectSpotify(clientId, returnTo = 'music') {
-  if (!window.isSecureContext) throw new SpotifyError('Spotify login needs HTTPS (or http://127.0.0.1 during development).')
+  if (!isNative && !window.isSecureContext) throw new SpotifyError('Spotify login needs HTTPS (or http://127.0.0.1 during development).')
   // Spotify rejects "localhost" redirect URIs; only the loopback IP is allowed for development.
-  if (window.location.hostname === 'localhost') {
+  if (!isNative && window.location.hostname === 'localhost') {
     throw new SpotifyError(`Spotify doesn’t accept “localhost”. Open ${window.location.href.replace('//localhost', '//127.0.0.1')} and connect from there.`)
   }
   const verifier = randomString(64)
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
   const state = randomString(16)
-  write(PENDING_KEY, { verifier, state, clientId, returnTo }, sessionStorage)
+  write(PENDING_KEY, { verifier, state, clientId, returnTo }, pendingStore())
   const q = new URLSearchParams({
     client_id: clientId, response_type: 'code', redirect_uri: redirectUri(), scope: SCOPES,
     code_challenge_method: 'S256', code_challenge: challenge, state,
   })
-  window.location.assign(`${AUTH}/authorize?${q}`)
+  const url = `${AUTH}/authorize?${q}`
+  if (isNative) {
+    const { Browser } = await import('@capacitor/browser')
+    await Browser.open({ url }) // comes back via eutopia://spotify-callback (native/setup.js)
+  } else {
+    window.location.assign(url)
+  }
 }
 
 async function tokenRequest(body) {
@@ -61,15 +73,16 @@ async function tokenRequest(body) {
 }
 
 /**
- * Call once at startup. On /spotify/callback it swaps the code for tokens, cleans the URL and returns
- * { returnTo } (or { error }); elsewhere it returns null.
+ * Website: call once at startup. On /spotify/callback it swaps the code for tokens, cleans the URL and
+ * returns { returnTo } (or { error }); elsewhere it returns null.
+ * App: called with the eutopia://spotify-callback?... link Spotify opened the app with (native/setup.js).
  */
-export async function completeSpotifyLogin() {
-  if (window.location.pathname !== CALLBACK_PATH) return null
-  const params = new URLSearchParams(window.location.search)
-  const pending = read(PENDING_KEY, sessionStorage)
-  write(PENDING_KEY, null, sessionStorage)
-  window.history.replaceState(null, '', '/')
+export async function completeSpotifyLogin(appLink = null) {
+  if (!appLink && window.location.pathname !== CALLBACK_PATH) return null
+  const params = new URL(appLink || window.location.href).searchParams
+  const pending = read(PENDING_KEY, pendingStore())
+  write(PENDING_KEY, null, pendingStore())
+  if (!appLink) window.history.replaceState(null, '', '/')
   if (params.get('error')) return { error: params.get('error') === 'access_denied' ? 'Spotify login was cancelled.' : 'Spotify login failed.', returnTo: pending?.returnTo }
   if (!pending || params.get('state') !== pending.state || !params.get('code')) return { error: 'Spotify login expired. Please try again.', returnTo: pending?.returnTo }
   try {

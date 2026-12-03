@@ -6,13 +6,14 @@
 // (Spotify withdrew audio features from new apps in 2024), so lists are ranked by the source's relevance
 // for the weather query, the listener's on-device taste, and variety rules.
 import { ApiError } from './http.js'
+import { apiUrl } from '../native.js'
 import { externalArtists, isUnheard, likedForNow, mainArtist, playedThisSession, playsIn, tasteScore, topArtists } from '../utils/musicTaste.js'
 import { searchSpotify } from './spotify.js'
 
 async function api(path, { signal } = {}) {
   let res
   try {
-    res = await fetch(`/api/music/${path}`, { signal })
+    res = await fetch(apiUrl(`/api/music/${path}`), { signal })
   } catch (err) {
     if (err.name === 'AbortError') throw new ApiError('aborted', 'Request cancelled')
     throw new ApiError(navigator.onLine === false ? 'offline' : 'network', 'Could not reach the music service.')

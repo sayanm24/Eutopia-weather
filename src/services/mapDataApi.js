@@ -1,6 +1,7 @@
 // Data for the weather map. Gridded fields come from Open-Meteo's multi-location endpoints
 // (forecast, marine, air quality); live imagery from RainViewer. No keys, no synthetic values.
 import { ApiError, getJson } from './http.js'
+import { apiUrl } from '../native.js'
 
 const BASE = {
   forecast: 'https://api.open-meteo.com/v1/forecast',
@@ -50,7 +51,7 @@ const FALLBACK_KINDS = new Set(['not-found', 'bad-response'])
 async function loadCached({ src, vars, model, bbox, max }) {
   const q = new URLSearchParams({ src, vars: vars.join(','), w: bbox.w, s: bbox.s, e: bbox.e, n: bbox.n, max: max || 300 })
   if (model) q.set('model', model)
-  const res = await getJson(`/api/grid?${q}`, { timeout: 45000 })
+  const res = await getJson(apiUrl(`/api/grid?${q}`), { timeout: 45000 })
   if (!res || !Array.isArray(res.times) || !res.data) throw new ApiError('bad-response', 'Unexpected grid response')
   const g = gridSpec(res, res.nx, res.ny)
   const data = {}

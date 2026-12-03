@@ -1,8 +1,9 @@
 // WeatherAPI.com — primary provider when WEATHERAPI_KEY is configured.
 // Requests go to /api/wa/*; the proxy appends the key server-side.
 import { getJson } from './http.js'
+import { apiUrl } from '../native.js'
 
-const BASE = '/api/wa/v1'
+const BASE = apiUrl('/api/wa/v1')
 const RETRY_AFTER_REJECTION = 10 * 60 * 1000
 
 // Build-time boolean (not the key): false when no WEATHERAPI_KEY is set, so we never make a doomed request.

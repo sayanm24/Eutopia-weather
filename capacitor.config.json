@@ -1,0 +1,10 @@
+{
+  "appId": "app.eutopia.weather",
+  "appName": "EUTOPIA",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" },
+  "android": { "backgroundColor": "#070b1c" },
+  "plugins": {
+    "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["google.com"] }
+  }
+}

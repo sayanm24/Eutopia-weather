@@ -4,11 +4,15 @@ import { SettingsProvider } from './hooks/useSettings.jsx'
 import { PlayerProvider } from './hooks/usePlayer.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
 import { CALLBACK_PATH, completeSpotifyLogin } from './services/spotify.js'
+import { isNative } from './native.js'
 import './styles/global.css'
 import './styles/forecast.css'
 import './styles/weathermap.css'
 import './styles/animations.css'
 import './styles/account.css'
+
+// Android app: back button, outside links, Spotify login return (never loaded on the website).
+if (isNative) import('./nativeSetup.js').then((m) => m.setupNative())
 
 // Back from Spotify's login page: finish the login first, then open on the Music page.
 const fromSpotify = window.location.pathname === CALLBACK_PATH
@@ -27,6 +31,7 @@ boot.then(() => createRoot(document.getElementById('root')).render(
 ))
 
 // Installable app: register the service worker in production builds only (dev keeps hot reload clean).
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Not in the Android app: its files are already on the phone.
+if (import.meta.env.PROD && !isNative && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
 }
