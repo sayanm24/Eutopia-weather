@@ -168,6 +168,13 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
       let t = 0
       map.on('moveend', () => { clearTimeout(t); t = setTimeout(update, 350) })
       map.once('load', update)
+      // Credits stay behind the (i) button (the imagery licences require them) instead of opening over the map (bug #26).
+      // MapLibre opens it whenever the control is (re)built, so close it on every style load too.
+      // Stops once the listener taps (i) themselves.
+      let creditsTapped = false
+      mapEl.current?.addEventListener('click', (e) => { if (e.target.closest?.('.maplibregl-ctrl-attrib-button')) creditsTapped = true })
+      const closeCredits = () => { if (!creditsTapped) mapEl.current?.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show') }
+      closeCredits(); map.on('load', closeCredits); map.on('idle', closeCredits); map.on('styledata', closeCredits)
       map.on('click', (e) => setPoint({ lng: e.lngLat.lng, lat: e.lngLat.lat }))
       let raf = 0
       map.on('mousemove', (e) => {
@@ -512,7 +519,8 @@ export default function WeatherMap({ location, h12, onOpenForecast }) {
 function ForecastScrubber({ times, value, onChange, h12 }) {
   if (!times.length) return <div className="wm-scrub"><span className="wm-note">Loading forecast hours…</span></div>
   const idx = Math.max(0, times.indexOf(value))
-  const days = times.map((t, i) => ({ t, i })).filter(({ t }) => new Date(t * 1000).getHours() === 0)
+  // Marks past 88% would collide with the one before when flipped to the left edge (bug #26): leave them out.
+  const days = times.map((t, i) => ({ t, i })).filter(({ t, i }) => new Date(t * 1000).getHours() === 0 && i / Math.max(1, times.length - 1) <= 0.88)
   return (
     <div className="wm-scrub">
       <input type="range" min="0" max={times.length - 1} value={idx} onChange={(e) => onChange(times[Number(e.target.value)])}
@@ -520,7 +528,7 @@ function ForecastScrubber({ times, value, onChange, h12 }) {
         style={{ '--fill': `${(idx / Math.max(1, times.length - 1)) * 100}%` }} />
       <div className="wm-days" aria-hidden="true">
         {days.map(({ t, i }) => (
-          <span key={t} className={i / (times.length - 1) > 0.9 ? 'end' : undefined} style={{ left: `${(i / (times.length - 1)) * 100}%` }}>
+          <span key={t} style={{ left: `${(i / (times.length - 1)) * 100}%` }}>
             {new Date(t * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}
           </span>
         ))}

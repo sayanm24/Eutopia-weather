@@ -9,7 +9,7 @@ export const lightRain = {
     blurb: 'Gentle rain is the original lo-fi. Settle in.',
     genres: ['Lo-fi', 'Acoustic', 'Relaxing'],
     mixes: [
-      { name: 'Lo-fi Drizzle', query: 'lofi chill beats' },
+      { name: 'Soft Rain Songs', query: 'soft rain songs' },
       { name: 'Acoustic Rain', query: 'acoustic rainy day' },
       { name: 'Window Seat', query: 'relaxing jazz piano' },
     ],
@@ -28,7 +28,7 @@ export const heavyRain = {
     genres: ['Lo-fi', 'Trip-hop', 'Deep relaxing'],
     mixes: [
       { name: 'Heavy Weather', query: 'trip hop downtempo' },
-      { name: 'Lo-fi Downpour', query: 'lofi rain sleep' },
+      { name: 'Rain Romance', query: 'romantic rain songs' },
       { name: 'Unplugged Indoors', query: 'acoustic mellow' },
     ],
   },

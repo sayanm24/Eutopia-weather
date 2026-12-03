@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, X, Heart,
+  Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart,
 } from 'lucide-react'
 import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
 import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyTopArtists } from '../../services/spotify.js'
@@ -225,12 +225,21 @@ export default function MusicView({ resolved, simulated, override = null, data =
   const [state, setState] = useState({ status: 'loading', tracks: [], error: '' })
   const [attempt, setAttempt] = useState(0)
 
-  const mixKey = mix ? `${service}|${mix.id}|${mix.q || mix.queries?.join('|')}` : ''
+  // Songs inside a card reshuffle (by the same ranking rules) every 30 min, and on Refresh (bug #32).
+  const shuffleSlotOf = () => Math.floor(Date.now() / 1800e3)
+  const [shuffleSlot, setShuffleSlot] = useState(shuffleSlotOf)
+  useEffect(() => {
+    const id = setInterval(() => setShuffleSlot(shuffleSlotOf()), 60e3)
+    return () => clearInterval(id)
+  }, [])
+  const [refreshes, setRefreshes] = useState(0)
+  const mixKey = mix ? `${service}|${mix.id}|${mix.q || mix.queries?.join('|')}|${shuffleSlot}|${refreshes}` : ''
   useEffect(() => {
     if (!ready || (!term && !mix)) return
     const ctrl = new AbortController()
     setState((s) => ({ ...s, status: 'loading', error: '' }))
-    const job = term ? searchMusic(term, profile, { signal: ctrl.signal, languages, service }) : fetchMix(mix, profile, { signal: ctrl.signal })
+    const job = term ? searchMusic(term, profile, { signal: ctrl.signal, languages, service })
+      : fetchMix(mix, profile, { signal: ctrl.signal, shuffle: refreshes })
     job
       .then((tracks) => setState({ status: 'ready', tracks, error: '' }))
       .catch((err) => {
@@ -365,7 +374,15 @@ export default function MusicView({ resolved, simulated, override = null, data =
             {term && <button type="button" className="icon-btn" onClick={clearSearch} aria-label="Clear search"><X size={16} /></button>}
             <button className="btn btn-accent" type="submit" disabled={!input.trim()}>Search</button>
           </form>
-          <p className="track-head">{term ? `Results for “${term}” on ${SOURCE_LABEL[service]}` : mix?.name}</p>
+          <div className="track-head-row">
+            <p className="track-head">{term ? `Results for “${term}” on ${SOURCE_LABEL[service]}` : mix?.name}</p>
+            {!term && service === 'spotify' && mix && (
+              <button type="button" className="btn btn-ghost track-refresh" onClick={() => setRefreshes((n) => n + 1)}
+                disabled={state.status === 'loading'} aria-label={`Reshuffle ${mix.name}`}>
+                <RefreshCw size={14} aria-hidden="true" /> Refresh
+              </button>
+            )}
+          </div>
 
           {state.status === 'loading' && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Loading tracks…</p>}
           {state.status === 'error' && (

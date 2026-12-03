@@ -43,13 +43,13 @@ const MIXES = {
     { name: 'Low Sky', tags: ['dreampop', 'shoegaze'], q: 'shoegaze dream' },
   ],
   drizzle: [
-    { name: 'Lo-fi Drizzle', tags: ['lofi', 'chillhop'], q: 'lofi rain' },
+    { name: 'Soft Rain Songs', tags: ['acoustic', 'pop'], q: 'soft rain songs' },
     { name: 'Acoustic Rain', tags: ['acoustic', 'singersongwriter'], q: 'acoustic rainy day' },
     { name: 'Window Seat Jazz', tags: ['jazz', 'piano'], q: 'jazz piano rain' },
   ],
   steady: [
     { name: 'Acoustic Rain', tags: ['acoustic', 'singersongwriter'], q: 'acoustic rainy day' },
-    { name: 'Lo-fi Drizzle', tags: ['lofi', 'chillhop'], q: 'lofi rain' },
+    { name: 'Soft Rain Songs', tags: ['acoustic', 'pop'], q: 'soft rain songs' },
     { name: 'Downpour Downtempo', tags: ['downtempo', 'triphop'], q: 'trip hop downtempo' },
   ],
   downpour: [
@@ -86,7 +86,7 @@ const TIME_MIXES = {
     { name: 'Slow Love', tags: ['rnb', 'soul'], q: 'slow romantic' },
   ],
   late: [
-    { name: 'Midnight Lo-fi', tags: ['lofi', 'chillout'], q: 'midnight lofi' },
+    { name: 'Midnight Slow Songs', tags: ['pop', 'rnb'], q: 'midnight slow songs' },
     { name: 'Sleepy Piano', tags: ['piano', 'ambient'], q: 'sleep piano' },
     { name: 'After Hours', tags: ['downtempo', 'chillout'], q: 'after hours chill' },
   ],
@@ -98,7 +98,7 @@ const TIME_MIXES = {
 }
 const STARRY_MIX = { name: 'Starry Sky', tags: ['ambient', 'dreampop'], q: 'stars dream pop' }
 const NIGHT_MIX ={ name: 'Night Drive', tags: ['synthwave', 'electronic'], q: 'night drive synthwave' }
-const LATE_MIX = { name: 'Midnight Lo-fi', tags: ['lofi', 'chillout'], q: 'midnight lofi' }
+const LATE_MIX = { name: 'Midnight Slow Songs', tags: ['pop', 'rnb'], q: 'midnight slow songs' }
 const WARM_MIX = { name: 'Warm Acoustic Morning', tags: ['acoustic', 'folk'], q: 'warm acoustic morning' }
 const HEAT_MIX = { name: 'Heatwave Chill', tags: ['chillout', 'lounge'], q: 'summer chill lounge' }
 const PRE_RAIN_MIX = { name: 'Before the Rain', tags: ['chillout', 'acoustic'], q: 'rain coming chill' }
@@ -214,7 +214,7 @@ const RAIN_TARGET = { drizzle: BASE['light-rain'], steady: BASE['light-rain'], d
 
 // The mood words people actually search for on YouTube, per situation.
 function ytMood({ env, rain, daypart, season, hot, cold, cool, india, soon }) {
-  if (rain === 'drizzle') return season === 'monsoon' ? 'barish lofi songs' : 'rainy day lofi songs'
+  if (rain === 'drizzle') return season === 'monsoon' ? 'barish romantic songs' : 'rainy day soft songs'
   if (rain === 'steady') return season === 'monsoon' ? 'barish romantic songs' : 'rainy day romantic songs'
   if (rain === 'downpour') return season === 'monsoon' ? 'monsoon barish songs' : 'rain songs'
   if (rain === 'storm') return season === 'monsoon' ? 'intense barish songs' : 'intense emotional songs'
@@ -224,9 +224,9 @@ function ytMood({ env, rain, daypart, season, hot, cold, cool, india, soon }) {
   if (daypart === 'golden') return 'sunset romantic songs'
   if (cold && (daypart === 'early' || daypart === 'morning')) return 'acoustic morning songs'
   if (env === 'fog') return 'soulful slow songs'
-  // Not "late night lofi songs": on YouTube that finds only hour-long mixes and jukeboxes, which the
-  // song-length filter drops, leaving the mix empty. "slow lofi song" finds single songs (bug #21).
-  if (daypart === 'late' || daypart === 'night') return 'slow lofi song'
+  // Singular "song": "late night ... songs" finds only hour-long jukeboxes, which the length filter drops (bug #21).
+  // No lo-fi at all: the listener wants the original songs (bug #25).
+  if (daypart === 'late' || daypart === 'night') return 'slow romantic song'
   if (env === 'snow' || (season === 'winter' && cool)) return 'winter romantic songs'
   if (env === 'overcast') return 'sad emotional songs'
   if (daypart === 'evening') return 'evening chill songs'
@@ -260,9 +260,20 @@ function spKeyword(mood, langId) {
   if (/happy|upbeat|summer/.test(mood)) return 'happy'
   return 'love'
 }
+// English has no language genre, and a bare "love" / "lofi" search from India returns Hindi film songs and
+// devotional lo-fi (bug #30): English searches use Western genres instead (and the US catalogue order, musicApi).
+const SP_EN = {
+  lofi: ['genre:"lo-fi beats"', 'lofi genre:"chillhop"', 'genre:"lo-fi"', 'lofi chill beats'],
+  love: ['love genre:"pop"', 'romantic genre:"pop"', 'love genre:"singer-songwriter"', 'love song'],
+}
+// The language's own word for its songs, so a keyword fallback stays in that language ("bangla lofi").
+const LANG_WORD = { hi: 'hindi', bn: 'bangla', pa: 'punjabi', ta: 'tamil', te: 'telugu', mr: 'marathi', ml: 'malayalam', kn: 'kannada', gu: 'gujarati' }
 function spQueries(word, lang) {
   const g = SP_LANG[lang.id].genre
-  return g ? [`${word} genre:"${g}"`, `${word} ${lang.label.toLowerCase()}`, `genre:"${g}"`] : [word, `${word} pop`]
+  if (!g) return SP_EN[word] || [`${word} genre:"pop"`, `${word} genre:"singer-songwriter"`, `${word} pop`]
+  // Language genre first; then the language's own songs of any mood before a loose keyword search, which
+  // can drift into Hindi (bug #30).
+  return [`${word} genre:"${g}"`, `${LANG_WORD[lang.id] || lang.label.toLowerCase()} ${word}`, `genre:"${g}"`]
 }
 
 // A title + one line for the situation, most specific first. null → the caller keeps the sky's own copy.
@@ -274,13 +285,13 @@ function describe({ env, rain, soon, daypart, season, india, festival, feels, ho
   if (rain === 'storm') return { title: 'Thunder & drama', blurb: 'A storm overhead: deep, cinematic, dramatic music to match it.' }
   if (rain === 'downpour') return { title: monsoon ? 'Monsoon downpour' : 'Deep in the downpour', blurb: `Heavy rain${monsoon ? ' and barish classics' : ''}: deeper, slower music that lets the rain fill the room.` }
   if (rain === 'steady') return { title: evening ? 'Rain on the window' : 'Steady rain', blurb: `${monsoon ? 'Barish songs' : 'Romantic, acoustic songs'} for rain that isn't going anywhere.` }
-  if (rain === 'drizzle') return { title: 'Drizzle & lo-fi', blurb: 'Light rain calls for soft lo-fi and gentle acoustic songs.' }
+  if (rain === 'drizzle') return { title: 'Drizzle & soft songs', blurb: 'Light rain calls for soft, gentle songs and mashups.' }
   if (soon) return { title: soon.level === 'storm' ? 'Storm on the way' : 'Rain on the way', blurb: `${soon.level === 'storm' ? 'A storm' : 'Rain'} is due in about ${soon.inHours} h, so the music is already turning toward it.` }
   if (veryHot && !evening) return { title: 'Too hot to hurry', blurb: `Feels like ${f}: slower, lighter songs for the heat.` }
   if (cold && (daypart === 'early' || daypart === 'morning')) return { title: 'Warm hands, warm strings', blurb: `A ${f} morning: warm acoustic music to ease into the day.` }
   if (ghazalTime({ season, india, daypart, env, cool })) return { title: 'Ghazal weather', blurb: `A ${f} winter ${daypart === 'night' ? 'night' : 'evening'}: ghazals, Sufi and soulful slow songs.` }
   if (daypart === 'golden') return { title: 'Golden hour', blurb: 'The sun is going down: warm, romantic songs for the last light.' }
-  if (daypart === 'late') return { title: 'After midnight', blurb: 'Quiet hours: low-energy lo-fi and slow songs.' }
+  if (daypart === 'late') return { title: 'After midnight', blurb: 'Quiet hours: slow, soft songs.' }
   if (env === 'fog') return { title: 'Lost in the mist', blurb: 'Soft, atmospheric music for a muffled world.' }
   const sky = GROUP[env]
   if (daypart === 'evening') {
@@ -290,7 +301,7 @@ function describe({ env, rain, soon, daypart, season, india, festival, feels, ho
   }
   if (daypart === 'night') {
     if (hot) return { title: 'Warm night', blurb: `A warm ${f} night: mellow, easy songs.` }
-    if (sky === 'sun') return { title: 'Starry night', blurb: `Clear skies tonight, feels ${f}: calm lo-fi and late-night songs.` }
+    if (sky === 'sun') return { title: 'Starry night', blurb: `Clear skies tonight, feels ${f}: calm late-night songs.` }
     return { title: 'Night mode', blurb: 'Clouds overhead and the day winding down: mellow, late-evening songs.' }
   }
   if (GROUP[env] === 'sun' && weekend && (daypart === 'morning' || daypart === 'early')) return { title: 'Weekend sunshine', blurb: 'A bright weekend morning: upbeat, happy songs at 100–120 BPM.' }
@@ -392,16 +403,29 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
       id: `yt:${l.id}`, kind: 'youtube', lang: l.id, name: `${l.label} · ${ytQuery(l, mood).slice(l.yt.length + 1).replace(/ songs?$/, '')}`,
       q: ytQuery(l, mood),
     })),
+    ...langs.map((l) => ({
+      id: `yt:mash:${l.id}`, kind: 'youtube', lang: l.id, mashup: true, name: `${l.label} · mashup`,
+      q: `${ytQuery(l, mood).replace(/ songs?$/, '')} mashup`,
+    })),
   ]
   // The same situations on Spotify: festival + per-language mixes first, then the English mood mixes.
+  const lofiTime = daypart === 'late' || daypart === 'night' || rain === 'drizzle' || rain === 'steady' || env === 'fog' || (env === 'overcast' && EVENINGISH.has(daypart))
   const spotifyMixes = [
     ...(festival ? langs.map((l) => ({
       id: `sp:fest:${l.id}`, kind: 'spotify', lang: l.id, name: `${festival.name} · ${l.label}`, queries: spQueries(FEST_WORD[festival.id], l),
     })) : []),
     ...langs.map((l) => {
       const word = spKeyword(mood, l.id)
+      // English: the same picks as the YouTube English card (weather × time × place mood search), found on
+      // YouTube and played on Spotify — Spotify's own search can't tell English songs from Hindi ones (bug #31).
+      if (l.id === 'en') {
+        return { id: 'sp:en', kind: 'spotify', lang: 'en', name: `English · ${ytQuery(l, mood).slice(l.yt.length + 1).replace(/ songs?$/, '')}`, ytQ: ytQuery(l, mood), queries: spQueries(word, l) }
+      }
       return { id: `sp:${l.id}`, kind: 'spotify', lang: l.id, name: `${l.label} · ${word}`, queries: spQueries(word, l) }
     }),
+    // Lo-fi on Spotify only (YouTube stays original songs), when the moment suits it: late, night, light rain,
+    // fog or a grey evening — then in every chosen language (bug #29).
+    ...(lofiTime ? langs : []).map((l) => ({ id: `sp:lofi:${l.id}`, kind: 'spotify', lang: l.id, lofi: true, name: `${l.label} · lofi`, queries: spQueries('lofi', l) })),
     ...moodMixes,
   ]
 
@@ -421,6 +445,8 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
     ...headline,
     env, daypart, season, india, festival: festival?.id || null, reasons, languages,
     energy, valence, acoustic, bpm,
+    // For you's English half: the English card's search (same rhythm/mood as the rest), in English words.
+    enQ: ytQuery(LANGUAGES.find((l) => l.id === 'en'), mood).replace(/\bbarish\b/g, 'rainy'),
     moodWords: mood.replace(/ songs?$/, ''), // e.g. "late night lofi": For you searches pair it with the listener's artists
     targets: { energy, valence, acoustic, bpm },
     bucket: `${rain ? (rain === 'storm' ? 'storm' : 'rain') : GROUP[env] || 'cloud'}:${part}`,

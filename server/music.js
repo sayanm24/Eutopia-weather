@@ -73,11 +73,15 @@ export function createMusicHandler(env = {}) {
     if (ytRemaining() < 100) throw new HttpError(429, 'YouTube search limit reached for today')
     ytSpent.push(Date.now())
     let url = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true' +
-      `&videoSyndicated=true&videoCategoryId=10&maxResults=25&safeSearch=moderate&regionCode=${region}` +
+      `&videoSyndicated=true&videoCategoryId=10&maxResults=50&safeSearch=moderate&regionCode=${region}` +
       `&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`
     if (lang) url += `&relevanceLanguage=${lang}`
     const d = await getJson(url, 'YouTube')
-    const items = (d.items || []).filter((it) => it.id?.videoId && !COMPILATION.test(decode(it.snippet?.title)))
+    // Mashup searches keep long mashups (up to 20 min, bug #28); a search costs the same for 50 results as 25.
+    const mashup = /\bmashup\b/i.test(q)
+    const maxSec = mashup ? 1200 : 540
+    const skip = mashup ? /\b(jukebox|non[\s-]?stop|\d+\s*(hours?|hrs))\b/i : COMPILATION
+    const items = (d.items || []).filter((it) => it.id?.videoId && !skip.test(decode(it.snippet?.title)))
     // Lengths cost 1 unit for all of them: keep real songs (1.5–9 min), drop Shorts and long compilations.
     const lengths = new Map()
     if (items.length) {
@@ -87,7 +91,7 @@ export function createMusicHandler(env = {}) {
     }
     return items.filter((it) => {
       const sec = lengths.get(it.id.videoId)
-      return sec == null || (sec >= 90 && sec <= 540)
+      return sec == null || (sec >= 90 && sec <= maxSec)
     }).map((it) => {
       const s = it.snippet || {}
       const th = s.thumbnails || {}

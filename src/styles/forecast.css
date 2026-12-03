@@ -141,7 +141,7 @@
 .fdays { display: grid; gap: 2px; }
 .fday {
   position: relative; width: 100%; display: grid; align-items: center; gap: 10px; padding: 10px 10px; border-radius: 14px; text-align: left;
-  grid-template-columns: minmax(84px, 1.1fr) 28px minmax(0, 1.2fr) 46px 38px minmax(40px, 1.6fr) 38px;
+  grid-template-columns: minmax(0, 1.1fr) 28px minmax(0, 1.2fr) auto auto minmax(24px, 1.6fr) auto; /* temps size to their text: no overflow at large font sizes (bug #27) */
   font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px transparent;
   transition: background-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
 }
@@ -177,7 +177,7 @@
 .trange-max, .trange-min { position: absolute; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .trange-max { bottom: calc(100% + 4px); color: var(--text); }
 .trange-min { top: calc(100% + 4px); color: var(--text-3); }
-.trange-day { font-size: 12px; }
+.trange-day { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ───────── Selected day ───────── */
 .day-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; }
@@ -270,11 +270,14 @@
   .mdetail-inner { padding: 14px 12px; }
   .panel-head { flex-wrap: wrap; }
   .panel-note { text-align: left; }
-  .fday { grid-template-columns: 92px 22px 40px 32px minmax(20px, 1fr) 32px; gap: 8px; padding: 10px 10px; }
+  .fday { grid-template-columns: minmax(0, 1fr) 22px auto auto minmax(24px, 64px) auto; gap: 8px; padding: 10px 10px; }
   .fday-cond { display: none; }
   .trange { min-height: 220px; gap: 2px; }
   .trange-track { min-height: 120px; }
-  .trange-max, .trange-min { font-size: 11px; }
+  .trange-max, .trange-min { font-size: 10px; letter-spacing: -0.03em; }
+  .trange-col { padding: 6px 0 8px; }
+  .trange-col.is-selected .trange-bar { width: 12px; margin-left: -6px; }
+  .trange-day { font-size: 11px; }
   .dgrid { grid-template-columns: 1fr; }
   .day-head { grid-template-columns: auto minmax(0, 1fr); }
   .day-temps { grid-column: 1 / -1; }
