@@ -73,7 +73,31 @@ const MIXES = {
     { name: 'Winter Ambient', tags: ['ambient', 'chillout'], q: 'winter ambient' },
   ],
 }
-const NIGHT_MIX = { name: 'Night Drive', tags: ['synthwave', 'electronic'], q: 'night drive synthwave' }
+// Dry skies after dark and in the early hours: the time of day leads, the sky flavours it.
+const TIME_MIXES = {
+  evening: [
+    { name: 'Evening Chill', tags: ['chillout', 'indie'], q: 'evening chill' },
+    { name: 'Sunset Soul', tags: ['soul', 'rnb'], q: 'sunset soul' },
+    { name: 'Unwind Acoustic', tags: ['acoustic', 'singersongwriter'], q: 'acoustic evening' },
+  ],
+  night: [
+    { name: 'Night Drive', tags: ['synthwave', 'electronic'], q: 'night drive' },
+    { name: 'Late Night Jazz', tags: ['jazz', 'piano'], q: 'late night jazz' },
+    { name: 'Slow Love', tags: ['rnb', 'soul'], q: 'slow romantic' },
+  ],
+  late: [
+    { name: 'Midnight Lo-fi', tags: ['lofi', 'chillout'], q: 'midnight lofi' },
+    { name: 'Sleepy Piano', tags: ['piano', 'ambient'], q: 'sleep piano' },
+    { name: 'After Hours', tags: ['downtempo', 'chillout'], q: 'after hours chill' },
+  ],
+  morning: [
+    { name: 'Morning Coffee', tags: ['acoustic', 'folk'], q: 'morning coffee acoustic' },
+    { name: 'Rise & Shine', tags: ['pop', 'happy'], q: 'good morning' },
+    { name: 'Fresh Start Indie', tags: ['indie', 'pop'], q: 'feel good indie' },
+  ],
+}
+const STARRY_MIX = { name: 'Starry Sky', tags: ['ambient', 'dreampop'], q: 'stars dream pop' }
+const NIGHT_MIX ={ name: 'Night Drive', tags: ['synthwave', 'electronic'], q: 'night drive synthwave' }
 const LATE_MIX = { name: 'Midnight Lo-fi', tags: ['lofi', 'chillout'], q: 'midnight lofi' }
 const WARM_MIX = { name: 'Warm Acoustic Morning', tags: ['acoustic', 'folk'], q: 'warm acoustic morning' }
 const HEAT_MIX = { name: 'Heatwave Chill', tags: ['chillout', 'lounge'], q: 'summer chill lounge' }
@@ -151,6 +175,12 @@ const DAYPART = { // energy Δ, valence Δ, label
 }
 const EVENINGISH = new Set(['golden', 'evening', 'night', 'late'])
 
+// Ghazal / Sufi evenings: an Indian winter evening that actually *feels* wintry (cool, misty or grey),
+// not every December evening. Golden hour and after-midnight keep their own moods.
+const ghazalTime = ({ season, india, daypart, env, cool }) =>
+  india && (season === 'winter' || env === 'snow') && (daypart === 'evening' || daypart === 'night') &&
+  (cool || env === 'fog' || env === 'overcast' || env === 'snow')
+
 function seasonOf(month, lat, india) {
   if (india) return month >= 5 && month <= 8 ? 'monsoon' : month >= 9 && month <= 10 ? 'post-monsoon' : month === 11 || month <= 1 ? 'winter' : 'summer'
   const north = lat == null || lat >= 0
@@ -183,20 +213,21 @@ export function upcomingRain(hourly = [], nowSec = Date.now() / 1000) {
 const RAIN_TARGET = { drizzle: BASE['light-rain'], steady: BASE['light-rain'], downpour: BASE['heavy-rain'], storm: BASE['thunder-rain'] }
 
 // The mood words people actually search for on YouTube, per situation.
-function ytMood({ env, rain, daypart, season, hot, cold, india, soon }) {
+function ytMood({ env, rain, daypart, season, hot, cold, cool, india, soon }) {
   if (rain === 'drizzle') return season === 'monsoon' ? 'barish lofi songs' : 'rainy day lofi songs'
   if (rain === 'steady') return season === 'monsoon' ? 'barish romantic songs' : 'rainy day romantic songs'
   if (rain === 'downpour') return season === 'monsoon' ? 'monsoon barish songs' : 'rain songs'
   if (rain === 'storm') return season === 'monsoon' ? 'intense barish songs' : 'intense emotional songs'
   if (soon) return season === 'monsoon' ? 'barish songs' : 'rainy day songs'
   if (env === 'thunder-dry') return 'intense emotional songs'
-  if ((season === 'winter' || env === 'snow') && EVENINGISH.has(daypart) && india) return 'ghazal sufi songs'
+  if (ghazalTime({ season, india, daypart, env, cool })) return 'ghazal sufi songs'
   if (daypart === 'golden') return 'sunset romantic songs'
   if (cold && (daypart === 'early' || daypart === 'morning')) return 'acoustic morning songs'
   if (env === 'fog') return 'soulful slow songs'
-  if (env === 'snow' || season === 'winter') return 'winter romantic songs'
-  if (env === 'overcast') return 'sad emotional songs'
   if (daypart === 'late' || daypart === 'night') return 'late night lofi songs'
+  if (env === 'snow' || (season === 'winter' && cool)) return 'winter romantic songs'
+  if (env === 'overcast') return 'sad emotional songs'
+  if (daypart === 'evening') return 'evening chill songs'
   if (daypart === 'early' || daypart === 'morning') return 'morning feel good songs'
   if (hot) return 'chill summer songs'
   if (env === 'sunny') return 'happy upbeat songs'
@@ -220,6 +251,8 @@ function spKeyword(mood, langId) {
   if (/barish|rain/.test(mood)) return SP_LANG[langId].rain
   if (/ghazal/.test(mood)) return GHAZAL_LANGS.has(langId) ? 'ghazal' : langId === 'en' ? 'acoustic' : 'melody'
   if (/lofi/.test(mood)) return 'lofi'
+  if (/evening|chill/.test(mood)) return langId === 'en' ? 'chill' : 'sukoon'
+  if (/sunset/.test(mood)) return 'sunset'
   if (/sad|intense/.test(mood)) return 'sad'
   if (/morning|acoustic/.test(mood)) return 'morning'
   if (/happy|upbeat|summer/.test(mood)) return 'happy'
@@ -231,7 +264,7 @@ function spQueries(word, lang) {
 }
 
 // A title + one line for the situation, most specific first. null → the caller keeps the sky's own copy.
-function describe({ env, rain, soon, daypart, season, india, festival, feels, hot, veryHot, cold, weekend }) {
+function describe({ env, rain, soon, daypart, season, india, festival, feels, hot, veryHot, cold, cool, weekend }) {
   const f = feels != null ? `${Math.round(feels)}°` : ''
   const monsoon = season === 'monsoon'
   const evening = EVENINGISH.has(daypart)
@@ -243,11 +276,21 @@ function describe({ env, rain, soon, daypart, season, india, festival, feels, ho
   if (soon) return { title: soon.level === 'storm' ? 'Storm on the way' : 'Rain on the way', blurb: `${soon.level === 'storm' ? 'A storm' : 'Rain'} is due in about ${soon.inHours} h, so the music is already turning toward it.` }
   if (veryHot && !evening) return { title: 'Too hot to hurry', blurb: `Feels like ${f}: slower, lighter songs for the heat.` }
   if (cold && (daypart === 'early' || daypart === 'morning')) return { title: 'Warm hands, warm strings', blurb: `A ${f} morning: warm acoustic music to ease into the day.` }
-  if (season === 'winter' && india && evening) return { title: 'Ghazal weather', blurb: 'A winter evening: ghazals, Sufi and soulful slow songs.' }
+  if (ghazalTime({ season, india, daypart, env, cool })) return { title: 'Ghazal weather', blurb: `A ${f} winter ${daypart === 'night' ? 'night' : 'evening'}: ghazals, Sufi and soulful slow songs.` }
   if (daypart === 'golden') return { title: 'Golden hour', blurb: 'The sun is going down: warm, romantic songs for the last light.' }
   if (daypart === 'late') return { title: 'After midnight', blurb: 'Quiet hours: low-energy lo-fi and slow songs.' }
   if (env === 'fog') return { title: 'Lost in the mist', blurb: 'Soft, atmospheric music for a muffled world.' }
-  if (daypart === 'night') return { title: 'Night mode', blurb: hot ? `A warm ${f} night: mellow, easy songs.` : 'Mellow, late-evening songs as the day winds down.' }
+  const sky = GROUP[env]
+  if (daypart === 'evening') {
+    if (sky === 'sun') return { title: 'Clear evening', blurb: `A clear ${f} evening: easy, warm songs as the day lets go.` }
+    if (env === 'overcast') return { title: 'Grey evening', blurb: 'A heavy, grey sky: slow, emotional songs.' }
+    return { title: 'Cloudy evening', blurb: `Clouds drifting over a ${f} evening: soft, dreamy songs.` }
+  }
+  if (daypart === 'night') {
+    if (hot) return { title: 'Warm night', blurb: `A warm ${f} night: mellow, easy songs.` }
+    if (sky === 'sun') return { title: 'Starry night', blurb: `Clear skies tonight, feels ${f}: calm lo-fi and late-night songs.` }
+    return { title: 'Night mode', blurb: 'Clouds overhead and the day winding down: mellow, late-evening songs.' }
+  }
   if (GROUP[env] === 'sun' && weekend && (daypart === 'morning' || daypart === 'early')) return { title: 'Weekend sunshine', blurb: 'A bright weekend morning: upbeat, happy songs at 100–120 BPM.' }
   if (GROUP[env] === 'sun' && hot) return { title: 'Sunny & warm', blurb: `Feels like ${f}: bright but easy-going songs, nothing too fast.` }
   if (daypart === 'early' || daypart === 'morning') return { title: 'Morning lift', blurb: 'Feel-good songs to start the day.' }
@@ -286,6 +329,7 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
   const hot = feels != null && feels >= 33
   const veryHot = feels != null && feels >= 37
   const cold = feels != null && feels <= 12
+  const cool = feels != null && feels <= 20
   const rain = rainLevel(env, current?.precip1h ?? 0)
   const soon = !rain && hourly ? upcomingRain(hourly, at) : null
 
@@ -300,7 +344,8 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
   if (rain === 'drizzle') { energy -= 0.05; acoustic -= 0.05 } // soft lo-fi
   if (rain === 'downpour') { valence -= 0.05; acoustic -= 0.1 } // deeper, cinematic
   if ((current?.windSpeed ?? 0) >= 12) energy += 0.05
-  if (season === 'winter' && (india || indic) && EVENINGISH.has(daypart)) { acoustic += 0.15; energy -= 0.12 } // ghazal / sufi evenings
+  const ghazal = ghazalTime({ season, india: india || indic, daypart, env, cool })
+  if (ghazal) { acoustic += 0.15; energy -= 0.12 } // ghazal / sufi evenings
   if (festival && daypart !== 'late') { energy += 0.08; valence += 0.1 }
   // Rain on the way: lean toward the rain's mood before the sky changes (more the closer it is).
   if (soon) {
@@ -314,22 +359,27 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
 
   // Full-track mixes: the situation's three, then night / temperature / India / season variants.
   const key = rain && rain !== 'storm' ? rain : MIXES[env] ? env : GROUP[env] === 'storm' ? 'storm' : 'cloud'
-  const mixes = [...MIXES[key]]
-  if (daypart === 'late' && !rain) mixes[2] = LATE_MIX
-  else if (daypart === 'night' && !rain) mixes[2] = NIGHT_MIX
+  // Dry sun/cloud skies: the time of day picks the set (no "Sunshine Pop" at 9 pm); rain, storm, fog,
+  // snow and overcast keep their own sets.
+  const timeKey = daypart === 'early' ? 'morning' : daypart
+  const dryCalm = !rain && ['sun', 'cloud'].includes(GROUP[env]) && env !== 'overcast'
+  const mixes = dryCalm && TIME_MIXES[timeKey] ? [...TIME_MIXES[timeKey]] : [...MIXES[key]]
+  if (dryCalm && (daypart === 'night' || daypart === 'late') && GROUP[env] === 'sun') mixes.unshift(STARRY_MIX)
+  else if (daypart === 'late' && !rain && !dryCalm) mixes[2] = LATE_MIX
+  else if (daypart === 'night' && !rain && !dryCalm) mixes[2] = NIGHT_MIX
   if (cold && (daypart === 'early' || daypart === 'morning')) mixes.unshift(WARM_MIX)
   if (veryHot && !rain && (daypart === 'afternoon' || daypart === 'morning')) mixes.unshift(HEAT_MIX)
   if (soon && soon.inHours <= 2) mixes.unshift(PRE_RAIN_MIX)
   if (india || indic) {
     if (season === 'monsoon' && (rain || soon)) mixes.push(MONSOON_MIX)
-    else if (season === 'winter' && EVENINGISH.has(daypart)) mixes.push(GHAZAL_MIX)
+    else if (ghazal) mixes.push(GHAZAL_MIX)
     else mixes.push(INDIAN_MIX)
   }
   const moodMixes = [...new Map(mixes.map((m) => [m.name, m])).values()].slice(0, 5)
     .map((m) => ({ id: `sp:mood:${m.name}`, kind: 'spotify', name: m.name, queries: [m.q, `genre:"${m.tags[0]}"`] }))
 
   // Songs on YouTube, one mix per language; festival weeks add a festival mix per language up front.
-  const mood = ytMood({ env, rain, daypart, season, hot, cold, india: india || indic, soon })
+  const mood = ytMood({ env, rain, daypart, season, hot, cold, cool, india: india || indic, soon })
   const langs = LANGUAGES.filter((l) => languages.includes(l.id))
   const ytMixes = [
     ...(festival ? langs.map((l) => ({
@@ -364,11 +414,12 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
 
   // Learning bucket: the weather situation × broad time of day.
   const part = { late: 'night', early: 'morning', golden: 'evening' }[daypart] || daypart
-  const headline = describe({ env, rain, soon, daypart, season, india: india || indic, festival, feels, hot, veryHot, cold, weekend })
+  const headline = describe({ env, rain, soon, daypart, season, india: india || indic, festival, feels, hot, veryHot, cold, cool, weekend })
   return {
     ...headline,
     env, daypart, season, india, festival: festival?.id || null, reasons, languages,
     energy, valence, acoustic, bpm,
+    moodWords: mood.replace(/ songs$/, ''), // e.g. "late night lofi": For you searches pair it with the listener's artists
     targets: { energy, valence, acoustic, bpm },
     bucket: `${rain ? (rain === 'storm' ? 'storm' : 'rain') : GROUP[env] || 'cloud'}:${part}`,
     mixes: moodMixes, spotifyMixes, ytMixes,

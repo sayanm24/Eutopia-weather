@@ -6,7 +6,7 @@
 // (Spotify withdrew audio features from new apps in 2024), so lists are ranked by the source's relevance
 // for the weather query, the listener's on-device taste, and variety rules.
 import { ApiError } from './http.js'
-import { isUnheard, playedThisSession, tasteScore } from '../utils/musicTaste.js'
+import { externalArtists, isUnheard, likedForNow, mainArtist, playedThisSession, playsIn, tasteScore, topArtists } from '../utils/musicTaste.js'
 import { searchSpotify } from './spotify.js'
 
 async function api(path, { signal } = {}) {
@@ -94,7 +94,82 @@ async function spotifyMixTracks(mix, signal) {
   return tracks
 }
 
+// ── Which mix cards to show ──
+/**
+ * The cards on show: For you, the main-language card and up to two the listener keeps choosing here stay;
+ * the rest rotate through the weather's pool every 2 hours (local time), so the row keeps changing.
+ */
+export function pickCards(mixes, { count = 4, scoreOf = () => 0, now = Date.now(), tzOffset = 0 } = {}) {
+  if (mixes.length <= count) return mixes
+  const pinned = []
+  const pin = (m) => { if (m && !pinned.includes(m) && pinned.length < count) pinned.push(m) }
+  pin(mixes.find((m) => m.forYou))
+  pin(mixes.find((m) => m.lang && !m.festival))
+  mixes.filter((m) => scoreOf(m) >= 1).sort((a, b) => scoreOf(b) - scoreOf(a)).slice(0, 2).forEach(pin)
+  mixes.filter((m) => m.festival).forEach(pin)
+  const rest = mixes.filter((m) => !pinned.includes(m))
+  const slot = Math.floor((now + tzOffset * 1000) / (2 * 3600e3))
+  const need = count - pinned.length
+  const rotated = rest.map((_, i) => rest[(i + slot * need) % rest.length]).slice(0, need)
+  return mixes.filter((m) => pinned.includes(m) || rotated.includes(m)) // keep the weather's order
+}
+
+// ── For you ──
+// The listener's own artists (this weather first, then their Spotify top artists, then overall), searched
+// with this moment's mood words, plus liked songs that suit the situation. Weather fit comes from the
+// mood words and the situation-aware taste score; variety from the usual ranking rules.
+
+/** The artists For you is built from right now (≤ 2, rotating hourly), or [] for a listener we don't know yet. */
+export function forYouArtists(profile) {
+  const pool = []
+  const add = (name) => { const n = mainArtist(name); if (n && !pool.some((p) => p.toLowerCase() === n.toLowerCase())) pool.push(n) }
+  if (playsIn(profile.bucket) >= 3) topArtists(profile.bucket, 3).forEach((a) => add(a.name))
+  externalArtists().slice(0, 4).forEach((n) => add(n.replace(/\b\w/g, (c) => c.toUpperCase())))
+  topArtists('*', 3, 2).forEach((a) => add(a.name))
+  if (!pool.length) return []
+  const h = Math.floor(Date.now() / 3600e3)
+  const pick = [pool[h % pool.length], pool[(h + 1) % pool.length]]
+  return [...new Set(pick)]
+}
+
+/** A "For you" mix entry for the current service, or null when there's nothing personal to go on yet. */
+export function forYouMix(profile, service) {
+  const artists = forYouArtists(profile)
+  const liked = likedForNow(profile.bucket, 3).filter((t) => t.source === service)
+  if (!artists.length && !liked.length) return null
+  return { id: `foryou:${service}`, kind: service, forYou: true, name: 'For you', artists, q: `${artists.join('|')}|${profile.moodWords}` }
+}
+
+const forYouCache = new Map()
+async function forYouTracks(mix, profile, signal) {
+  const key = `${mix.id}|${mix.q}|${Math.floor(Date.now() / 3600e3)}`
+  if (forYouCache.has(key)) return forYouCache.get(key)
+  const searches = mix.artists.map((a) => (mix.kind === 'spotify'
+    ? searchSpotify(`artist:"${a}"`, { pages: 2, signal })
+    : youtubeTracks(`${a} ${profile.moodWords} songs`, undefined, profile, signal)).catch((err) => { if (err.kind === 'aborted' || err.name === 'AbortError') throw err; return [] }))
+  const found = (await Promise.all(searches)).flat()
+  const liked = likedForNow(profile.bucket, 3).filter((t) => t.source === mix.kind)
+  const seen = new Set()
+  const all = [...liked, ...found].filter((t) => !seen.has(t.id) && seen.add(t.id))
+  const singles = all.filter((t) => !/mashup|medley|songs of|best .*songs|jukebox|non ?stop/i.test(t.title))
+  const out = rank(singles.length >= 5 ? singles : all, mix, profile, 15).map((t) => ({ ...t, discovery: false }))
+  // Liked songs that suit this weather go first, so For you opens with something already loved.
+  const lovedFirst = [...out.filter((t) => liked.some((l) => l.id === t.id)), ...out.filter((t) => !liked.some((l) => l.id === t.id))]
+  forYouCache.set(key, lovedFirst)
+  return lovedFirst
+}
+
 export async function fetchMix(mix, profile, { signal } = {}) {
+  if (mix.forYou) {
+    const mine = await forYouTracks(mix, profile, signal)
+    if (mine.length >= 3) return mine
+    // Too little to go on (or searches unavailable): top up with the weather's own first mix.
+    const fallback = (mix.kind === 'spotify' ? profile.spotifyMixes : profile.ytMixes)[0]
+    if (!fallback) return mine
+    const extra = await fetchMix(fallback, profile, { signal })
+    const seen = new Set(mine.map((t) => t.id))
+    return [...mine, ...extra.filter((t) => !seen.has(t.id))]
+  }
   if (mix.kind === 'spotify') return rank(await spotifyMixTracks(mix, signal), mix, profile)
   const tracks = await youtubeTracks(mix.q, mix.lang, profile, signal)
   // A mood mix should be single songs; mashups and "best of" medleys only when searched for.

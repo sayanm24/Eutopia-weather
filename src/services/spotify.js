@@ -8,7 +8,7 @@
 
 const AUTH = 'https://accounts.spotify.com'
 const API = 'https://api.spotify.com/v1'
-const SCOPES = 'streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state user-library-modify'
+const SCOPES = 'streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state user-library-modify user-top-read'
 const TOKEN_KEY = 'eutopia.spotify'
 const PENDING_KEY = 'eutopia.spotify.pending'
 export const CALLBACK_PATH = '/spotify/callback'
@@ -91,6 +91,7 @@ export async function completeSpotifyLogin() {
 export function disconnectSpotify() {
   session = null
   write(TOKEN_KEY, null)
+  write(TOP_KEY, null)
   emit()
 }
 
@@ -155,7 +156,30 @@ export async function searchSpotify(q, { pages = 2, offset = 0, signal } = {}) {
   return tracks
 }
 
-export const saveToSpotifyLibrary = (uri) => spotifyApi('/me/library', { method: 'PUT', body: { uris: [uri] } })
+const TOP_KEY = 'eutopia.spotify.top'
+/**
+ * The listener's top artists of the last ~4 weeks (names only), cached 6 h on this device. null when not
+ * connected or the login predates the `user-top-read` permission (they reconnect once to grant it).
+ */
+export async function spotifyTopArtists() {
+  if (!isSpotifyConnected()) return null
+  const cached = read(TOP_KEY)
+  if (cached?.at > Date.now() - 6 * 3600e3) return cached.names
+  try {
+    const d = await spotifyApi('/me/top/artists?time_range=short_term&limit=10')
+    let names = (d?.items || []).map((a) => a.name)
+    if (!names.length) {
+      const m = await spotifyApi('/me/top/artists?time_range=medium_term&limit=10')
+      names = (m?.items || []).map((a) => a.name)
+    }
+    write(TOP_KEY, { at: Date.now(), names })
+    return names
+  } catch {
+    return null
+  }
+}
+
+export const saveToSpotifyLibrary =(uri) => spotifyApi('/me/library', { method: 'PUT', body: { uris: [uri] } })
 
 // ── Playback ──
 /** The Web Playback SDK runs on desktop browsers only; phones hand playback to the Spotify app. */

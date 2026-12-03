@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, X, Heart, Youtube, Music2,
+  Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, X, Heart, Youtube, Music2, Sparkles,
 } from 'lucide-react'
-import { fetchMix, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
-import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary } from '../../services/spotify.js'
+import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
+import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyTopArtists } from '../../services/spotify.js'
+import { mixScore, recordMixUse, setExternalArtists } from '../../utils/musicTaste.js'
 import { useMusicService } from '../../hooks/useMusicService.js'
 import { buildMusicProfile, LANGUAGES } from '../../engines/musicMood.js'
 import { isLiked, toggleLike } from '../../utils/musicTaste.js'
@@ -39,7 +40,7 @@ const YouTubeLogo = () => (
   </svg>
 )
 
-const SourceBadge = ({ source }) => (
+export const SourceBadge = ({ source }) => (
   <span className={`src-badge src-logo src-${source}`} title={SOURCE_LABEL[source] || source}>
     {source === 'youtube' ? <YouTubeLogo /> : <SpotifyLogo />}
     <span className="src-name">{SOURCE_LABEL[source] || source}</span>
@@ -104,7 +105,7 @@ function NowPlaying({ bucket }) {
   )
 }
 
-function TrackList({ tracks, onPlay }) {
+export function TrackList({ tracks, onPlay }) {
   const { track: current, playing } = usePlayer()
   return (
     <ol className="tracks">
@@ -176,10 +177,37 @@ export default function MusicView({ resolved, simulated, override = null, data =
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [envId, override, fetchedAt, languages.join()])
 
-  const mixes = useMemo(
-    () => (service === 'spotify' ? profile.spotifyMixes : service === 'youtube' ? profile.ytMixes : []),
-    [service, profile],
-  )
+  // The 2-hour window the mix cards rotate on (checked every minute while the page is open).
+  const slotOf = () => Math.floor((Date.now() + (data?.tzOffset ?? 0) * 1000) / (2 * 3600e3))
+  const [slot, setSlot] = useState(slotOf)
+  useEffect(() => {
+    const id = setInterval(() => setSlot(slotOf()), 60e3)
+    return () => clearInterval(id)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.tzOffset])
+
+  // Spotify listeners: load their top artists (For you + ranking boost).
+  const [tasteTick, setTasteTick] = useState(0)
+  useEffect(() => {
+    if (service !== 'spotify' || !spotifyConnected) return
+    let live = true
+    spotifyTopArtists().then((names) => { if (live && names) { setExternalArtists(names); setTasteTick((n) => n + 1) } })
+    return () => { live = false }
+  }, [service, spotifyConnected])
+
+  const mixes = useMemo(() => {
+    const base = service === 'spotify' ? profile.spotifyMixes : service === 'youtube' ? profile.ytMixes : []
+    // The listener's habits reorder the weather's mixes (stable: unused mixes keep the weather's order).
+    const weather = base.map((m, i) => ({ m, i, s: mixScore(profile.bucket, m.name) }))
+      .sort((a, b) => (b.s - a.s) || (a.i - b.i)).map((x) => x.m)
+    const mine = service && !override ? forYouMix(profile, service) : null
+    const all = mine ? [mine, ...weather] : weather
+    // 7 cards; the unpinned ones rotate every 2 hours.
+    return pickCards(all, {
+      count: 7, scoreOf: (m) => mixScore(profile.bucket, m.name), tzOffset: data?.tzOffset ?? 0,
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [service, profile, tasteTick, slot])
   const [mixId, setMixId] = useState(null)
   const mix = mixes.find((m) => m.id === mixId) || mixes[0]
 
@@ -208,8 +236,11 @@ export default function MusicView({ resolved, simulated, override = null, data =
   const clearSearch = () => { setInput(''); setTerm('') }
   const onPlay = useCallback((t, list) => {
     if (current?.id === t.id) toggle()
-    else playTrack(t, list, { bucket: profile.bucket })
-  }, [current, toggle, playTrack, profile.bucket])
+    else {
+      if (!term && mix && !mix.forYou) recordMixUse(profile.bucket, mix.name)
+      playTrack(t, list, { bucket: profile.bucket })
+    }
+  }, [current, toggle, playTrack, profile.bucket, term, mix])
 
   const toggleLang = (id) => {
     const nextLangs = languages.includes(id) ? languages.filter((l) => l !== id) : [...languages, id]
@@ -303,10 +334,12 @@ export default function MusicView({ resolved, simulated, override = null, data =
               const active = !term && mix?.id === m.id
               return (
                 <div key={m.id} className={`mix glass${active ? ' active' : ''}`}>
-                  <button className="mix-main" onClick={() => { clearSearch(); setMixId(m.id) }} aria-pressed={active}>
-                    {m.kind === 'youtube' ? <Youtube size={18} aria-hidden="true" /> : <Music2 size={18} aria-hidden="true" />}
+                  <button className={`mix-main${m.forYou ? ' for-you' : ''}`} onClick={() => { clearSearch(); setMixId(m.id) }} aria-pressed={active}>
+                    {m.forYou ? <Sparkles size={18} aria-hidden="true" /> : m.kind === 'youtube' ? <Youtube size={18} aria-hidden="true" /> : <Music2 size={18} aria-hidden="true" />}
                     <span>{m.name}</span>
-                    <small>{m.kind === 'youtube' ? 'Songs on YouTube' : 'Songs on Spotify'}</small>
+                    <small>{m.forYou
+                      ? (m.artists.length ? `${m.artists.join(' & ')} for this weather` : 'Songs you loved, for this weather')
+                      : m.kind === 'youtube' ? 'Songs on YouTube' : 'Songs on Spotify'}</small>
                   </button>
                 </div>
               )
