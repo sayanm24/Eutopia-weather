@@ -3,7 +3,7 @@ import {
   Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle,
 } from 'lucide-react'
 import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
-import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyTopArtists } from '../../services/spotify.js'
+import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyHold, spotifyTopArtists } from '../../services/spotify.js'
 import { mixScore, recordMixUse, setExternalArtists } from '../../utils/musicTaste.js'
 import { useMusicService } from '../../hooks/useMusicService.js'
 import { buildMusicProfile, LANGUAGES } from '../../engines/musicMood.js'
@@ -16,6 +16,8 @@ import { ListHeart, MusicNotes } from './phosphor.jsx'
 import { SpotifyPlaylistRow, usePlaylistTracks } from './SpotifyPlaylists.jsx'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+/** " in about N minutes" until Spotify's hold ends ("" when under a minute). */
+const holdIn = (hold) => { const min = Math.ceil((hold.until - Date.now()) / 60e3); return min > 1 ? ` in about ${min} minutes` : '' }
 
 export function PlayerControls({ compact = false }) {
   const { track, playing, toggle, next, prev, queue, context } = usePlayer()
@@ -306,6 +308,16 @@ export default function MusicView({ resolved, simulated, override = null, data =
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, term, mixKey, attempt])
 
+  // A list that had to be filled, or couldn't load, because Spotify refused (bugs #47/#48) tries again by itself:
+  // when Spotify's hold ends (no request is spent before that), or a minute later.
+  const hold = service === 'spotify' && state.status !== 'loading' ? spotifyHold() : null
+  useEffect(() => {
+    if (term || !(state.status === 'ready' ? state.tracks.standIn : state.status === 'error' && service === 'spotify')) return
+    const at = spotifyHold()?.until || 0
+    const id = setTimeout(() => setAttempt((n) => n + 1), Math.max(60e3, at - Date.now() + 1500))
+    return () => clearTimeout(id)
+  }, [state, term, service])
+
   const submit = (e) => { e.preventDefault(); setPlSel(null); setTerm(input.trim()) }
   const clearSearch = () => { setInput(''); setTerm('') }
   const onPlay = useCallback((t, list) => {
@@ -497,7 +509,9 @@ export default function MusicView({ resolved, simulated, override = null, data =
             )}
           </div>
           {!term && !openPl && !listLiked && state.status === 'ready' && state.tracks.standIn && (
-            <p className="standin-note" role="status">Spotify is busy right now, so some of these play from YouTube. Refresh in a minute for Spotify songs.</p>
+            <p className="standin-note" role="status">{service !== 'spotify' ? 'Some of these are from your liked songs and earlier picks.'
+              : hold?.quota ? `Spotify has paused song searches for EUTOPIA for a while (its limit for apps in Development Mode), so some of these come from your own Spotify songs. New picks load by themselves${holdIn(hold)}.`
+                : 'Spotify is busy right now, so some of these come from your own Spotify songs. New picks load by themselves in a minute.'}</p>
           )}
 
           {listLiked && (liked.length ? <TrackList tracks={liked} onPlay={onPlay} bucket={profile.bucket} /> : (

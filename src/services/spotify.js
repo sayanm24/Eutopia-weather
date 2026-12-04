@@ -114,7 +114,8 @@ export function disconnectSpotify() {
   playlistCache.clear()
   write(PL_KEY, null)
   searchCache.clear()
-  write(SEARCH_KEY, null)
+  mixSearches.clear()
+  matchSearches.clear()
   emit()
 }
 
@@ -137,17 +138,45 @@ export async function spotifyToken() {
   return refreshing
 }
 
-// ── Rate limit (bug #41) ──
-// Spotify allows only so many calls per rolling 30 s (fewer in Development Mode) and answers a burst with 429.
-// Reads (search, playlists) go at most MAX_PARALLEL at a time; player commands never wait behind them. After a
-// 429 every call holds off for as long as Spotify's Retry-After says, instead of hammering it again.
+// ── Rate limit and quota (bugs #41, #48) ──
+// Two different 429s. A burst over Spotify's rolling 30 s limit clears in seconds. A Development Mode app also
+// has a request quota for the whole developer account (Spotify, July 2026): once it is used up every search is
+// refused ("reason": "QUOTA_EXCEEDED") until Spotify resets it, and knocking again only spends what comes back.
+// Reads (search, playlists) go at most MAX_PARALLEL at a time, one at a time after a 429 (a single request
+// tests whether Spotify allows again); player commands never wait behind them. The hold is kept on the device,
+// so a reload, the Home card or another tab doesn't ask again while Spotify is refusing.
 const MAX_PARALLEL = 4
+const HOLD_KEY = 'eutopia.spotify.hold'
 let running = 0
 const waiting = []
-let coolUntil = 0
-let strikes = 0 // 429s in a row: Spotify hides Retry-After from browsers (not CORS-exposed), so back off ourselves
-const takeSlot = () => (running < MAX_PARALLEL ? (running++, Promise.resolve()) : new Promise((r) => waiting.push(r)))
-const freeSlot = () => { const next = waiting.shift(); if (next) next(); else running-- } // hands the slot straight on
+const held = read(HOLD_KEY)
+let coolUntil = held?.until > Date.now() ? held.until : 0
+let quotaHit = coolUntil ? Boolean(held.quota) : false
+let strikes = held?.strikes || 0 // 429s in a row (kept until Spotify answers again): Retry-After is hidden from browsers, so back off ourselves
+const cap = () => (strikes ? 1 : MAX_PARALLEL)
+const pump = () => { while (running < cap() && waiting.length) { running++; waiting.shift()() } }
+const takeSlot = () => new Promise((r) => { waiting.push(r); pump() })
+const freeSlot = () => { running--; pump() }
+function setHold(until, quota) {
+  coolUntil = Math.max(coolUntil, until)
+  quotaHit = quota
+  write(HOLD_KEY, { until: coolUntil, quota, strikes })
+}
+// Another tab (or the app's other window) learnt of a hold, or that it is over.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== HOLD_KEY) return
+    const h = read(HOLD_KEY)
+    coolUntil = h?.until || 0
+    quotaHit = Boolean(h?.quota)
+    strikes = h?.strikes || 0
+  })
+}
+/**
+ * While Spotify is refusing reads: { until (ms), quota: true when the developer account's quota is used up };
+ * otherwise null. Callers say so and try again at `until`.
+ */
+export const spotifyHold = () => (Date.now() < coolUntil ? { until: coolUntil, quota: quotaHit } : null)
 const aborted = () => new DOMException('Aborted', 'AbortError')
 const pause = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) { reject(aborted()); return }
@@ -162,21 +191,28 @@ export const untilAbort = (p, signal) => (!signal ? p : Promise.race([p, new Pro
 const MAX_WAIT = 20e3 // longer than this: say so rather than leave a spinner going
 const busyError = () => {
   const min = Math.ceil((coolUntil - Date.now()) / 60e3)
+  if (quotaHit) {
+    return new SpotifyError('Spotify has paused song searches for EUTOPIA for a while (its limit for apps in Development Mode). They come back by themselves.', { status: 429, reason: 'QUOTA_EXCEEDED' })
+  }
   return new SpotifyError(min > 1 ? `Spotify asked EUTOPIA to slow down. Try again in about ${min} minutes.` : 'Spotify is busy. Try again in a moment.', { status: 429 })
 }
 
 // ── Web API ──
 export async function spotifyApi(path, { method = 'GET', body, signal, retry = true, again = true, maxWait = MAX_WAIT } = {}) {
   const queued = method === 'GET' && !path.startsWith('/me/player')
-  // While Spotify is cooling down, reads hold off (or give up past maxWait); play/pause/skip still go out.
-  if (queued && Date.now() < coolUntil) {
-    if (coolUntil - Date.now() > maxWait) throw busyError()
-    await pause(coolUntil - Date.now(), signal)
-  }
   const token = await spotifyToken()
-  if (queued) await takeSlot()
+  if (queued) {
+    const turn = takeSlot()
+    await untilAbort(turn, signal).catch((err) => { turn.then(freeSlot); throw err }) // cancelled while queued: hand on the slot when it comes
+  }
   let res
   try {
+    // While Spotify is refusing, reads hold off (or give up past maxWait); play/pause/skip still go out.
+    // Checked once this read's turn has come: a 429 may have arrived while it waited.
+    if (queued && Date.now() < coolUntil) {
+      if (coolUntil - Date.now() > maxWait) throw busyError()
+      await pause(coolUntil - Date.now(), signal)
+    }
     res = await fetch(`${API}${path}`, {
       method, signal,
       headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -186,14 +222,22 @@ export async function spotifyApi(path, { method = 'GET', body, signal, retry = t
   if (!res) throw new SpotifyError('Could not reach Spotify.')
   if (res.status === 401 && retry) { session = { ...session, expiresAt: 0 }; return spotifyApi(path, { method, body, signal, retry: false, again, maxWait }) }
   if (res.status === 429) {
+    const d = await res.json().catch(() => null)
+    const quota = d?.error?.reason === 'QUOTA_EXCEEDED'
     const told = Number(res.headers.get('retry-after')) // readable only if Spotify ever exposes it
-    const wait = (told > 0 ? Math.min(told, 24 * 3600) : Math.min(5 * 2 ** strikes, 120)) * 1000
-    strikes++
-    coolUntil = Math.max(coolUntil, Date.now() + wait)
-    if (!again || wait > maxWait || !queued) throw busyError()
+    // Quota used up: hold off 10 min, then 20, 40, 60 (one request tests it each time). A burst: 5 s … 2 min.
+    // Only the first refusal sets the hold; the others of the same burst (sent before it) don't stretch it.
+    if (Date.now() >= coolUntil || (quota && !quotaHit)) {
+      const wait = told > 0 ? Math.min(told, 24 * 3600) * 1000
+        : quota ? Math.min(10 * 2 ** strikes, 60) * 60e3 : Math.min(5 * 2 ** strikes, 120) * 1000
+      strikes++
+      setHold(Date.now() + wait, quota)
+    }
+    if (quota || !again || coolUntil - Date.now() > maxWait || !queued) throw busyError()
     return spotifyApi(path, { method, body, signal, retry, again: false, maxWait }) // waits out the cool-down first
   }
-  strikes = 0
+  // A read went through: Spotify answers again. (A play/pause going through says nothing: the player has its own limit.)
+  if (queued && (strikes || coolUntil)) { strikes = 0; coolUntil = 0; quotaHit = false; write(HOLD_KEY, null) }
   if (res.status === 204 || res.status === 202) return null
   const d = await res.json().catch(() => null)
   if (!res.ok) {
@@ -219,25 +263,46 @@ const toTrack = (t) => ({
   pageUrl: t.external_urls?.spotify || `https://open.spotify.com/track/${t.id}`,
 })
 
-// Searches (bug #41/#43): fresh for 6 h on this device (a reload or the Home card asking again costs no calls),
-// kept 3 days as a stand-in when Spotify is busy; a search already on its way is shared, not sent twice.
-const SEARCH_KEY = 'eutopia.spotify.search'
-const SEARCH_FRESH = 6 * 3600e3
-const SEARCH_KEEP = 3 * 24 * 3600e3
-const SEARCH_MAX = 150
+// Searches (bugs #41/#43/#48): kept on this device, so a reload, the Home card or a card opened again costs no
+// requests (every request counts against the developer account's Spotify quota). A mix search is fresh for
+// 24 h; a song's Spotify match (one request per YouTube pick) for 30 days, as it doesn't change. Older copies
+// stand in while Spotify refuses; a search already on its way is shared, not sent twice.
+function searchStore(key, { fresh, keep, max }) {
+  let all = null
+  let timer = 0
+  const load = () => {
+    if (!all) {
+      all = read(key) || {}
+      for (const k of Object.keys(all)) if (!(all[k]?.at > Date.now() - keep)) delete all[k]
+    }
+    return all
+  }
+  return {
+    fresh,
+    get: (k) => load()[k],
+    all: () => Object.values(load()),
+    set: (k, tracks) => {
+      const a = load()
+      a[k] = { at: Date.now(), tracks }
+      clearTimeout(timer) // written once a burst of searches is back, not once per search
+      timer = setTimeout(() => {
+        const keys = Object.keys(a).sort((x, y) => a[x].at - a[y].at)
+        keys.slice(0, Math.max(0, keys.length - max)).forEach((x) => delete a[x])
+        write(key, a)
+      }, 400)
+    },
+    clear: () => { clearTimeout(timer); all = {}; write(key, null) },
+  }
+}
+const mixSearches = searchStore('eutopia.spotify.search', { fresh: 24 * 3600e3, keep: 3 * 24 * 3600e3, max: 120 })
+const matchSearches = searchStore('eutopia.spotify.match', { fresh: 30 * 24 * 3600e3, keep: 30 * 24 * 3600e3, max: 800 })
 const searchCache = new Map()
-const savedSearches = () => {
-  const all = read(SEARCH_KEY) || {}
-  for (const k of Object.keys(all)) if (!(all[k]?.at > Date.now() - SEARCH_KEEP)) delete all[k]
-  return all
+
+/** Spotify songs found by earlier searches on this device, newest first (stand-ins while Spotify refuses). */
+export function savedSpotifySongs() {
+  return [...mixSearches.all(), ...matchSearches.all()].sort((a, b) => b.at - a.at).flatMap((e) => e.tracks || [])
 }
-const saveSearch = (key, tracks) => {
-  const all = savedSearches()
-  all[key] = { at: Date.now(), tracks }
-  const keys = Object.keys(all).sort((a, b) => all[a].at - all[b].at)
-  keys.slice(0, Math.max(0, keys.length - SEARCH_MAX)).forEach((k) => delete all[k])
-  write(SEARCH_KEY, all)
-}
+
 const SEARCH_WAIT = 2500 // a search never sits out a longer Spotify cool-down: the mix moves on without it
 /**
  * Track search, `pages` × 10 results (Spotify's 2026 per-request maximum); `take` keeps only the first few
@@ -246,8 +311,9 @@ const SEARCH_WAIT = 2500 // a search never sits out a longer Spotify cool-down: 
 export function searchSpotify(q, { pages = 2, offset = 0, take = 0, signal } = {}) {
   const key = `${q}|${pages}|${offset}|${take}`
   if (searchCache.has(key)) return untilAbort(searchCache.get(key), signal)
-  const saved = savedSearches()[key]
-  if (saved?.at > Date.now() - SEARCH_FRESH) { const p = Promise.resolve(saved.tracks); searchCache.set(key, p); return p }
+  const store = take ? matchSearches : mixSearches
+  const saved = store.get(key)
+  if (saved?.at > Date.now() - store.fresh) { const p = Promise.resolve(saved.tracks); searchCache.set(key, p); return p }
   // Sent without the caller's signal: another screen may be waiting on the same search.
   const p = Promise.all(Array.from({ length: pages }, (_, i) => spotifyApi(
     `/search?${new URLSearchParams({ q, type: 'track', limit: '10', offset: String(offset + i * 10), market: 'from_token' })}`,
@@ -256,7 +322,7 @@ export function searchSpotify(q, { pages = 2, offset = 0, take = 0, signal } = {
     const seen = new Set()
     let tracks = results.flatMap((d) => d?.tracks?.items || []).filter((t) => t?.id && t.is_playable !== false && !seen.has(t.id) && seen.add(t.id)).map(toTrack)
     if (take) tracks = tracks.slice(0, take)
-    saveSearch(key, tracks)
+    store.set(key, tracks)
     return tracks
   }, (err) => {
     if (saved) return saved.tracks // older than 6 h, but better than nothing while Spotify is busy

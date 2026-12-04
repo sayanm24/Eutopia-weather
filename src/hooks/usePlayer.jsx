@@ -5,7 +5,7 @@ import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
   apiTrack, browserPlaybackSupported, connectPlay, loadSpotifySdk, openSpotifyApp, pickConnectDevice, sdkTrack, spotifyNext, spotifyPause,
-  spotifyPrevious, spotifyResume, spotifySeek, spotifyStart, spotifyState, spotifyToken, spotifyVolume, waitForSpotifyDevice, wakeSpotifyApp,
+  spotifyHold, spotifyPrevious, spotifyResume, spotifySeek, spotifyStart, spotifyState, spotifyToken, spotifyVolume, waitForSpotifyDevice, wakeSpotifyApp,
 } from '../services/spotify.js'
 
 // App-wide player so music keeps playing across views. Two engines behind one queue:
@@ -442,6 +442,7 @@ export function PlayerProvider({ children }) {
     if (!engine || (!playing && engine === 'youtube')) return
     const sp = spRef.current
     const connect = engine === 'spotify' && sp.mode === 'connect'
+    let asked = 0
     const tick = () => {
       if (engine === 'youtube') {
         const p = ytRef.current
@@ -449,6 +450,14 @@ export function PlayerProvider({ children }) {
       } else if (!connect) {
         sp.player?.getCurrentState().then((st) => st && onSpotifyStateRef.current(fromSdk(st)))
       } else if (document.visibilityState === 'visible') {
+        // Every request counts against the Spotify quota (bug #48): ask every 5 s while playing, 15 s while
+        // paused (30 s while Spotify is refusing reads); in between the bar moves on by itself.
+        const every = spotifyHold() ? 30e3 : playing ? 5000 : 15000
+        if (Date.now() - asked < every) {
+          if (playing) setProgress((p) => (p.duration ? { ...p, time: Math.min(p.time + 1, p.duration) } : p))
+          return
+        }
+        asked = Date.now()
         spotifyState().then((st) => {
           // Follow the app's current id (Android restarts it under a new one) and what it allows.
           if (st?.device?.id) { sp.deviceId = st.device.id; setConnectVolume(st.device.supports_volume !== false) }
@@ -459,7 +468,7 @@ export function PlayerProvider({ children }) {
         })).catch(() => {})
       }
     }
-    const id = setInterval(tick, connect ? 3000 : engine === 'spotify' ? 1000 : 500)
+    const id = setInterval(tick, connect ? 1000 : engine === 'spotify' ? 1000 : 500)
     return () => clearInterval(id)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, playing])
