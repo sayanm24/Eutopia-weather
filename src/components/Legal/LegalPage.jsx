@@ -59,6 +59,7 @@ function Privacy() {
         <li><strong>Vercel</strong> — hosts the website and the server that fetches weather and music for you.</li>
         <li><strong>Weather, map and place data</strong> — Open-Meteo, OpenWeather, WeatherAPI.com, RainViewer, OpenStreetMap (Photon and Nominatim), OpenFreeMap and Esri receive the places or coordinates you look at, never your name or email.</li>
         <li><strong>YouTube (Google) and Spotify</strong> — play your music under their own terms and privacy policies. Spotify only if you choose to connect your Spotify account.</li>
+        <li><strong>Apple (iTunes Search)</strong> — receives the words you type in the music search, to suggest song names. Never your name, email or location.</li>
       </ul>
 
       <h2>Your rights</h2>

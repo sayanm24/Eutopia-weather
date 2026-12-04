@@ -137,7 +137,16 @@ export function createMusicHandler(env = {}) {
         const q = params(url)
         if (!q.q) throw new HttpError(400, 'q required')
         const tracks = await cached(`yt|${q.q.toLowerCase()}|${q.lang}|${q.region}`, YT_TTL, () => youtube(q))
-        send(200, { source: 'youtube', tracks }, { 'cache-control': 'private, max-age=3600' })
+        // Shared CDN cache (Vercel): the same search from any listener is answered by the CDN for 24 h, then
+        // served once more while it refreshes, so each search reaches YouTube about once a day. Answers hold
+        // only public song lists (no user data). Empty answers 10 min only; errors are never cached (sent
+        // without this header). Vary: the body may be gzipped by us. Redeploy / purge on Vercel to clear.
+        // CORS '*': one cached copy serves the website and the Android app (https://localhost) alike; a copy
+        // cached with the app's origin (or none) would otherwise break the other. The body is a public song list.
+        const cdn = tracks.length
+          ? 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
+          : 'public, max-age=60, s-maxage=600'
+        send(200, { source: 'youtube', tracks }, { 'cache-control': cdn, vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
       } else {
         throw new HttpError(404, 'Unknown music route')
       }

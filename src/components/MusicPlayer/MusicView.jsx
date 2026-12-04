@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Search, Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle,
+  Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle,
 } from 'lucide-react'
 import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
 import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyHold, spotifyTopArtists } from '../../services/spotify.js'
@@ -14,6 +14,7 @@ import { Meteo } from '../WeatherCards/meteoIcons.jsx'
 import { mixIcon } from './mixIcon.js'
 import { ListHeart, MusicNotes } from './phosphor.jsx'
 import { SpotifyPlaylistRow, usePlaylistTracks } from './SpotifyPlaylists.jsx'
+import SearchSuggest from './SearchSuggest.jsx'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 /** " in about N minutes" until Spotify's hold ends ("" when under a minute). */
@@ -318,7 +319,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
     return () => clearTimeout(id)
   }, [state, term, service])
 
-  const submit = (e) => { e.preventDefault(); setPlSel(null); setTerm(input.trim()) }
+  const search = (text) => { setPlSel(null); setTerm(text.trim()) }
   const clearSearch = () => { setInput(''); setTerm('') }
   const onPlay = useCallback((t, list) => {
     if (current?.id === t.id) toggle()
@@ -467,12 +468,14 @@ export default function MusicView({ resolved, simulated, override = null, data =
 
       {ready && (
         <section className="panel glass" aria-label="Tracks">
-          <form className="music-search" onSubmit={submit}>
-            <Search size={16} aria-hidden="true" />
-            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Search any song, artist or film" aria-label="Search music" />
-            {term && <button type="button" className="icon-btn" onClick={clearSearch} aria-label="Clear search"><X size={16} /></button>}
-            <button className="btn btn-accent" type="submit" disabled={!input.trim()}>Search</button>
-          </form>
+          <SearchSuggest
+            input={input}
+            setInput={setInput}
+            term={term}
+            onSearch={search}
+            onClear={clearSearch}
+            country={profile.india ? 'IN' : (navigator.language || 'en-US').split('-')[1]?.toUpperCase() || 'US'}
+          />
           <div className="track-head-row">
             <p className="track-head">
               {term ? `Results for “${term}” on ${SOURCE_LABEL[service]}` : openPl ? openPl.name : listLiked ? `Liked songs · ${SOURCE_LABEL[service]}` : mix?.name}
