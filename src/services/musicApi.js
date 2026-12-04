@@ -138,14 +138,12 @@ async function spotifyMixTracks(mix, signal, need = 10) {
   let tracks = []
   for (const q of mix.queries) {
     const seen = new Set(tracks.map((t) => t.id))
-    tracks = tracks.concat((await searchSpotify(q, { pages: 1, signal })).filter((t) => !seen.has(t.id)))
+    tracks = tracks.concat((await searchSpotify(q, { pages: 1, signal, lang: mix.lang })).filter((t) => !seen.has(t.id)))
     if (tracks.length >= need) break
   }
   // English mixes: leave out Indian film, devotional and "lofi flip" remakes that slip through (bug #30).
-  if (mix.lang === 'en') {
-    const english = tracks.filter((t) => !INDIAN_MARK.test(`${t.title} ${t.artist} ${t.album || ''}`))
-    if (english.length >= 5) tracks = english
-  }
+  // Always, even if few are left: the card is filled up from other English songs, never Hindi (bug #52).
+  if (mix.lang === 'en') tracks = tracks.filter((t) => !INDIAN_MARK.test(`${t.title} ${t.artist} ${t.album || ''}`))
   return tracks
 }
 
@@ -235,7 +233,11 @@ function lastResort(list, mix, profile, max = 20) {
     if (mix.kind === 'spotify') add(savedSpotifySongs())
     else Object.values(ytSaved()).sort((x, y) => y.at - x.at).forEach((e) => add(e.tracks))
   } catch { /* storage blocked */ }
+  // A language card takes only songs known to be in its language (bug #52: an English card showed the
+  // listener's Hindi songs). Songs saved before languages were recorded have none, so they're left out.
+  const sameLang = (t) => !mix.lang || (t.lang === mix.lang && (mix.lang !== 'en' || !INDIAN_MARK.test(`${t.title} ${t.artist} ${t.album || ''}`)))
   const pool = merge(likedTracks(mix.kind), earlier.filter((t) => t.source === mix.kind && (mix.kind !== 'spotify' || t.uri) && !NOT_ORIGINAL.test(t.title || '')))
+    .filter(sameLang)
   const out = merge(list, rank(pool, { ...mix, id: `${mix.id}:last` }, profile, max - list.length))
   if (out.length > list.length) out.standIn = true
   return out
@@ -332,7 +334,7 @@ async function spotifyFromYoutube(q, lang, profile, signal, by = Date.now() + BU
   const hits = await Promise.all(yt.slice(0, count).map((t) => {
     const name = ytSongName(t)
     const q2 = /\s/.test(name) ? name : `${name} ${mainArtist(t.artist)}`
-    return soon(searchSpotify(q2, { pages: 1, take: 1, signal }).then((r) => r[0] || null), by, null, onLate).catch((err) => { if (isAbort(err)) throw err; return null })
+    return soon(searchSpotify(q2, { pages: 1, take: 1, signal, lang }).then((r) => r[0] || null), by, null, onLate).catch((err) => { if (isAbort(err)) throw err; return null })
   }))
   const seen = new Set()
   return { tracks: hits.filter((t) => t && (lang !== 'en' || !INDIAN_MARK.test(`${t.title} ${t.artist}`)) && !seen.has(t.id) && seen.add(t.id)), yt }

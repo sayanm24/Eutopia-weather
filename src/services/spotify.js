@@ -314,7 +314,8 @@ const SEARCH_WAIT = 2500 // a search never sits out a longer Spotify cool-down: 
  * Track search, `pages` × 10 results (Spotify's 2026 per-request maximum); `take` keeps only the first few
  * (song matching needs one, so less is stored).
  */
-export function searchSpotify(q, { pages = 2, offset = 0, take = 0, signal } = {}) {
+// lang: the card's language; stored with each song so a stand-in list later keeps to that language (bug #52).
+export function searchSpotify(q, { pages = 2, offset = 0, take = 0, signal, lang = null } = {}) {
   const key = `${q}|${pages}|${offset}|${take}`
   if (searchCache.has(key)) return untilAbort(searchCache.get(key), signal)
   const store = take ? matchSearches : mixSearches
@@ -328,6 +329,7 @@ export function searchSpotify(q, { pages = 2, offset = 0, take = 0, signal } = {
     const seen = new Set()
     let tracks = results.flatMap((d) => d?.tracks?.items || []).filter((t) => t?.id && t.is_playable !== false && !seen.has(t.id) && seen.add(t.id)).map(toTrack)
     if (take) tracks = tracks.slice(0, take)
+    if (lang) tracks = tracks.map((t) => ({ ...t, lang }))
     store.set(key, tracks)
     return tracks
   }, (err) => {
