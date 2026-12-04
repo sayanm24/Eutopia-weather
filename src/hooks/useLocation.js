@@ -9,6 +9,8 @@ const GEO_MESSAGES = {
   unsupported: 'This browser does not support location detection. Search for a city instead.',
 }
 
+const GEO_EVERY = 30 * 60 * 1000 // fresh GPS fix for "My location"
+
 /**
  * Tracks the active location. On first visit it asks the browser for the
  * user's position (the browser shows its own permission prompt).
@@ -86,6 +88,40 @@ export function useLocation() {
     // only on first mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Following the device ("My location"): ask for a fresh position every 30 min, and on coming back to the
+  // app or back online once 30 min have passed. Quiet: no spinner, no error text; the place changes only
+  // if the device really moved (> ~1 km). A searched / favourite place is never replaced.
+  const following = Boolean(location?.isGeo)
+  useEffect(() => {
+    if (!following || !('geolocation' in navigator)) return undefined
+    let last = Date.now()
+    const refresh = () => {
+      if (Date.now() - last < GEO_EVERY - 5000 || navigator.onLine === false) return
+      last = Date.now()
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const next = { lat: +pos.coords.latitude.toFixed(4), lon: +pos.coords.longitude.toFixed(4), name: null, isGeo: true }
+          setLocationState((cur) => {
+            if (!cur?.isGeo || sameLoc(cur, next)) return cur
+            save('location', next)
+            return next
+          })
+        },
+        () => {}, // keep the last known place
+        { enableHighAccuracy: false, timeout: 20000, maximumAge: 5 * 60 * 1000 },
+      )
+    }
+    const id = setInterval(refresh, GEO_EVERY)
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', refresh)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', refresh)
+    }
+  }, [following])
 
   return { location, setLocation, locate, geo, recents, favourites, isFavourite, toggleFavourite, removeFavourite }
 }

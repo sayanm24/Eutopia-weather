@@ -21,7 +21,7 @@ export async function loadOverview({ db, F }, range) {
     return {
       uid: d.id, email: u.email || '', name: u.name || '', provider: u.provider || '',
       createdAt: toDate(u.createdAt), lastSeen: toDate(u.lastSeen), acceptedTermsAt: toDate(u.acceptedTermsAt),
-      liked: u.liked || {},
+      liked: u.liked || {}, musicService: u.musicService || '',
     }
   })
   const days = daySnap.docs
@@ -39,13 +39,21 @@ export async function loadUserDays({ db, F }, uid) {
 /** Dates from `range - 1` days ago to today, as yyyy-mm-dd. */
 export const dateAxis = (range) => Array.from({ length: range }, (_, i) => dayKey(daysAgo(range - 1 - i)))
 
+export const EMPTY_USER = { app: 0, music: 0, plays: 0, skips: 0, activeDays: 0, yt: 0, sp: 0 }
+/** Where a play happened. Every play is saved with src; anything without it came from YouTube. */
+export const srcOf = (p) => (p.src === 'spotify' ? 'spotify' : 'youtube')
+
 export function perUser(days) {
   const m = new Map()
   for (const d of days) {
-    const u = m.get(d.uid) || { app: 0, music: 0, plays: 0, skips: 0, activeDays: 0 }
+    const u = m.get(d.uid) || { ...EMPTY_USER }
     u.app += d.appSeconds || 0
     u.music += d.musicSeconds || 0
-    for (const p of d.plays || []) { u.plays += 1; if (p.skip) u.skips += 1 }
+    for (const p of d.plays || []) {
+      u.plays += 1
+      if (p.skip) u.skips += 1
+      if (srcOf(p) === 'spotify') u.sp += 1; else u.yt += 1
+    }
     u.activeDays += 1
     m.set(d.uid, u)
   }
@@ -78,8 +86,9 @@ export function hours(days) {
   return out.map((r) => ({ ...r, minutes: Math.round(r.minutes) }))
 }
 
-/** Songs and artists ranked by plays; skips counted separately. */
-export function songs(days) {
+/** Songs and artists ranked by plays; skips counted separately. yt / sp = songs started on each service.
+ *  source ('youtube' | 'spotify') keeps only plays from that service. */
+export function songs(days, source) {
   const s = new Map()
   const a = new Map()
   let yt = 0
@@ -87,16 +96,20 @@ export function songs(days) {
   const plays = []
   for (const d of days) {
     for (const p of d.plays || []) {
-      plays.push({ ...p, uid: d.uid })
-      if (p.src === 'spotify') sp += 1; else yt += 1
+      const from = srcOf(p)
+      if (source && from !== source) continue
+      plays.push({ ...p, src: from, uid: d.uid })
+      if (from === 'spotify') sp += 1; else yt += 1
       const key = `${p.t}\u0000${p.a}`
-      const row = s.get(key) || { title: p.t, artist: p.a, plays: 0, skips: 0, seconds: 0, listeners: new Set() }
+      const row = s.get(key) || { title: p.t, artist: p.a, plays: 0, skips: 0, seconds: 0, yt: 0, sp: 0, listeners: new Set() }
       if (p.skip) row.skips += 1; else row.plays += 1
+      if (from === 'spotify') row.sp += 1; else row.yt += 1
       row.seconds += p.s || 0
       row.listeners.add(d.uid)
       s.set(key, row)
-      const ar = a.get(p.a) || { artist: p.a, plays: 0, skips: 0, listeners: new Set() }
+      const ar = a.get(p.a) || { artist: p.a, plays: 0, skips: 0, yt: 0, sp: 0, listeners: new Set() }
       if (p.skip) ar.skips += 1; else ar.plays += 1
+      if (from === 'spotify') ar.sp += 1; else ar.yt += 1
       ar.listeners.add(d.uid)
       a.set(p.a, ar)
     }

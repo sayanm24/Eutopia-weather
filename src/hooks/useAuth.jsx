@@ -81,7 +81,12 @@ export function AuthProvider({ children }) {
       setTerms(accepted === TERMS_VERSION ? 'ok' : 'needed')
     })
     stopTrack.current = startTracking(f, u.uid)
-    checkAdmin(f, u.uid).then((yes) => { if (f.auth.currentUser?.uid === u.uid) setIsAdmin(yes) })
+    // Opened offline → the check can't run yet: ask again once back online (or every 30 s).
+    const ask = () => checkAdmin(f, u.uid).then((yes) => {
+      if (started.current !== u.uid) return
+      if (yes === null) { const again = () => { window.removeEventListener('online', again); clearTimeout(t); ask() }; const t = setTimeout(again, 30e3); window.addEventListener('online', again) } else setIsAdmin(yes)
+    })
+    ask()
   }, [])
 
   useEffect(() => {

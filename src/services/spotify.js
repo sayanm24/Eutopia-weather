@@ -206,6 +206,8 @@ export async function spotifyApi(path, { method = 'GET', body, signal, retry = t
     await untilAbort(turn, signal).catch((err) => { turn.then(freeSlot); throw err }) // cancelled while queued: hand on the slot when it comes
   }
   let res
+  let freed = !queued
+  const release = () => { if (!freed) { freed = true; freeSlot() } }
   try {
     // While Spotify is refusing, reads hold off (or give up past maxWait); play/pause/skip still go out.
     // Checked once this read's turn has come: a 429 may have arrived while it waited.
@@ -218,21 +220,25 @@ export async function spotifyApi(path, { method = 'GET', body, signal, retry = t
       headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     }).catch((err) => { if (err.name === 'AbortError') throw err; return null })
-  } finally { if (queued) freeSlot() }
+  } catch (err) { release(); throw err }
+  if (res?.status !== 429) release()
   if (!res) throw new SpotifyError('Could not reach Spotify.')
   if (res.status === 401 && retry) { session = { ...session, expiresAt: 0 }; return spotifyApi(path, { method, body, signal, retry: false, again, maxWait }) }
   if (res.status === 429) {
+    // The slot is handed on only after the hold is set (bug #49): otherwise the next queued read (e.g. page 2
+    // of the same search) goes out while this reply's body is still being read.
     const d = await res.json().catch(() => null)
     const quota = d?.error?.reason === 'QUOTA_EXCEEDED'
     const told = Number(res.headers.get('retry-after')) // readable only if Spotify ever exposes it
-    // Quota used up: hold off 10 min, then 20, 40, 60 (one request tests it each time). A burst: 5 s … 2 min.
+    // Quota used up: hold off 15 min, then 30, 60, 120 (Spotify sent Retry-After ≈ 2.3 h on 2026-12-04; one request tests it each time). A burst: 5 s … 2 min.
     // Only the first refusal sets the hold; the others of the same burst (sent before it) don't stretch it.
     if (Date.now() >= coolUntil || (quota && !quotaHit)) {
       const wait = told > 0 ? Math.min(told, 24 * 3600) * 1000
-        : quota ? Math.min(10 * 2 ** strikes, 60) * 60e3 : Math.min(5 * 2 ** strikes, 120) * 1000
+        : quota ? Math.min(15 * 2 ** strikes, 120) * 60e3 : Math.min(5 * 2 ** strikes, 120) * 1000
       strikes++
       setHold(Date.now() + wait, quota)
     }
+    release()
     if (quota || !again || coolUntil - Date.now() > maxWait || !queued) throw busyError()
     return spotifyApi(path, { method, body, signal, retry, again: false, maxWait }) // waits out the cool-down first
   }

@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Heart, Loader2, RotateCw, Search, ShieldAlert, SkipForward, X } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useAuth } from '../../hooks/useAuth.jsx'
-import { Link } from '../../utils/route.jsx'
+import { Link, navigate, usePath } from '../../utils/route.jsx'
 import { Logo } from '../Navigation/Navigation.jsx'
 import { dayKey } from '../../services/tracking.js'
 import {
-  daily, fmtDate, fmtDateTime, fmtMinutes, hours, loadOverview, loadUserDays, perUser, shortDay, songs,
+  EMPTY_USER, daily, fmtDate, fmtDateTime, fmtMinutes, hours, loadOverview, loadUserDays, perUser, shortDay, songs,
 } from './adminData.js'
 
 // /admin — only for accounts with an admins/{uid} document (role "admin"). Firestore rules enforce it;
 // this screen only hides itself from everyone else.
+// Every screen has its own address (/admin, /admin/users, /admin/users/<uid>, /admin/music, /admin/time), so the
+// browser's / phone's Back steps user → list → previous tab → app instead of leaving the panel at once.
 
 const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent']]
 const RANGES = [7, 30, 90]
+const SOURCES = [['', 'All'], ['youtube', 'YouTube'], ['spotify', 'Spotify']]
+const SERVICE = { youtube: 'YouTube', spotify: 'Spotify' }
+const tabPath = (id) => (id === 'overview' ? '/admin' : `/admin/${id}`)
 const C1 = 'var(--accent)'
 const C2 = '#7fd1b9'
 const axis = { stroke: 'rgba(255,255,255,0.4)', fontSize: 11, tickLine: false, axisLine: false }
@@ -71,6 +76,22 @@ function HourChart({ data }) {
   )
 }
 
+/** YouTube / Spotify badges. With both services the counts show (YT 3 · SP 1); with one, just its name. */
+function Src({ yt = 0, sp = 0, src }) {
+  if (src) return <span className={`adm-src ${src === 'spotify' ? 'sp' : 'yt'}`}>{src === 'spotify' ? 'Spotify' : 'YouTube'}</span>
+  if (!yt && !sp) return null
+  if (!sp) return <span className="adm-src yt">YouTube</span>
+  if (!yt) return <span className="adm-src sp">Spotify</span>
+  return <><span className="adm-src yt">YT {yt}</span><span className="adm-src sp">SP {sp}</span></>
+}
+
+/** "80% YT" style split of plays between the two services. */
+const split = (yt, sp) => {
+  const n = yt + sp
+  if (!n) return '—'
+  return yt >= sp ? `${Math.round((yt / n) * 100)}% YT` : `${Math.round((sp / n) * 100)}% SP`
+}
+
 function SongList({ rows, metric, empty = 'Nothing yet.', limit = 10 }) {
   if (!rows.length) return <p className="adm-empty">{empty}</p>
   return (
@@ -79,7 +100,7 @@ function SongList({ rows, metric, empty = 'Nothing yet.', limit = 10 }) {
         <li key={`${r.title || r.artist}-${i}`}>
           <span className="adm-rank">{i + 1}</span>
           <span className="adm-song"><strong>{r.title || r.artist}</strong>{r.title && <small>{r.artist}</small>}</span>
-          <span className="adm-metric">{metric(r)}</span>
+          <span className="adm-metric"><Src yt={r.yt} sp={r.sp} src={r.source} />{metric(r)}</span>
         </li>
       ))}
     </ol>
@@ -113,15 +134,13 @@ function Overview({ data, range }) {
   )
 }
 
-function Users({ data, onOpen }) {
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState('lastSeen')
+function Users({ data, onOpen, q, setQ, sort, setSort }) {
   const stats = useMemo(() => perUser(data.days), [data.days])
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase()
     const list = data.users
       .filter((u) => !term || u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term) || u.uid.toLowerCase().includes(term))
-      .map((u) => ({ ...u, s: stats.get(u.uid) || { app: 0, music: 0, plays: 0, skips: 0, activeDays: 0 } }))
+      .map((u) => ({ ...u, s: stats.get(u.uid) || EMPTY_USER }))
     const by = {
       lastSeen: (a, b) => (b.lastSeen || 0) - (a.lastSeen || 0),
       createdAt: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
@@ -148,7 +167,7 @@ function Users({ data, onOpen }) {
           <thead>
             <tr>
               <th>User</th>{th('createdAt', 'Joined')}{th('lastSeen', 'Last seen')}<th>Sign-in</th>
-              {th('app', 'App time')}{th('music', 'Music')}{th('plays', 'Plays')}<th>Skip rate</th>
+              {th('app', 'App time')}{th('music', 'Music')}{th('plays', 'Plays')}<th>Skip rate</th><th>Plays on</th>
             </tr>
           </thead>
           <tbody>
@@ -162,6 +181,7 @@ function Users({ data, onOpen }) {
                 <td>{fmtMinutes(u.s.music)}</td>
                 <td>{u.s.plays}</td>
                 <td>{u.s.plays ? `${Math.round((u.s.skips / u.s.plays) * 100)}%` : '—'}</td>
+                <td>{split(u.s.yt, u.s.sp)}</td>
               </tr>
             ))}
           </tbody>
@@ -195,7 +215,7 @@ function UserDetail({ user, firebase, onClose }) {
         <button className="btn btn-ghost" onClick={onClose}><ArrowLeft size={14} aria-hidden="true" /> All users</button>
         <div>
           <h2>{user.name || user.email || user.uid}</h2>
-          <p>{user.email} · {user.provider === 'google' ? 'Google' : 'Email'} · joined {fmtDate(user.createdAt)} · last seen {fmtDateTime(user.lastSeen)}</p>
+          <p>{user.email} · {user.provider === 'google' ? 'Google' : 'Email'} · joined {fmtDate(user.createdAt)} · last seen {fmtDateTime(user.lastSeen)} · music service {SERVICE[user.musicService] || '—'}</p>
           <p className="adm-uid">UID {user.uid} · terms accepted {fmtDateTime(user.acceptedTermsAt)}</p>
         </div>
       </header>
@@ -210,6 +230,11 @@ function UserDetail({ user, firebase, onClose }) {
             <Stat label="Songs played" value={m.total - m.skips} />
             <Stat label="Skipped" value={m.skips} note={m.total ? `${Math.round((m.skips / m.total) * 100)}% of songs` : undefined} />
             <Stat label="Liked songs" value={liked.length} />
+            <Stat
+              label="YouTube / Spotify"
+              value={m.total ? `${Math.round((m.sources.youtube / m.total) * 100)}% / ${Math.round((m.sources.spotify / m.total) * 100)}%` : '—'}
+              note={m.total ? `${m.sources.youtube} / ${m.sources.spotify} songs` : undefined}
+            />
           </div>
           <div className="adm-grid">
             <Panel title="Minutes per day" note="last 60 active days">
@@ -227,7 +252,7 @@ function UserDetail({ user, firebase, onClose }) {
                   {m.recent.slice(0, 25).map((p, i) => (
                     <li key={`${p.at}-${i}`}>
                       <span className="adm-song"><strong>{p.t}</strong><small>{p.a}</small></span>
-                      <span className="adm-metric">{p.skip ? 'skipped' : 'played'} · {Math.round(p.s)} s · {fmtDateTime(new Date(p.at))}</span>
+                      <span className="adm-metric"><Src src={p.src} />{p.skip ? 'skipped' : 'played'} · {Math.round(p.s)} s · {fmtDateTime(new Date(p.at))}</span>
                     </li>
                   ))}
                 </ul>
@@ -240,23 +265,29 @@ function UserDetail({ user, firebase, onClose }) {
   )
 }
 
-function Music({ data, range }) {
-  const m = useMemo(() => songs(data.days), [data.days])
+function Music({ data, range, source, setSource }) {
+  const all = useMemo(() => songs(data.days), [data.days])
+  const m = useMemo(() => (source ? songs(data.days, source) : all), [data.days, source, all])
   const h = useMemo(() => hours(data.days), [data.days])
-  const src = m.sources.youtube + m.sources.spotify
+  const src = all.sources.youtube + all.sources.spotify
   return (
     <>
+      <div className="adm-filter" role="group" aria-label="Played on">
+        {SOURCES.map(([id, label]) => (
+          <button key={id || 'all'} className={source === id ? 'on' : ''} aria-pressed={source === id} onClick={() => setSource(id)}>{label}</button>
+        ))}
+      </div>
       <div className="adm-stats">
         <Stat label="Songs started" value={m.total} note={`last ${range} days`} />
         <Stat label="Skip rate" value={m.total ? `${Math.round((m.skips / m.total) * 100)}%` : '—'} />
         <Stat label="Different songs" value={new Set([...m.top, ...m.skipped].map((r) => `${r.title}|${r.artist}`)).size} />
-        <Stat label="YouTube / Spotify" value={src ? `${Math.round((m.sources.youtube / src) * 100)}% / ${Math.round((m.sources.spotify / src) * 100)}%` : '—'} />
+        <Stat label="YouTube / Spotify" value={src ? `${Math.round((all.sources.youtube / src) * 100)}% / ${Math.round((all.sources.spotify / src) * 100)}%` : '—'} note={`${all.sources.youtube} / ${all.sources.spotify} songs`} />
       </div>
       <div className="adm-grid">
         <Panel title="Top songs"><SongList rows={m.top} metric={(r) => `${r.plays}× · ${r.listeners} ${r.listeners === 1 ? 'person' : 'people'}`} limit={15} /></Panel>
         <Panel title="Top artists"><SongList rows={m.artists} metric={(r) => `${r.plays}× · ${r.listeners} ${r.listeners === 1 ? 'person' : 'people'}`} limit={15} /></Panel>
         <Panel title="Most skipped"><SongList rows={m.skipped} metric={(r) => `${r.skips} skips`} limit={15} /></Panel>
-        <Panel title="Listening by hour" note="all users"><HourChart data={h} /></Panel>
+        <Panel title="Listening by hour" note={source ? 'all users · both services' : 'all users'}><HourChart data={h} /></Panel>
       </div>
     </>
   )
@@ -302,12 +333,18 @@ function Time({ data, range }) {
 
 export default function AdminView() {
   const { isAdmin, firebase } = useAuth()
-  const [tab, setTab] = useState('overview')
+  const [, , seg, uidSeg] = usePath().replace(/\/+$/, '').split('/') // '', 'admin', tab, uid
+  const tab = TABS.some(([id]) => id === seg) ? seg : 'overview'
+  const uid = tab === 'users' && uidSeg ? decodeURIComponent(uidSeg) : null
+  // Kept here so they survive opening a user and coming back.
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState('lastSeen')
+  const [source, setSource] = useState('')
+  const fromList = useRef(false)
   const [range, setRange] = useState(30)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [selected, setSelected] = useState(null)
 
   const reload = useCallback(() => {
     setLoading(true)
@@ -318,6 +355,13 @@ export default function AdminView() {
       .finally(() => setLoading(false))
   }, [firebase, range])
   useEffect(() => { if (isAdmin) reload() }, [isAdmin, reload])
+
+  const selected = uid && data ? data.users.find((u) => u.uid === uid) || null : null
+  const openUser = (u) => { fromList.current = true; navigate(`/admin/users/${encodeURIComponent(u.uid)}`) }
+  // Came from the list → step back to it (keeps its place); opened by link → go to the list.
+  const closeUser = () => {
+    if (fromList.current) { fromList.current = false; window.history.back() } else navigate('/admin/users')
+  }
 
   if (!isAdmin) {
     return (
@@ -338,7 +382,7 @@ export default function AdminView() {
         <div className="adm-brand"><Logo /><span className="adm-badge">Admin</span></div>
         <nav className="adm-tabs" aria-label="Admin sections">
           {TABS.map(([id, label]) => (
-            <button key={id} className={tab === id && !selected ? 'on' : ''} onClick={() => { setTab(id); setSelected(null) }}>{label}</button>
+            <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id && !uid ? 'page' : undefined} onClick={() => navigate(tabPath(id))}>{label}</button>
           ))}
         </nav>
         <div className="adm-tools">
@@ -358,11 +402,17 @@ export default function AdminView() {
       <main className="adm-main">
         {error && <p className="auth-error" role="alert">{error}</p>}
         {!data && !error && <p className="adm-empty"><Loader2 size={15} className="spin" aria-hidden="true" /> Loading…</p>}
-        {data && selected && <UserDetail user={selected} firebase={firebase} onClose={() => setSelected(null)} />}
-        {data && !selected && tab === 'overview' && <Overview data={data} range={range} />}
-        {data && !selected && tab === 'users' && <Users data={data} onOpen={setSelected} />}
-        {data && !selected && tab === 'music' && <Music data={data} range={range} />}
-        {data && !selected && tab === 'time' && <Time data={data} range={range} />}
+        {data && selected && <UserDetail key={selected.uid} user={selected} firebase={firebase} onClose={closeUser} />}
+        {data && uid && !selected && (
+          <div className="adm-detail">
+            <button className="btn btn-ghost" onClick={closeUser}><ArrowLeft size={14} aria-hidden="true" /> All users</button>
+            <p className="adm-empty">No user with UID {uid}.</p>
+          </div>
+        )}
+        {data && !uid && tab === 'overview' && <Overview data={data} range={range} />}
+        {data && !uid && tab === 'users' && <Users data={data} onOpen={openUser} q={q} setQ={setQ} sort={sort} setSort={setSort} />}
+        {data && !uid && tab === 'music' && <Music data={data} range={range} source={source} setSource={setSource} />}
+        {data && !uid && tab === 'time' && <Time data={data} range={range} />}
       </main>
     </div>
   )

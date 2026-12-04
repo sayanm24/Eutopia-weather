@@ -60,18 +60,38 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
     timer = setTimeout(flush, DELAY)
   }
 
+  // A change that failed to save (offline) goes out as soon as the connection is back.
+  const onOnline = () => { if (Object.keys(pending).length && !timer) flush() }
+  window.addEventListener('online', onOnline)
+
+  // Reads the account document. Opened offline → report it, then try again when the connection returns
+  // (or every 30 s) until it works, so the account catches up without reopening the app.
+  let stopRetry = () => {}
+  const readAccount = () => new Promise((resolve) => {
+    const attempt = async () => {
+      if (stopped) return
+      try {
+        const snap = await F.getDoc(ref)
+        if (!stopped) resolve(snap.exists() ? snap.data() : {})
+      } catch {
+        if (stopped) return
+        onStatus('error')
+        onProfile(null)
+        const again = () => { stopRetry(); attempt() }
+        const t = setTimeout(again, 30e3)
+        window.addEventListener('online', again)
+        stopRetry = () => { clearTimeout(t); window.removeEventListener('online', again); stopRetry = () => {} }
+      }
+    }
+    attempt()
+  })
+
   let unsubscribe = () => {}
   ;(async () => {
     onStatus('loading')
-    let cloud = {}
-    try {
-      const snap = await F.getDoc(ref)
-      cloud = snap.exists() ? snap.data() : {}
-    } catch {
-      if (!stopped) { onStatus('error'); onProfile(null) }
-      return
-    }
+    const cloud = await readAccount()
     if (stopped) return
+    onStatus('loading')
     onProfile(cloud)
 
     // Profile: who this is and when they were last here.
@@ -131,6 +151,8 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
   return () => {
     stopped = true
     unsubscribe()
+    stopRetry()
+    window.removeEventListener('online', onOnline)
     clearTimeout(timer)
   }
 }
@@ -153,12 +175,13 @@ export async function deleteUserData({ db, F }, uid) {
   await F.deleteDoc(F.doc(db, 'users', uid))
 }
 
-/** True when this account has an admins/{uid} document with role "admin" (created by hand in the console). */
+/** True when this account has an admins/{uid} document with role "admin" (created by hand in the console).
+ *  null when it couldn't be checked (offline) — the caller asks again later. */
 export async function checkAdmin({ db, F }, uid) {
   try {
     const snap = await F.getDoc(F.doc(db, 'admins', uid))
     return snap.exists() && snap.data().role === 'admin'
-  } catch {
-    return false
+  } catch (err) {
+    return err?.code === 'permission-denied' ? false : null
   }
 }

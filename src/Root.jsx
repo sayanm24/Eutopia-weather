@@ -13,7 +13,7 @@ const AdminView = lazy(() => import('./components/Admin/AdminView.jsx'))
  *   not signed in → sign-in screen (no guest mode)
  *   email + password account not verified yet → verify-email screen
  *   signed in, current Terms not accepted → welcome screen
- *   /admin → admin panel (admins only)
+ *   /admin, /admin/<tab>, /admin/users/<uid> → admin panel (admins only)
  *   anything else → the app
  * Without Firebase config (local dev without VITE_FIREBASE_*) the app opens directly.
  */
@@ -28,6 +28,6 @@ export default function Root({ initialView }) {
   if (user.needsVerify) return <VerifyEmail />
   if (terms === 'loading') return <Splash />
   if (terms === 'needed') return <WelcomeTerms />
-  if (path === '/admin') return <Suspense fallback={<Splash />}><AdminView /></Suspense>
+  if (path === '/admin' || path.startsWith('/admin/')) return <Suspense fallback={<Splash />}><AdminView /></Suspense>
   return <App initialView={initialView} />
 }
