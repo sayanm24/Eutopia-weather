@@ -110,17 +110,16 @@ export const LANGUAGES = [
   { id: 'hi', label: 'Hindi', yt: 'bollywood hindi' },
   { id: 'en', label: 'English', yt: 'english' },
   { id: 'bn', label: 'Bengali', yt: 'bengali' },
-  { id: 'pa', label: 'Punjabi', yt: 'punjabi' },
-  { id: 'ta', label: 'Tamil', yt: 'tamil' },
-  { id: 'te', label: 'Telugu', yt: 'telugu' },
-  { id: 'mr', label: 'Marathi', yt: 'marathi' },
-  { id: 'ml', label: 'Malayalam', yt: 'malayalam' },
-  { id: 'kn', label: 'Kannada', yt: 'kannada' },
-  { id: 'gu', label: 'Gujarati', yt: 'gujarati' },
 ]
-const INDIC = new Set(['hi', 'bn', 'pa', 'ta', 'te', 'mr', 'ml', 'kn', 'gu'])
-// Ghazal / Sufi is a Hindustani-Urdu-Punjabi tradition; elsewhere the closest search is a soulful melody.
-const GHAZAL_LANGS = new Set(['hi', 'pa', 'bn', 'mr', 'gu'])
+// Song languages are Hindi, English and Bengali only (2026-12-05). Saved choices may still hold removed ones
+// (Tamil, Punjabi, …): keep only known ids; null when nothing is left so callers fall back to defaults.
+export function cleanLangs(list) {
+  const ids = Array.isArray(list) ? list.filter((id) => LANGUAGES.some((l) => l.id === id)) : []
+  return ids.length ? ids : null
+}
+const INDIC = new Set(['hi', 'bn'])
+// Ghazal / Sufi is a Hindustani-Urdu tradition; English gets a soulful melody instead.
+const GHAZAL_LANGS = new Set(['hi', 'bn'])
 
 // ── Festival weeks (India + global) ──
 // Lunar festivals move every year: these are the published dates; extend the table each year.
@@ -134,7 +133,7 @@ const FESTIVALS = [
   { id: 'durga', name: 'Durga Puja', india: true, dates: ['2025-10-02', '2026-10-20', '2027-10-09'], days: [-4, 0], q: 'durga puja songs', prefer: ['bn'] },
   { id: 'diwali', name: 'Diwali', india: true, dates: ['2025-10-20', '2026-11-08', '2027-10-29'], days: [-3, 2], q: 'diwali songs' },
   { id: 'lohri', name: 'Lohri & Sankranti', india: true, md: '01-13', days: [-1, 2], q: 'lohri songs',
-    byLang: { ta: 'pongal songs', te: 'sankranti songs', kn: 'sankranti songs', ml: 'pongal songs', gu: 'uttarayan songs', mr: 'sankranti songs', bn: 'poush sankranti songs' } },
+    byLang: { bn: 'poush sankranti songs' } },
   { id: 'christmas', name: 'Christmas', india: false, md: '12-25', days: [-4, 1], q: 'christmas songs' },
   { id: 'newyear', name: 'New Year', india: false, md: '12-31', days: [-1, 1], q: 'new year party songs' },
 ]
@@ -239,13 +238,10 @@ const ytQuery = (lang, mood) => `${lang.yt} ${mood === 'ghazal sufi songs' && !G
 
 // ── Spotify searches ──
 // Spotify's track search matches song/artist/album names and supports a `genre:` filter, so each mix is a
-// short title keyword (in the song's language where it differs, e.g. rain = baarish / brishti / mazhai)
+// short title keyword (in the song's language where it differs, e.g. rain = baarish / brishti)
 // narrowed by the language's Spotify genre, with looser fallbacks if that comes back thin.
 const SP_LANG = {
   hi: { genre: 'filmi', rain: 'baarish' }, en: { genre: null, rain: 'rain' }, bn: { genre: 'bengali', rain: 'brishti' },
-  pa: { genre: 'punjabi', rain: 'barsaat' }, ta: { genre: 'kollywood', rain: 'mazhai' }, te: { genre: 'tollywood', rain: 'vaana' },
-  mr: { genre: 'marathi', rain: 'paus' }, ml: { genre: 'malayalam', rain: 'mazha' }, kn: { genre: 'sandalwood', rain: 'male' },
-  gu: { genre: 'gujarati', rain: 'varsad' },
 }
 const FEST_WORD = { holi: 'holi', eid: 'eid', ganesh: 'ganpati', navratri: 'garba', durga: 'durga', diwali: 'diwali', lohri: 'lohri', christmas: 'christmas', newyear: 'party' }
 
@@ -267,7 +263,7 @@ const SP_EN = {
   love: ['love genre:"pop"', 'romantic genre:"pop"', 'love genre:"singer-songwriter"', 'love song'],
 }
 // The language's own word for its songs, so a keyword fallback stays in that language ("bangla lofi").
-const LANG_WORD = { hi: 'hindi', bn: 'bangla', pa: 'punjabi', ta: 'tamil', te: 'telugu', mr: 'marathi', ml: 'malayalam', kn: 'kannada', gu: 'gujarati' }
+const LANG_WORD = { hi: 'hindi', bn: 'bangla' }
 function spQueries(word, lang) {
   const g = SP_LANG[lang.id].genre
   if (!g) return SP_EN[word] || [`${word} genre:"pop"`, `${word} genre:"singer-songwriter"`, `${word} pop`]
@@ -330,7 +326,8 @@ const isIndia = (loc) => loc?.country === 'IN' || /india/i.test(loc?.country || 
  * @param languages listener's song languages (YouTube queries, library ranking, festivals)
  * @param hourly    hourly forecast slots, to react to rain that hasn't arrived yet
  */
-export function buildMusicProfile({ env = 'idle', current = null, sun = null, tzOffset = 0, at = Date.now() / 1000, location = null, languages = ['en'], hourly = null } = {}) {
+export function buildMusicProfile({ env = 'idle', current = null, sun = null, tzOffset = 0, at = Date.now() / 1000, location = null, languages: langsIn = ['en'], hourly = null } = {}) {
+  const languages = cleanLangs(langsIn) || ['en']
   const local = new Date((at + tzOffset) * 1000)
   const daypart = daypartOf(local.getUTCHours(), at, sun || current)
   const weekend = [0, 6].includes(local.getUTCDay())

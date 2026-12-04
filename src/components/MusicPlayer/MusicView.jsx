@@ -6,7 +6,7 @@ import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../..
 import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyHold, spotifyTopArtists } from '../../services/spotify.js'
 import { mixScore, recordMixUse, setExternalArtists } from '../../utils/musicTaste.js'
 import { useMusicService } from '../../hooks/useMusicService.js'
-import { buildMusicProfile, LANGUAGES } from '../../engines/musicMood.js'
+import { buildMusicProfile, cleanLangs, LANGUAGES } from '../../engines/musicMood.js'
 import { isLiked, likedTracks, onLikesChanged, toggleLike } from '../../utils/musicTaste.js'
 import { load, onSaved, save } from '../../utils/storage.js'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
@@ -203,12 +203,13 @@ export default function MusicView({ resolved, simulated, override = null, data =
   }, [spotifyBlocked])
   const connect = () => connectSpotify(status.spotify).catch((err) => setSpotifyMsg(err.message))
   // Song languages: asked once (pre-filled from the location), then changeable from a compact row.
-  const [languages, setLanguagesState] = useState(() => load('musicLangs', null) || defaultLanguages(data?.location))
-  const [langsAsked, setLangsAsked] = useState(() => Boolean(load('musicLangs', null)))
+  const [languages, setLanguagesState] = useState(() => cleanLangs(load('musicLangs', null)) || defaultLanguages(data?.location))
+  // Saved choice made only of removed languages (Tamil, …) → ask again.
+  const [langsAsked, setLangsAsked] = useState(() => Boolean(cleanLangs(load('musicLangs', null))))
   const [editLangs, setEditLangs] = useState(false)
   const setLanguages = (l) => { setLanguagesState(l); save('musicLangs', l) }
   useEffect(() => onSaved((key, value, from) => {
-    if (key === 'musicLangs' && from === 'cloud' && Array.isArray(value)) { setLanguagesState(value); setLangsAsked(true) }
+    if (key === 'musicLangs' && from === 'cloud' && cleanLangs(value)) { setLanguagesState(cleanLangs(value)); setLangsAsked(true) }
   }), [])
   const confirmLangs = () => { setLanguages(languages); setLangsAsked(true); setEditLangs(false) }
   useEffect(() => { if (service === 'youtube') prepareYouTube().catch(() => {}) }, [service, prepareYouTube])
