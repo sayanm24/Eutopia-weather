@@ -11,7 +11,7 @@
     "start": "node server/index.js",
     "app:sync": "vite build && cap sync android",
     "app:open": "cap open android",
-    "app:apk": "vite build && cap sync android && cd android && gradlew.bat assembleDebug"
+    "app:apk": "vite build && cap sync android && node scripts/build-apk.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",

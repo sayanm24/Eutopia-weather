@@ -312,6 +312,7 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .np-progress { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .np-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .volume { display: inline-flex; align-items: center; gap: 10px; width: 150px; color: var(--text-2); }
+.volume-hint { width: auto; font-size: 0.8rem; }
 .np-links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12.5px; }
 .np-links a, .mix > a { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); text-decoration: none; }
 .np-links a:hover, .mix > a:hover { color: var(--text); text-decoration: underline; }

@@ -4,8 +4,8 @@ import { load, save } from '../utils/storage.js'
 import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
-  browserPlaybackSupported, loadSpotifySdk, pickConnectDevice, spotifyPause, spotifyPlay, spotifyResume, spotifySeek,
-  spotifyState, spotifyToken,
+  browserPlaybackSupported, connectPlay, loadSpotifySdk, pickConnectDevice, spotifyPause, spotifyPlay, spotifyResume,
+  spotifySeek, spotifyState, spotifyToken, spotifyVolume,
 } from '../services/spotify.js'
 
 // App-wide player so music keeps playing across views. Two engines behind one queue:
@@ -45,6 +45,8 @@ export function PlayerProvider({ children }) {
   const [volume, setVolumeState] = useState(() => load('volume', 0.8))
   const [error, setError] = useState(null)
   const [spotifyBlocked, setSpotifyBlocked] = useState(false) // account can't play (not Premium / not allowed)
+  const [connectVolume, setConnectVolume] = useState(true) // the phone's Spotify app accepts remote volume
+  const volumeTimerRef = useRef(null)
   const queueRef = useRef(queue)
   queueRef.current = queue
   const indexRef = useRef(index)
@@ -118,6 +120,8 @@ export function PlayerProvider({ children }) {
 
   // ── Spotify ──
   const spotifyFailed = useCallback((err) => {
+    // Out of step with the Spotify app (e.g. paused from its notification): no error; the state poll resyncs.
+    if (err?.reason === 'RESTRICTED') return
     setPlaying(false)
     setError(err.message || 'Spotify could not play this.')
     if (err.reason === 'PREMIUM_REQUIRED' || err.status === 403) setSpotifyBlocked(true)
@@ -143,7 +147,7 @@ export function PlayerProvider({ children }) {
   /** Resolves to a device id: this browser (desktop) or the listener's Spotify app (phones). */
   const ensureSpotify = useCallback(async () => {
     const sp = spRef.current
-    if (!browserPlaybackSupported()) { sp.mode = 'connect'; sp.deviceId = await pickConnectDevice(); return sp.deviceId }
+    if (!browserPlaybackSupported()) { sp.mode = 'connect'; sp.deviceId = (await pickConnectDevice()).id; return sp.deviceId }
     sp.mode = 'sdk'
     sp.ready ||= loadSpotifySdk().then((Spotify) => new Promise((resolve, reject) => {
       const player = new Spotify.Player({
@@ -180,7 +184,16 @@ export function PlayerProvider({ children }) {
       engineRef.current = 'spotify'
       spRef.current.player?.activateElement?.() // inside the tap, so the browser allows sound
       const uris = list.slice(i).filter((x) => x.source === 'spotify').map((x) => x.uri)
-      ensureSpotify().then((id) => spotifyPlay(id, uris)).catch(spotifyFailed)
+      const sp = spRef.current
+      if (browserPlaybackSupported()) ensureSpotify().then((id) => spotifyPlay(id, uris)).catch(spotifyFailed)
+      else {
+        // Phones: the Spotify app plays. connectPlay wakes it if it's asleep in the background.
+        sp.mode = 'connect'
+        connectPlay(uris).then((d) => {
+          sp.deviceId = d.id
+          setConnectVolume(d.supports_volume !== false)
+        }).catch((err) => { if (err?.status === 404) sp.deviceId = null; spotifyFailed(err) })
+      }
     } else {
       const sp = spRef.current
       if (engineRef.current === 'spotify' && sp.deviceId) (sp.mode === 'sdk' ? sp.player?.pause() : spotifyPause(sp.deviceId))?.catch?.(() => {})
@@ -206,14 +219,23 @@ export function PlayerProvider({ children }) {
       if (sp.mode === 'sdk') { sp.player?.togglePlay(); return }
       const was = playingRef.current
       setPlaying(!was)
-      ;(was ? spotifyPause(sp.deviceId) : spotifyResume(sp.deviceId)).catch(spotifyFailed)
+      ;(was ? spotifyPause(sp.deviceId) : spotifyResume(sp.deviceId)).catch((err) => {
+        // 404 = the remembered Spotify app device is gone (Android slept or restarted the app, which gives it
+        // a new id). Pausing a gone device needs nothing; resuming re-finds the app and replays this song.
+        if (sp.mode === 'connect' && err?.status === 404) {
+          sp.deviceId = null
+          if (!was) startAt(indexRef.current)
+          return
+        }
+        spotifyFailed(err)
+      })
       return
     }
     const p = ytRef.current
     if (!p) return
     if (p.getPlayerState?.() === 1) p.pauseVideo()
     else p.playVideo()
-  }, [spotifyFailed])
+  }, [spotifyFailed, startAt])
 
   const next = useCallback(() => {
     const q = queueRef.current
@@ -271,7 +293,17 @@ export function PlayerProvider({ children }) {
   // Signed-in listening time (services/tracking.js).
   useEffect(() => { setMusicPlaying(playing) }, [playing])
 
-  const setVolume = useCallback((v) => { setVolumeState(v); save('volume', v) }, [])
+  const setVolume = useCallback((v) => {
+    setVolumeState(v)
+    save('volume', v)
+    // Phones: the sound comes from the Spotify app, so send it there (debounced while dragging).
+    const sp = spRef.current
+    if (engineRef.current !== 'spotify' || sp.mode !== 'connect' || !sp.deviceId) return
+    clearTimeout(volumeTimerRef.current)
+    volumeTimerRef.current = setTimeout(() => {
+      spotifyVolume(sp.deviceId, v).catch((err) => { if (err?.status === 403) setConnectVolume(false) })
+    }, 250)
+  }, [])
   useEffect(() => {
     ytRef.current?.setVolume?.(volume * 100)
     spRef.current.player?.setVolume?.(volume)
@@ -292,7 +324,11 @@ export function PlayerProvider({ children }) {
           uri: st.track_window?.current_track?.uri, paused: st.paused, position: st.position, duration: st.duration,
         }))
       } else if (document.visibilityState === 'visible') {
-        spotifyState().then((st) => st?.item && onSpotifyStateRef.current({
+        spotifyState().then((st) => {
+          // Follow the app's current id (Android restarts it under a new one) and what it allows.
+          if (st?.device?.id) { sp.deviceId = st.device.id; setConnectVolume(st.device.supports_volume !== false) }
+          return st
+        }).then((st) => st?.item && onSpotifyStateRef.current({
           uri: st.item.uri, paused: !st.is_playing, position: st.progress_ms || 0, duration: st.item.duration_ms || 0,
         })).catch(() => {})
       }
@@ -323,9 +359,11 @@ export function PlayerProvider({ children }) {
 
   const value = useMemo(() => ({
     track, queue, index, playing, progress, volume, error, bucket: bucketRef.current, spotifyBlocked,
+    // false while the phone's Spotify app plays and won't take remote volume (its hardware buttons do)
+    volumeControl: engine !== 'spotify' || spRef.current.mode !== 'connect' || connectVolume,
     playTrack, toggle, next, prev, seek, setVolume, stop, prepareYouTube: ensureYouTube,
     clearSpotifyBlock: () => setSpotifyBlocked(false),
-  }), [track, queue, index, playing, progress, volume, error, spotifyBlocked, playTrack, toggle, next, prev, seek, setVolume, stop, ensureYouTube])
+  }), [track, queue, index, playing, progress, volume, error, spotifyBlocked, connectVolume, engine, playTrack, toggle, next, prev, seek, setVolume, stop, ensureYouTube])
 
   return (
     <PlayerContext.Provider value={value}>

@@ -136,10 +136,14 @@ export async function spotifyApi(path, { method = 'GET', body, signal, retry = t
   if (res.status === 204 || res.status === 202) return null
   const d = await res.json().catch(() => null)
   if (!res.ok) {
-    const reason = d?.error?.reason || ''
+    // 403 "Restriction violated" = the command doesn't fit the player's state (resume while already playing,
+    // pause while paused). Not an account problem.
+    const reason = d?.error?.reason || (res.status === 403 && /restriction/i.test(d?.error?.message || '') ? 'RESTRICTED' : '')
     const message = reason === 'PREMIUM_REQUIRED' ? 'Spotify playback needs a Premium account.'
       : reason === 'NO_ACTIVE_DEVICE' ? 'Open the Spotify app on this device, then tap play again.'
+        : res.status === 404 && /device/i.test(d?.error?.message || '') ? 'Your Spotify app went to sleep. Open Spotify on this phone, then tap play again.'
         : res.status === 429 ? 'Spotify is busy. Try again in a moment.'
+          : reason === 'RESTRICTED' ? 'Spotify was already in that state.'
           : res.status === 403 ? 'Spotify refused this request. Your account may not be added to this app yet.'
             : d?.error?.message || `Spotify responded ${res.status}`
     throw new SpotifyError(message, { status: res.status, reason })
@@ -218,8 +222,35 @@ export async function pickConnectDevice() {
   const devices = (d?.devices || []).filter((x) => !x.is_restricted)
   const device = devices.find((x) => x.is_active) || devices.find((x) => x.type === 'Smartphone') || devices[0]
   if (!device) throw new SpotifyError('Open the Spotify app on this phone, then tap play again.', { reason: 'NO_ACTIVE_DEVICE' })
-  return device.id
+  return device
 }
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+/** Moves playback to a device without starting it: wakes a Spotify app that is listed but idle in the background. */
+export const spotifyTransfer = (deviceId) => spotifyApi('/me/player', { method: 'PUT', body: { device_ids: [deviceId], play: false } })
+
+/**
+ * Plays `uris` on the listener's Spotify app (phones). A backgrounded app is often listed but asleep, and
+ * Spotify answers play with 404 "Device not found": transfer playback to wake it, re-read the list (Android
+ * may have restarted the app under a new id) and try once more. Resolves to the device used.
+ */
+export async function connectPlay(uris, position = 0) {
+  let device = await pickConnectDevice()
+  try {
+    await spotifyPlay(device.id, uris, position)
+  } catch (err) {
+    if (err.status !== 404) throw err
+    await spotifyTransfer(device.id).catch(() => {})
+    await wait(900)
+    device = await pickConnectDevice()
+    await spotifyPlay(device.id, uris, position)
+  }
+  return device
+}
+
+/** Volume 0–1 on a Spotify Connect device. Many phones refuse remote volume (device.supports_volume false). */
+export const spotifyVolume = (deviceId, v) =>
+  spotifyApi(`/me/player/volume?volume_percent=${Math.round(v * 100)}&device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
 
 /** Plays `uris` from `position` on a device; Spotify then advances through the list by itself. */
 export const spotifyPlay = (deviceId, uris, position = 0) =>

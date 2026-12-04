@@ -51,7 +51,7 @@ export const SourceBadge = ({ source }) => (
 )
 
 function NowPlaying({ bucket }) {
-  const { track, progress, seek, volume, setVolume, error } = usePlayer()
+  const { track, progress, seek, volume, setVolume, volumeControl, error } = usePlayer()
   const [, bump] = useState(0)
   const pct = progress.duration ? (progress.time / progress.duration) * 100 : 0
   const yt = track?.source === 'youtube'
@@ -92,10 +92,14 @@ function NowPlaying({ bucket }) {
           >
             <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
           </button>
-          <label className="volume">
-            <Volume2 size={16} aria-hidden="true" />
-            <input type="range" min="0" max="1" step="0.01" value={volume} onChange={(e) => setVolume(Number(e.target.value))} aria-label="Volume" style={{ '--fill': `${volume * 100}%` }} />
-          </label>
+          {volumeControl ? (
+            <label className="volume">
+              <Volume2 size={16} aria-hidden="true" />
+              <input type="range" min="0" max="1" step="0.01" value={volume} onChange={(e) => setVolume(Number(e.target.value))} aria-label="Volume" style={{ '--fill': `${volume * 100}%` }} />
+            </label>
+          ) : (
+            <span className="volume volume-hint"><Volume2 size={16} aria-hidden="true" /> Use your phone's volume buttons</span>
+          )}
         </div>
         {error && <p className="np-error" role="alert">{error}</p>}
         {track?.pageUrl && (
