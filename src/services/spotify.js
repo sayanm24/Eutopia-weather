@@ -112,6 +112,7 @@ export function disconnectSpotify() {
   write(TOKEN_KEY, null)
   write(TOP_KEY, null)
   playlistCache.clear()
+  write(PL_KEY, null)
   searchCache.clear()
   write(SEARCH_KEY, null)
   emit()
@@ -140,10 +141,11 @@ export async function spotifyToken() {
 // Spotify allows only so many calls per rolling 30 s (fewer in Development Mode) and answers a burst with 429.
 // Reads (search, playlists) go at most MAX_PARALLEL at a time; player commands never wait behind them. After a
 // 429 every call holds off for as long as Spotify's Retry-After says, instead of hammering it again.
-const MAX_PARALLEL = 3
+const MAX_PARALLEL = 4
 let running = 0
 const waiting = []
 let coolUntil = 0
+let strikes = 0 // 429s in a row: Spotify hides Retry-After from browsers (not CORS-exposed), so back off ourselves
 const takeSlot = () => (running < MAX_PARALLEL ? (running++, Promise.resolve()) : new Promise((r) => waiting.push(r)))
 const freeSlot = () => { const next = waiting.shift(); if (next) next(); else running-- } // hands the slot straight on
 const aborted = () => new DOMException('Aborted', 'AbortError')
@@ -153,7 +155,7 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
   signal?.addEventListener('abort', () => { clearTimeout(t); reject(aborted()) }, { once: true })
 })
 /** p, unless this caller's signal aborts first (p itself carries on for anyone else waiting on it). */
-const untilAbort = (p, signal) => (!signal ? p : Promise.race([p, new Promise((_, reject) => {
+export const untilAbort = (p, signal) => (!signal ? p : Promise.race([p, new Promise((_, reject) => {
   if (signal.aborted) reject(aborted())
   else signal.addEventListener('abort', () => reject(aborted()), { once: true })
 })]))
@@ -164,13 +166,14 @@ const busyError = () => {
 }
 
 // ── Web API ──
-export async function spotifyApi(path, { method = 'GET', body, signal, retry = true, again = true } = {}) {
-  if (Date.now() < coolUntil) {
-    if (coolUntil - Date.now() > MAX_WAIT) throw busyError()
+export async function spotifyApi(path, { method = 'GET', body, signal, retry = true, again = true, maxWait = MAX_WAIT } = {}) {
+  const queued = method === 'GET' && !path.startsWith('/me/player')
+  // While Spotify is cooling down, reads hold off (or give up past maxWait); play/pause/skip still go out.
+  if (queued && Date.now() < coolUntil) {
+    if (coolUntil - Date.now() > maxWait) throw busyError()
     await pause(coolUntil - Date.now(), signal)
   }
   const token = await spotifyToken()
-  const queued = method === 'GET' && !path.startsWith('/me/player')
   if (queued) await takeSlot()
   let res
   try {
@@ -181,13 +184,16 @@ export async function spotifyApi(path, { method = 'GET', body, signal, retry = t
     }).catch((err) => { if (err.name === 'AbortError') throw err; return null })
   } finally { if (queued) freeSlot() }
   if (!res) throw new SpotifyError('Could not reach Spotify.')
-  if (res.status === 401 && retry) { session = { ...session, expiresAt: 0 }; return spotifyApi(path, { method, body, signal, retry: false, again }) }
+  if (res.status === 401 && retry) { session = { ...session, expiresAt: 0 }; return spotifyApi(path, { method, body, signal, retry: false, again, maxWait }) }
   if (res.status === 429) {
-    const wait = Math.min(Number(res.headers.get('retry-after')) || 5, 24 * 3600) * 1000
+    const told = Number(res.headers.get('retry-after')) // readable only if Spotify ever exposes it
+    const wait = (told > 0 ? Math.min(told, 24 * 3600) : Math.min(5 * 2 ** strikes, 120)) * 1000
+    strikes++
     coolUntil = Math.max(coolUntil, Date.now() + wait)
-    if (!again || wait > MAX_WAIT) throw busyError()
-    return spotifyApi(path, { method, body, signal, retry, again: false }) // waits out the cool-down first
+    if (!again || wait > maxWait || !queued) throw busyError()
+    return spotifyApi(path, { method, body, signal, retry, again: false, maxWait }) // waits out the cool-down first
   }
+  strikes = 0
   if (res.status === 204 || res.status === 202) return null
   const d = await res.json().catch(() => null)
   if (!res.ok) {
@@ -213,15 +219,16 @@ const toTrack = (t) => ({
   pageUrl: t.external_urls?.spotify || `https://open.spotify.com/track/${t.id}`,
 })
 
-// Searches are kept 6 h on this device (a reload or the Home card asking again costs no calls), and a search
-// already on its way is shared, not sent twice (bug #41).
+// Searches (bug #41/#43): fresh for 6 h on this device (a reload or the Home card asking again costs no calls),
+// kept 3 days as a stand-in when Spotify is busy; a search already on its way is shared, not sent twice.
 const SEARCH_KEY = 'eutopia.spotify.search'
-const SEARCH_TTL = 6 * 3600e3
-const SEARCH_MAX = 60
+const SEARCH_FRESH = 6 * 3600e3
+const SEARCH_KEEP = 3 * 24 * 3600e3
+const SEARCH_MAX = 150
 const searchCache = new Map()
 const savedSearches = () => {
   const all = read(SEARCH_KEY) || {}
-  for (const k of Object.keys(all)) if (!(all[k]?.at > Date.now() - SEARCH_TTL)) delete all[k]
+  for (const k of Object.keys(all)) if (!(all[k]?.at > Date.now() - SEARCH_KEEP)) delete all[k]
   return all
 }
 const saveSearch = (key, tracks) => {
@@ -231,20 +238,29 @@ const saveSearch = (key, tracks) => {
   keys.slice(0, Math.max(0, keys.length - SEARCH_MAX)).forEach((k) => delete all[k])
   write(SEARCH_KEY, all)
 }
-/** Track search, `pages` × 10 results (Spotify's 2026 per-request maximum). */
-export function searchSpotify(q, { pages = 2, offset = 0, signal } = {}) {
-  const key = `${q}|${pages}|${offset}`
+const SEARCH_WAIT = 2500 // a search never sits out a longer Spotify cool-down: the mix moves on without it
+/**
+ * Track search, `pages` × 10 results (Spotify's 2026 per-request maximum); `take` keeps only the first few
+ * (song matching needs one, so less is stored).
+ */
+export function searchSpotify(q, { pages = 2, offset = 0, take = 0, signal } = {}) {
+  const key = `${q}|${pages}|${offset}|${take}`
   if (searchCache.has(key)) return untilAbort(searchCache.get(key), signal)
   const saved = savedSearches()[key]
-  if (saved) { const p = Promise.resolve(saved.tracks); searchCache.set(key, p); return p }
+  if (saved?.at > Date.now() - SEARCH_FRESH) { const p = Promise.resolve(saved.tracks); searchCache.set(key, p); return p }
   // Sent without the caller's signal: another screen may be waiting on the same search.
   const p = Promise.all(Array.from({ length: pages }, (_, i) => spotifyApi(
     `/search?${new URLSearchParams({ q, type: 'track', limit: '10', offset: String(offset + i * 10), market: 'from_token' })}`,
+    { maxWait: SEARCH_WAIT },
   ).catch((err) => { if (i === 0) throw err; return null }))).then((results) => {
     const seen = new Set()
-    const tracks = results.flatMap((d) => d?.tracks?.items || []).filter((t) => t?.id && t.is_playable !== false && !seen.has(t.id) && seen.add(t.id)).map(toTrack)
+    let tracks = results.flatMap((d) => d?.tracks?.items || []).filter((t) => t?.id && t.is_playable !== false && !seen.has(t.id) && seen.add(t.id)).map(toTrack)
+    if (take) tracks = tracks.slice(0, take)
     saveSearch(key, tracks)
     return tracks
+  }, (err) => {
+    if (saved) return saved.tracks // older than 6 h, but better than nothing while Spotify is busy
+    throw err
   })
   searchCache.set(key, p)
   p.catch(() => searchCache.delete(key)) // failed: the next ask tries again
@@ -290,11 +306,26 @@ export function spotifyCanReadPlaylists() {
 
 const playlistCache = new Map() // key → { at, value } (10 min)
 const CACHE_MS = 10 * 60e3
+const PL_KEY = 'eutopia.spotify.pl'
+const PL_KEEP = 7 * 24 * 3600e3
 async function cached(key, fresh, load) {
   const hit = playlistCache.get(key)
   if (hit && !fresh && Date.now() - hit.at < CACHE_MS) return hit.value
-  const value = await load()
+  const saved = (read(PL_KEY) || {})[key]
+  let value
+  try { value = await load() } catch (err) {
+    // Spotify busy or unreachable: the last copy on this device (bug #45), then the one in memory.
+    const old = saved?.at > Date.now() - PL_KEEP ? saved.value : hit?.value
+    if (old && err.name !== 'AbortError') return old
+    throw err
+  }
   playlistCache.set(key, { at: Date.now(), value })
+  const all = read(PL_KEY) || {}
+  for (const k of Object.keys(all)) if (!(all[k]?.at > Date.now() - PL_KEEP)) delete all[k]
+  all[key] = { at: Date.now(), value }
+  const keys = Object.keys(all).sort((a, b) => all[a].at - all[b].at)
+  keys.slice(0, Math.max(0, keys.length - 25)).forEach((k) => delete all[k])
+  write(PL_KEY, all)
   return value
 }
 

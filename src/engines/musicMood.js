@@ -389,7 +389,7 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
     else mixes.push(INDIAN_MIX)
   }
   const moodMixes = [...new Map(mixes.map((m) => [m.name, m])).values()].slice(0, 5)
-    .map((m) => ({ id: `sp:mood:${m.name}`, kind: 'spotify', name: m.name, queries: [m.q, `genre:"${m.tags[0]}"`] }))
+    .map((m) => ({ id: `sp:mood:${m.name}`, kind: 'spotify', name: m.name, queries: [m.q, `genre:"${m.tags[0]}"`], standInQ: `${m.name} songs` }))
 
   // Songs on YouTube, one mix per language; festival weeks add a festival mix per language up front.
   const mood = ytMood({ env, rain, daypart, season, hot, cold, cool, india: india || indic, soon })
@@ -401,7 +401,7 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
     })) : []),
     ...langs.map((l) => ({
       id: `yt:${l.id}`, kind: 'youtube', lang: l.id, name: `${l.label} · ${ytQuery(l, mood).slice(l.yt.length + 1).replace(/ songs?$/, '')}`,
-      q: ytQuery(l, mood),
+      q: ytQuery(l, mood), standInQ: `${l.yt} hit songs`,
     })),
     ...langs.map((l) => ({
       id: `yt:mash:${l.id}`, kind: 'youtube', lang: l.id, mashup: true, name: `${l.label} · mashup`,
@@ -413,19 +413,20 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
   const spotifyMixes = [
     ...(festival ? langs.map((l) => ({
       id: `sp:fest:${l.id}`, kind: 'spotify', lang: l.id, name: `${festival.name} · ${l.label}`, queries: spQueries(FEST_WORD[festival.id], l),
+      standInQ: `${l.yt} ${festival.byLang?.[l.id] || festival.q}`,
     })) : []),
     ...langs.map((l) => {
       const word = spKeyword(mood, l.id)
       // English: the same picks as the YouTube English card (weather × time × place mood search), found on
       // YouTube and played on Spotify — Spotify's own search can't tell English songs from Hindi ones (bug #31).
       if (l.id === 'en') {
-        return { id: 'sp:en', kind: 'spotify', lang: 'en', name: `English · ${ytQuery(l, mood).slice(l.yt.length + 1).replace(/ songs?$/, '')}`, ytQ: ytQuery(l, mood), queries: spQueries(word, l) }
+        return { id: 'sp:en', kind: 'spotify', lang: 'en', name: `English · ${ytQuery(l, mood).slice(l.yt.length + 1).replace(/ songs?$/, '')}`, ytQ: ytQuery(l, mood), queries: spQueries(word, l), standInQ: `${l.yt} hit songs` }
       }
-      return { id: `sp:${l.id}`, kind: 'spotify', lang: l.id, name: `${l.label} · ${word}`, queries: spQueries(word, l) }
+      return { id: `sp:${l.id}`, kind: 'spotify', lang: l.id, name: `${l.label} · ${word}`, queries: spQueries(word, l), standInQ: ytQuery(l, mood) }
     }),
     // Lo-fi on Spotify only (YouTube stays original songs), when the moment suits it: late, night, light rain,
     // fog or a grey evening — then in every chosen language (bug #29).
-    ...(lofiTime ? langs : []).map((l) => ({ id: `sp:lofi:${l.id}`, kind: 'spotify', lang: l.id, lofi: true, name: `${l.label} · lofi`, queries: spQueries('lofi', l) })),
+    ...(lofiTime ? langs : []).map((l) => ({ id: `sp:lofi:${l.id}`, kind: 'spotify', lang: l.id, lofi: true, name: `${l.label} · lofi`, queries: spQueries('lofi', l), standInQ: ytQuery(l, mood) })),
     ...moodMixes,
   ]
 

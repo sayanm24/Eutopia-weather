@@ -496,6 +496,9 @@ export default function MusicView({ resolved, simulated, override = null, data =
               </button>
             )}
           </div>
+          {!term && !openPl && !listLiked && state.status === 'ready' && state.tracks.standIn && (
+            <p className="standin-note" role="status">Spotify is busy right now, so some of these play from YouTube. Refresh in a minute for Spotify songs.</p>
+          )}
 
           {listLiked && (liked.length ? <TrackList tracks={liked} onPlay={onPlay} bucket={profile.bucket} /> : (
             <div className="empty liked-empty">

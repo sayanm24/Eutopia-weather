@@ -104,7 +104,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
     const ctl = new AbortController()
     setSongs((s) => ({ ...s, status: 'loading' }))
     fetchMix(mix, profile, { signal: ctl.signal })
-      .then((list) => { const top = list.slice(0, 3); homeCache.set(key, top); setSongs({ key, tracks: top, status: 'ready' }) })
+      .then((list) => { const top = list.slice(0, 3); if (!list.standIn) homeCache.set(key, top); setSongs({ key, tracks: top, status: 'ready' }) }) // YouTube stand-ins (Spotify busy) aren't kept for the hour
       .catch((err) => { if (err.kind !== 'aborted' && err.name !== 'AbortError') setSongs({ key, tracks: [], status: 'error' }) })
     return () => ctl.abort()
   // eslint-disable-next-line react-hooks/exhaustive-deps

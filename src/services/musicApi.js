@@ -7,8 +7,8 @@
 // for the weather query, the listener's on-device taste, and variety rules.
 import { ApiError } from './http.js'
 import { apiUrl } from '../native.js'
-import { externalArtists, isUnheard, likedForNow, mainArtist, playedThisSession, playsIn, tasteScore, topArtists } from '../utils/musicTaste.js'
-import { searchSpotify } from './spotify.js'
+import { externalArtists, isUnheard, likedForNow, likedTracks, mainArtist, playedThisSession, playsIn, tasteScore, topArtists } from '../utils/musicTaste.js'
+import { searchSpotify, untilAbort } from './spotify.js'
 
 async function api(path, { signal } = {}) {
   let res
@@ -97,10 +97,39 @@ function rank(tracks, mix, profile, limit = 20) {
 
 const region = (profile) => (profile.india ? 'IN' : (navigator.language || 'en-US').split('-')[1]?.toUpperCase() || 'US')
 
-async function youtubeTracks(q, lang, profile, signal) {
+// YouTube searches (bug #43): the server takes ~1.2 s each, so they're kept on this device too: fresh for 6 h,
+// kept 3 days as a stand-in when the server fails, and a search already on its way is shared, not sent twice.
+const YT_KEY = 'eutopia.yt.search'
+const YT_FRESH = 6 * 3600e3
+const YT_KEEP = 3 * 24 * 3600e3
+const ytCache = new Map()
+const ytSaved = () => {
+  let all = null
+  try { all = JSON.parse(localStorage.getItem(YT_KEY)) } catch { /* storage blocked */ }
+  all ||= {}
+  for (const k of Object.keys(all)) if (!(all[k]?.at > Date.now() - YT_KEEP)) delete all[k]
+  return all
+}
+const ytSave = (key, tracks) => {
+  const all = ytSaved()
+  all[key] = { at: Date.now(), tracks }
+  const keys = Object.keys(all).sort((a, b) => all[a].at - all[b].at)
+  keys.slice(0, Math.max(0, keys.length - 40)).forEach((k) => delete all[k])
+  try { localStorage.setItem(YT_KEY, JSON.stringify(all)) } catch { /* full or blocked */ }
+}
+function youtubeTracks(q, lang, profile, signal) {
   // English searches ranked as in the US, else from India they come back as Hindi songs (bug #30).
-  const d = await api(`youtube?${qs({ q, lang, region: lang === 'en' ? 'US' : region(profile) })}`, { signal })
-  return d.tracks
+  const path = `youtube?${qs({ q, lang, region: lang === 'en' ? 'US' : region(profile) })}`
+  if (ytCache.has(path)) return untilAbort(ytCache.get(path), signal)
+  const saved = ytSaved()[path]
+  if (saved?.at > Date.now() - YT_FRESH) { const p = Promise.resolve(saved.tracks); ytCache.set(path, p); return p }
+  const p = api(path).then((d) => { if (d.tracks?.length) ytSave(path, d.tracks); return d.tracks || [] }, (err) => {
+    if (saved) return saved.tracks
+    throw err
+  })
+  ytCache.set(path, p)
+  p.catch(() => ytCache.delete(path))
+  return untilAbort(p, signal)
 }
 
 /** Spotify mix: its queries in order, until there are enough songs (each query = 2 requests of 10). */
@@ -167,14 +196,52 @@ export function forYouMix(profile, service) {
   return { id: `foryou:${service}`, kind: service, forYou: true, name: 'For you', artists, q: `${artists.join('|')}|${profile.moodWords}` }
 }
 
+// Time budget (bug #42/#43): a mix shows within ~4 s with what has come back by then; with fewer than ENOUGH
+// songs it waits up to GRACE more for the quick searches. Late searches carry on into the caches, so the next
+// load (or Refresh) has them at once.
+const BUDGET = 4000
+const GRACE = 2500
+const ENOUGH = 10
+const MATCHES = 8 // YouTube picks matched on Spotify per mix: one call each, so kept few (bug #41/#43)
+/** p's value, or `late` if it isn't back by the deadline `by`; `onLate` is told so the result isn't kept. */
+const soon = (p, by, late, onLate) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => { onLate?.(); resolve(late) }, Math.max(0, by - Date.now()))
+  p.then((v) => { clearTimeout(t); resolve(v) }, (err) => { clearTimeout(t); reject(err) })
+})
+const isAbort = (err) => err?.kind === 'aborted' || err?.name === 'AbortError'
+/**
+ * Last resort when neither Spotify nor YouTube gave this card enough (Spotify busy, a YouTube search with no
+ * songs): the listener's liked songs on this service, then songs found by earlier searches on this device.
+ */
+function lastResort(list, mix, profile) {
+  if (list.length >= ENOUGH) return list
+  const earlier = []
+  try {
+    const sp = JSON.parse(localStorage.getItem('eutopia.spotify.search')) || {}
+    const yt = mix.kind === 'spotify' ? {} : ytSaved()
+    for (const e of [...Object.values(sp), ...Object.values(yt)].sort((a, b) => b.at - a.at)) earlier.push(...(e.tracks || []))
+  } catch { /* storage blocked */ }
+  const pool = merge(likedTracks(mix.kind), earlier.filter((t) => t.source === mix.kind && !NOT_ORIGINAL.test(t.title || '')))
+  const out = merge(list, rank(pool, { ...mix, id: `${mix.id}:last` }, profile, 20 - list.length))
+  if (out.length > list.length) out.standIn = true
+  return out
+}
+
+/** Marks a Spotify list that YouTube songs had to fill (the Music tab says so). */
+const standIn = (list) => { if (list.some((t) => t.source === 'youtube')) list.standIn = true; return list }
+const merge = (a, b) => { const seen = new Set(a.map((t) => t.id)); return [...a, ...b.filter((t) => !seen.has(t.id))] }
+
 const forYouCache = new Map()
-async function forYouTracks(mix, profile, signal) {
+async function forYouTracks(mix, profile, signal, by) {
   const key = `${mix.id}|${mix.q}|${Math.floor(Date.now() / 1800e3)}|${mix.shuffle || 0}`
   if (forYouCache.has(key)) return forYouCache.get(key)
-  let failed = false // a refused search (Spotify busy, bug #41): don't keep the thin result for half an hour
-  const searches = mix.artists.map((a) => (mix.kind === 'spotify'
+  let partial = false // a search refused (Spotify busy, bug #41) or late: don't keep the thin result for half an hour
+  const thin = () => { partial = true }
+  // The listener's artists and the English half are fetched side by side, not one after the other.
+  const englishP = englishFor(mix, profile, signal, by, thin)
+  const searches = mix.artists.map((a) => soon((mix.kind === 'spotify'
     ? searchSpotify(`artist:"${a}"`, { pages: 2, signal })
-    : youtubeTracks(`${a} ${profile.moodWords} songs`, undefined, profile, signal)).catch((err) => { if (err.kind === 'aborted' || err.name === 'AbortError') throw err; failed = true; return [] }))
+    : youtubeTracks(`${a} ${profile.moodWords} songs`, undefined, profile, signal)), by + GRACE, [], thin).catch((err) => { if (isAbort(err)) throw err; thin(); return [] }))
   const found = (await Promise.all(searches)).flat().filter((t) => !NOT_ORIGINAL.test(t.title))
   const liked = likedForNow(profile.bucket, 3).filter((t) => t.source === mix.kind)
   const seen = new Set()
@@ -183,26 +250,43 @@ async function forYouTracks(mix, profile, signal) {
   const out = rank(singles.length >= MIN ? singles : all, mix, profile, 20).map((t) => ({ ...t, discovery: false }))
   // Liked songs that suit this weather go first in their half.
   const lovedFirst = [...out.filter((t) => liked.some((l) => l.id === t.id)), ...out.filter((t) => !liked.some((l) => l.id === t.id))]
-  const blended = await withEnglish(lovedFirst, mix, profile, signal)
-  if (!failed) forYouCache.set(key, blended)
+  // Too little of their own to go on (few artists, or searches refused): the weather's first mix tops it up,
+  // fetched now, alongside the English half.
+  let extra = []
+  const fallback = out.length < MIN && (mix.kind === 'spotify' ? profile.spotifyMixes : profile.ytMixes)[0]
+  if (fallback) {
+    thin()
+    extra = await soon(fetchMix(fallback, profile, { signal }), by + GRACE, []).catch((err) => { if (isAbort(err)) throw err; return [] })
+  }
+  const english = await englishP
+  let blended = merge(withEnglish(lovedFirst, english.tracks, mix, profile), extra)
+  if (extra.standIn) standIn(blended)
+  // Spotify refused nearly everything (busy): the YouTube versions of the same picks stand in rather than an
+  // empty list (rows show their YouTube badge and play in the YouTube player).
+  if (blended.length < ENOUGH) blended = standIn(merge(blended, rank(english.yt, { ...mix, id: `${mix.id}:yt` }, profile, 20)))
+  blended = lastResort(blended, mix, profile)
+  if (!blended.length) throw new ApiError('rate-limit', 'Spotify is busy. Try again in a moment.')
+  if (!partial) forYouCache.set(key, blended)
   return blended
 }
 
-/**
- * For you mixes in English songs (bug #32), not at random: they come from the same weather × time × place mood
- * search (so the same rhythm), ranked by the same rules, and are laid out English, English, then the listener's
- * own songs and English taking turns — never an English song dropped between two unrelated ones.
- */
-async function withEnglish(main, mix, profile, signal) {
-  if (!profile.enQ) return main
-  let en = []
+/** The English songs for a For you mix: the same weather × time × place mood search (bug #32). */
+async function englishFor(mix, profile, signal, by, onLate) {
+  if (!profile.enQ) return { tracks: [], yt: [] }
   try {
-    en = mix.kind === 'spotify'
-      ? await spotifyFromYoutube(profile.enQ, 'en', profile, signal)
-      : (await youtubeTracks(profile.enQ, 'en', profile, signal)).filter((t) => !NOT_ORIGINAL.test(t.title))
-  } catch (err) { if (err.kind === 'aborted' || err.name === 'AbortError') throw err }
+    if (mix.kind === 'spotify') return await spotifyFromYoutube(profile.enQ, 'en', profile, signal, by, onLate)
+    return { tracks: (await soon(youtubeTracks(profile.enQ, 'en', profile, signal), by, [], onLate)).filter((t) => !NOT_ORIGINAL.test(t.title)), yt: [] }
+  } catch (err) { if (isAbort(err)) throw err; onLate?.(); return { tracks: [], yt: [] } }
+}
+
+/**
+ * For you mixes in English songs (bug #32), not at random: ranked by the same rules, and laid out English,
+ * English, then the listener's own songs and English taking turns — never an English song dropped between two
+ * unrelated ones.
+ */
+function withEnglish(main, found, mix, profile) {
   const taken = new Set(main.map((t) => t.id))
-  en = rank(en.filter((t) => !taken.has(t.id)), { ...mix, id: `${mix.id}:en` }, profile, 10).map((t) => ({ ...t, lang: 'en', discovery: false }))
+  const en = rank(found.filter((t) => !taken.has(t.id)), { ...mix, id: `${mix.id}:en` }, profile, 10).map((t) => ({ ...t, lang: 'en', discovery: false }))
   if (!en.length) return main
   const out = [...en.splice(0, 2)]
   const rest = [...main]
@@ -217,16 +301,19 @@ async function withEnglish(main, mix, profile, signal) {
 const ytSongName = (t) => t.title.replace(/[([{][^)\]}]*[)\]}]/g, ' ').replace(/\b(official|music|video|lyrics?|audio|hd|4k|mv)\b/gi, ' ')
   .replace(/[|•–—-]+/g, ' ').replace(/\s+/g, ' ').trim()
 
-/** The YouTube search's songs, each matched to its Spotify track (bug #31). */
-async function spotifyFromYoutube(q, lang, profile, signal) {
-  const yt = (await youtubeTracks(q, lang, profile, signal)).filter((t) => !NOT_ORIGINAL.test(t.title)).slice(0, 12) // one Spotify call each: kept few (bug #41)
-  const hits = await Promise.all(yt.map((t) => {
+/**
+ * The YouTube search's songs, each matched to its Spotify track (bug #31), as many as are matched by `by`:
+ * { tracks: the Spotify matches, yt: the YouTube songs themselves (stand-ins when Spotify is busy) }.
+ */
+async function spotifyFromYoutube(q, lang, profile, signal, by = Date.now() + BUDGET, onLate) {
+  const yt = (await soon(youtubeTracks(q, lang, profile, signal), by, [], onLate)).filter((t) => !NOT_ORIGINAL.test(t.title))
+  const hits = await Promise.all(yt.slice(0, MATCHES).map((t) => {
     const name = ytSongName(t)
     const q2 = /\s/.test(name) ? name : `${name} ${mainArtist(t.artist)}`
-    return searchSpotify(q2, { pages: 1, signal }).then((r) => r[0] || null).catch((err) => { if (err.name === 'AbortError') throw err; return null })
+    return soon(searchSpotify(q2, { pages: 1, take: 1, signal }).then((r) => r[0] || null), by, null, onLate).catch((err) => { if (isAbort(err)) throw err; return null })
   }))
   const seen = new Set()
-  return hits.filter((t) => t && !INDIAN_MARK.test(`${t.title} ${t.artist}`) && !seen.has(t.id) && seen.add(t.id))
+  return { tracks: hits.filter((t) => t && !INDIAN_MARK.test(`${t.title} ${t.artist}`) && !seen.has(t.id) && seen.add(t.id)), yt }
 }
 
 const MIN = 13// songs every mix should offer (the YouTube mashup card excepted)
@@ -234,35 +321,50 @@ const NOT_ORIGINAL = /lo-?fi|slowed|reverb|8d audio|sped up/i
 
 export async function fetchMix(mix, profile, { signal, shuffle = 0 } = {}) {
   if (shuffle) mix = { ...mix, shuffle }
-  if (mix.forYou) {
-    const mine = await forYouTracks(mix, profile, signal)
-    if (mine.length >= MIN) return mine
-    // Too little to go on (or searches unavailable): top up with the weather's own first mix.
-    const fallback = (mix.kind === 'spotify' ? profile.spotifyMixes : profile.ytMixes)[0]
-    if (!fallback) return mine
-    const extra = await fetchMix(fallback, profile, { signal })
-    const seen = new Set(mine.map((t) => t.id))
-    return [...mine, ...extra.filter((t) => !seen.has(t.id))]
-  }
+  const by = Date.now() + BUDGET
+  if (mix.forYou) return forYouTracks(mix, profile, signal, by)
   if (mix.kind === 'spotify' && mix.ytQ) {
-    const found = await spotifyFromYoutube(mix.ytQ, mix.lang, profile, signal).catch((err) => { if (err.name === 'AbortError' || err.kind === 'aborted') throw err; return [] })
-    if (found.length < MIN) {
-      const seen = new Set(found.map((t) => t.id))
-      found.push(...(await spotifyMixTracks(mix, signal)).filter((t) => !seen.has(t.id)))
-    }
-    return rank(found, mix, profile)
+    // Spotify's own search for the mix goes out at once alongside (one quick search), so the card has songs
+    // even when matching the YouTube picks is slow or Spotify refuses some of it.
+    const directP = spotifyMixTracks(mix, signal).catch((err) => { if (isAbort(err)) throw err; return [] })
+    directP.catch(() => {})
+    const { tracks, yt } = await spotifyFromYoutube(mix.ytQ, mix.lang, profile, signal, by).catch((err) => { if (isAbort(err)) throw err; return { tracks: [], yt: [] } })
+    let found = tracks
+    if (found.length < MIN) found = merge(found, await soon(directP, found.length >= ENOUGH ? Date.now() : by + GRACE, []))
+    const out = rank(found, mix, profile)
+    // Spotify refused nearly everything (busy): the YouTube versions of the same picks stand in (bug #43).
+    if (out.length >= ENOUGH) return out
+    let filled = merge(out, rank(yt, { ...mix, id: `${mix.id}:yt` }, profile, 20 - out.length))
+    if (filled.length < ENOUGH && mix.standInQ) filled = merge(filled, rank(await soon(youtubeTracks(mix.standInQ, mix.lang, profile, signal), Date.now() + 2500, []).catch((err) => { if (isAbort(err)) throw err; return [] }), { ...mix, id: `${mix.id}:yt2` }, profile, 20 - filled.length))
+    return lastResort(standIn(filled), mix, profile)
   }
-  if (mix.kind === 'spotify') return rank(await spotifyMixTracks(mix, signal), mix, profile)
+  if (mix.kind === 'spotify') {
+    let refused = null
+    const out = rank(await soon(spotifyMixTracks(mix, signal), by + GRACE, []).catch((err) => { if (isAbort(err)) throw err; refused = err; return [] }), mix, profile)
+    if (out.length >= ENOUGH || !mix.standInQ) { if (!out.length && refused) throw refused; return out }
+    // Spotify busy (bug #44): this card's YouTube search stands in (one cached server call, no Spotify calls).
+    const yt = await soon(youtubeTracks(mix.standInQ, mix.lang, profile, signal), Date.now() + BUDGET, []).catch((err) => { if (isAbort(err)) throw err; return [] })
+    const all = merge(out, rank(yt.filter((t) => !NOT_ORIGINAL.test(t.title)), { ...mix, id: `${mix.id}:yt` }, profile, 20 - out.length))
+    const last = lastResort(standIn(all), mix, profile)
+    if (!last.length) throw refused || new ApiError('rate-limit', 'Spotify is busy. Try again in a moment.')
+    return last
+  }
   // Original songs and mashups only: no lo-fi / slowed+reverb remakes (bug #25), no "best of" medleys.
-  let tracks = (await youtubeTracks(mix.q, mix.lang, profile, signal)).filter((t) => !NOT_ORIGINAL.test(t.title))
+  const ytOk = (err) => { if (isAbort(err)) throw err; return [] }
+  const clean = (list) => list.filter((t) => !NOT_ORIGINAL.test(t.title))
+  let tracks = clean(await youtubeTracks(mix.q, mix.lang, profile, signal).catch(ytOk))
   if (!mix.mashup && tracks.length < MIN && mix.q) {
     // Too few left after the filters: one more search with looser wording, merged in (bug #28).
-    const more = await youtubeTracks(mix.q.replace(/ songs?$/, '') + ' hit songs', mix.lang, profile, signal).catch(() => [])
-    const seen = new Set(tracks.map((t) => t.id))
-    tracks = tracks.concat(more.filter((t) => !seen.has(t.id) && !NOT_ORIGINAL.test(t.title)))
+    tracks = merge(tracks, clean(await youtubeTracks(mix.q.replace(/ songs?$/, '') + ' hit songs', mix.lang, profile, signal).catch(ytOk)))
+  }
+  if (tracks.length < ENOUGH && mix.standInQ) {
+    // Still nothing (YouTube has no single songs for this wording, bug #46): the language's hit songs.
+    tracks = merge(tracks, clean(await youtubeTracks(mix.standInQ, mix.lang, profile, signal).catch(ytOk)))
   }
   const singles = mix.mashup ? tracks : tracks.filter((t) => !/medley|songs of|best .*songs|covers\b/i.test(t.title))
-  return rank(singles.length >= MIN ? singles : tracks, mix, profile)
+  const out = lastResort(rank(singles.length >= MIN ? singles : tracks, mix, profile), mix, profile)
+  if (!out.length) throw new ApiError('unavailable', 'YouTube found no songs for this mix right now. Try another mix or a search.')
+  return out
 }
 
 /** Free search on the active service. */
