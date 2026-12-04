@@ -73,7 +73,23 @@ export function toggleLike(bucket, track) {
     if (ids.length > MAX_LIKED) ids.sort((a, b) => (state.liked[a].at || 0) - (state.liked[b].at || 0)).slice(0, ids.length - MAX_LIKED).forEach((id) => delete state.liked[id])
   } else delete state.liked[track.id]
   apply(bucket || '*', track, liked ? 2 : -2)
+  likesChanged()
   return liked
+}
+
+// Listeners for the Liked songs list (a like/unlike here, or likes arriving from the account).
+const likeSubs = new Set()
+export function onLikesChanged(fn) { likeSubs.add(fn); return () => likeSubs.delete(fn) }
+function likesChanged() { likeSubs.forEach((fn) => { try { fn() } catch { /* keep notifying */ } }) }
+
+const likedAsTrack = (id, l) => ({ id, ...l, tags: [], videoId: l.source === 'youtube' ? id.replace(/^yt:/, '') : undefined })
+
+/** The Liked songs playlist for one service ('youtube' | 'spotify'), newest like first, ready to play. */
+export function likedTracks(source) {
+  return Object.entries(state.liked)
+    .filter(([id, l]) => id && l.source === source && (source !== 'spotify' || l.uri))
+    .sort((a, b) => (b[1].at || 0) - (a[1].at || 0))
+    .map(([id, l]) => likedAsTrack(id, l))
 }
 
 /** Situations that share the weather or the time of day with `bucket` ("rain:evening" ↔ "rain:night", "cloud:evening"). */
@@ -110,7 +126,12 @@ export function tasteScore(bucket, track) {
 
 // Artists the listener follows elsewhere (their Spotify top artists): a gentle boost in ranking.
 let external = new Set()
-export const setExternalArtists = (names = []) => { external = new Set(names.map((n) => n.toLowerCase())) }
+// Top artists replace the list; artists from the listener's own playlists are added to it (this session).
+const fromPlaylists = new Set()
+export const setExternalArtists = (names = []) => { external = new Set([...names.map((n) => n.toLowerCase()), ...fromPlaylists]) }
+export const addExternalArtists = (names = []) => {
+  for (const n of names) { if (n) { fromPlaylists.add(n.toLowerCase()); external.add(n.toLowerCase()) } }
+}
 export const externalArtists = () => [...external]
 
 // Which mixes a listener actually plays from, per situation (and in similar ones), to order the mix cards.
@@ -148,7 +169,7 @@ export function topArtists(bucket, k = 3, min = 1.5) {
 /** Liked songs that can be played again, best for this situation first. */
 export function likedForNow(bucket, k = 3) {
   return Object.entries(state.liked).filter(([id, l]) => l.source && (l.source !== 'spotify' || l.uri) && id)
-    .map(([id, l]) => ({ id, ...l, tags: [], videoId: l.source === 'youtube' ? id.replace(/^yt:/, '') : undefined }))
+    .map(([id, l]) => likedAsTrack(id, l))
     .map((t) => ({ t, s: tasteScore(bucket, t) + (t.bucket === bucket ? 1 : 0) }))
     .filter((x) => recentPenalty(x.t.id) < 1)
     .sort((a, b) => b.s - a.s).slice(0, k).map((x) => x.t)
@@ -185,6 +206,7 @@ function recentPenalty(id) {
 export function mergeLikes(cloud) {
   state.liked = { ...state.liked, ...(cloud || {}) }
   save(KEY, state, { from: 'cloud' })
+  likesChanged()
   return state.liked
 }
 export const likedSongs = () => state.liked
@@ -208,4 +230,4 @@ export function mergeTaste(cloud) {
   save(KEY, state, { from: 'cloud' })
 }
 
-export function resetTaste() { state = { buckets: {}, liked: {}, recent: {} }; save(KEY, state) }
+export function resetTaste() { state = { buckets: {}, liked: {}, recent: {} }; save(KEY, state); likesChanged() }

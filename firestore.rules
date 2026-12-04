@@ -21,7 +21,7 @@ service cloud.firestore {
       allow create, update: if isOwner(uid)
         && request.resource.data.keys().hasOnly([
           'settings', 'favourites', 'musicLangs', 'musicService', 'liked', 'taste', 'updatedAt',
-          'email', 'name', 'provider', 'createdAt', 'lastSeen', 'termsVersion', 'acceptedTermsAt'
+          'email', 'name', 'provider', 'createdAt', 'lastSeen', 'termsVersion', 'acceptedTermsAt', 'ageConfirmedAt'
         ]);
 
       match /days/{day} {

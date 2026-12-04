@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { Maximize2, Minimize2, Play, X } from 'lucide-react'
 import { load, save } from '../utils/storage.js'
 import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
-  browserPlaybackSupported, connectPlay, loadSpotifySdk, pickConnectDevice, spotifyPause, spotifyPlay, spotifyResume,
-  spotifySeek, spotifyState, spotifyToken, spotifyVolume,
+  apiTrack, browserPlaybackSupported, connectPlay, loadSpotifySdk, openSpotifyApp, pickConnectDevice, sdkTrack, spotifyNext, spotifyPause,
+  spotifyPrevious, spotifyResume, spotifySeek, spotifyStart, spotifyState, spotifyToken, spotifyVolume, waitForSpotifyDevice, wakeSpotifyApp,
 } from '../services/spotify.js'
 
 // App-wide player so music keeps playing across views. Two engines behind one queue:
@@ -31,7 +31,13 @@ function loadYouTubeApi() {
   return ytApi
 }
 
-const YT_ERRORS = { 2: 'bad video id', 5: 'HTML5 error', 100: 'video removed', 101: 'embedding disabled', 150: 'embedding disabled' }
+/** The Web Playback SDK's state, in the shape onSpotifyState reads. */
+const fromSdk = (st) => ({
+  uri: st.track_window?.current_track?.uri, paused: st.paused, position: st.position, duration: st.duration,
+  track: sdkTrack(st.track_window?.current_track), context: st.context?.uri || null,
+})
+
+const YT_ERRORS ={ 2: 'bad video id', 5: 'HTML5 error', 100: 'video removed', 101: 'embedding disabled', 150: 'embedding disabled' }
 
 export function PlayerProvider({ children }) {
   const ytHostRef = useRef(null)
@@ -44,6 +50,8 @@ export function PlayerProvider({ children }) {
   const [progress, setProgress] = useState({ time: 0, duration: 0 })
   const [volume, setVolumeState] = useState(() => load('volume', 0.8))
   const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null) // neutral status, e.g. "Opening Spotify…"
+  const playRunRef = useRef(0)
   const [spotifyBlocked, setSpotifyBlocked] = useState(false) // account can't play (not Premium / not allowed)
   const [connectVolume, setConnectVolume] = useState(true) // the phone's Spotify app accepts remote volume
   const volumeTimerRef = useRef(null)
@@ -57,6 +65,17 @@ export function PlayerProvider({ children }) {
   const listenRef = useRef(null) // { track, max, duration, done }
   const volumeRef = useRef(volume)
   volumeRef.current = volume
+  // YouTube dock size. Minimized while a video plays = a small tile at YouTube's minimum player size (the
+  // video must stay visible while it plays); minimized while paused or ended = a slim bar.
+  const [ytMin, setYtMinState] = useState(() => load('ytDockMin', false))
+  const setYtMin = useCallback((v) => { setYtMinState(v); save('ytDockMin', v) }, [])
+  const [ytIdle, setYtIdle] = useState(false) // YouTube video paused or ended (not loading, not playing)
+  // A Spotify playlist playing in EUTOPIA: { id, uri, name, image, mode }. mode 'context' = Spotify plays the
+  // whole playlist and we follow it (next/previous go through Spotify; songs we hadn't listed are added as they
+  // come); mode 'list' = our own list of its songs (shuffle, Liked Songs), played like any mix.
+  const ctxRef = useRef(null)
+  const [context, setContext] = useState(null)
+  const setCtx = (c) => { ctxRef.current = c; setContext(c) }
 
   const track = queue[index] || null
   const engine = track?.source === 'spotify' ? 'spotify' : track ? 'youtube' : null
@@ -101,6 +120,7 @@ export function PlayerProvider({ children }) {
           onReady: (e) => { ytRef.current = e.target; e.target.setVolume(volumeRef.current * 100); resolve(e.target) },
           onStateChange: (e) => {
             if (engineRef.current !== 'youtube') return
+            setYtIdle(e.data === 2 || e.data === 0)
             if (e.data === 1) setPlaying(true)
             else if (e.data === 2) setPlaying(false)
             else if (e.data === 0) onEndedRef.current()
@@ -109,6 +129,7 @@ export function PlayerProvider({ children }) {
             if (engineRef.current !== 'youtube') return
             if (listenRef.current) listenRef.current.failed = true
             setPlaying(false)
+            setYtIdle(false) // keep the error visible in the tile until the next song starts
             setError(`This song can't play outside YouTube (${YT_ERRORS[e.data] || 'error'}). Skipping…`)
             setTimeout(() => nextRef.current(), 1800)
           },
@@ -130,8 +151,29 @@ export function PlayerProvider({ children }) {
   // Follow Spotify's own state: progress, play/pause, and its advance to the next queued song.
   const onSpotifyState = useCallback((s) => {
     if (engineRef.current !== 'spotify' || !s) return
-    const q = queueRef.current
-    const at = q.findIndex((t) => t.uri === s.uri)
+    // Starting a whole playlist: until Spotify reports it, its state still describes what played before.
+    if (ctxRef.current?.mode === 'context' && s.context && s.context !== ctxRef.current.uri) return
+    let q = queueRef.current
+    let at = q.findIndex((t) => t.uri === s.uri)
+    // Spotify may play a market-specific copy of a song (another id): match it by title and artist.
+    if (at < 0 && s.track) at = q.findIndex((t) => t.title === s.track.title && t.artist === s.track.artist)
+    // Playing a whole playlist: a song we hadn't listed (someone else's playlist, or past what we loaded).
+    // Only once Spotify reports this playlist as what it plays, so the song from before can't slip in.
+    const ctx = ctxRef.current
+    if (at < 0 && ctx?.mode === 'context' && s.track && s.context === ctx.uri) {
+      const i = indexRef.current
+      if (q[i]?.placeholder) {
+        q = q.map((t, k) => (k === i ? s.track : t))
+        at = i
+        listenRef.current = null
+        beginListen(s.track)
+      } else {
+        q = [...q, s.track]
+        at = q.length - 1
+      }
+      queueRef.current = q
+      setQueue(q)
+    }
     if (at >= 0 && at !== indexRef.current) {
       const L = listenRef.current
       if (L && !L.done && at === indexRef.current + 1) finishListen(L)
@@ -157,9 +199,7 @@ export function PlayerProvider({ children }) {
       const timer = setTimeout(() => reject(new Error('The Spotify player did not start.')), 12000)
       player.addListener('ready', ({ device_id: id }) => { clearTimeout(timer); sp.deviceId = id; resolve(id) })
       player.addListener('not_ready', () => { sp.deviceId = null })
-      player.addListener('player_state_changed', (st) => st && onSpotifyStateRef.current({
-        uri: st.track_window?.current_track?.uri, paused: st.paused, position: st.position, duration: st.duration,
-      }))
+      player.addListener('player_state_changed', (st) => st && onSpotifyStateRef.current(fromSdk(st)))
       const fail = (reason) => ({ message }) => { clearTimeout(timer); sp.ready = null; spotifyFailedRef.current({ message, reason }); reject(new Error(message)) }
       player.addListener('account_error', fail('PREMIUM_REQUIRED'))
       player.addListener('authentication_error', fail('AUTH'))
@@ -171,51 +211,113 @@ export function PlayerProvider({ children }) {
     return sp.ready
   }, [])
 
+  /** Starts Spotify on `what` (track URIs, or { context, offsetUri } for a whole playlist). Call inside the tap. */
+  const startSpotify = useCallback((what, appUri) => {
+    ytRef.current?.pauseVideo?.()
+    engineRef.current = 'spotify'
+    spRef.current.player?.activateElement?.() // inside the tap, so the browser allows sound
+    const sp = spRef.current
+    if (browserPlaybackSupported()) { ensureSpotify().then((id) => spotifyStart(id, what)).catch(spotifyFailed); return }
+    // Phones: the Spotify app plays. connectPlay wakes it if it's asleep in the background; if it isn't
+    // running at all (not in the device list), start it on this song/playlist and play once it comes online.
+    sp.mode = 'connect'
+    const run = ++playRunRef.current // a newer tap wins over this one
+    const current = () => run === playRunRef.current
+    connectPlay(what)
+      .catch((err) => {
+        if (err?.reason !== 'NO_ACTIVE_DEVICE' || !current()) throw err
+        // Android app: start Spotify hidden in the background, no screen switch. Website, or if Spotify
+        // refuses: open the Spotify app as before.
+        setNotice('Starting Spotify…')
+        return wakeSpotifyApp(appUri)
+          .then(() => waitForSpotifyDevice({ timeout: 15000 }))
+          .catch((e) => {
+            if (!current()) throw e
+            setNotice('Opening Spotify…')
+            openSpotifyApp(appUri)
+            return waitForSpotifyDevice()
+          })
+          .then(() => (current() ? connectPlay(what) : null))
+      })
+      .then((d) => {
+        if (!d || !current()) return
+        setNotice(null)
+        sp.deviceId = d.id
+        setConnectVolume(d.supports_volume !== false)
+      })
+      .catch((err) => {
+        if (!current()) return
+        setNotice(null)
+        if (err?.status === 404) sp.deviceId = null
+        spotifyFailed(err)
+      })
+  }, [ensureSpotify, spotifyFailed])
+
   const startAt = useCallback((i, list = queueRef.current) => {
     const t = list[i]
     if (!t) return
     settleListen()
     setError(null)
+    setNotice(null)
+    playRunRef.current++ // cancels a Spotify launch still waiting for an earlier song
     setIndex(i)
     setProgress({ time: 0, duration: 0 })
-    beginListen(t)
+    if (!t.placeholder) beginListen(t)
     if (t.source === 'spotify') {
-      ytRef.current?.pauseVideo?.()
-      engineRef.current = 'spotify'
-      spRef.current.player?.activateElement?.() // inside the tap, so the browser allows sound
-      const uris = list.slice(i).filter((x) => x.source === 'spotify').map((x) => x.uri)
-      const sp = spRef.current
-      if (browserPlaybackSupported()) ensureSpotify().then((id) => spotifyPlay(id, uris)).catch(spotifyFailed)
+      const ctx = ctxRef.current
+      if (ctx?.mode === 'context') startSpotify({ context: ctx.uri, offsetUri: t.placeholder ? null : t.uri }, ctx.uri)
       else {
-        // Phones: the Spotify app plays. connectPlay wakes it if it's asleep in the background.
-        sp.mode = 'connect'
-        connectPlay(uris).then((d) => {
-          sp.deviceId = d.id
-          setConnectVolume(d.supports_volume !== false)
-        }).catch((err) => { if (err?.status === 404) sp.deviceId = null; spotifyFailed(err) })
+        const uris = list.slice(i).filter((x) => x.source === 'spotify' && x.uri).map((x) => x.uri)
+        startSpotify(uris, uris[0])
       }
     } else {
       const sp = spRef.current
       if (engineRef.current === 'spotify' && sp.deviceId) (sp.mode === 'sdk' ? sp.player?.pause() : spotifyPause(sp.deviceId))?.catch?.(() => {})
       engineRef.current = 'youtube'
+      setYtIdle(false) // a song is loading: show the player, never start one inside the folded bar
       // Called inside the tap handler when the player already exists, so mobile browsers allow sound.
       if (ytRef.current) ytRef.current.loadVideoById(t.videoId)
       else ensureYouTube().then((p) => p.loadVideoById(t.videoId)).catch(() => setError('The YouTube player could not load.'))
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ensureYouTube, ensureSpotify, settleListen, spotifyFailed])
+  }, [ensureYouTube, startSpotify, settleListen])
 
   const playTrack = useCallback((t, list, { bucket } = {}) => {
     const q = list || [t]
     if (bucket) bucketRef.current = bucket
+    setCtx(null)
     setQueue(q)
     startAt(Math.max(0, q.findIndex((x) => x.id === t.id)), q)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startAt])
+
+  /**
+   * Plays a Spotify playlist in EUTOPIA's player. `tracks` = its songs when we could list them (empty for
+   * someone else's playlist: Spotify then plays it and each song appears as it starts); `start` = the song to
+   * begin with; mode 'context' plays the whole playlist through Spotify, 'list' plays our list (shuffle).
+   */
+  const playPlaylist = useCallback(({ playlist, tracks = [], start = null, mode = 'context', bucket }) => {
+    if (bucket) bucketRef.current = bucket
+    setCtx({ id: playlist.id, uri: playlist.uri, name: playlist.name, image: playlist.image || '', mode })
+    const q = tracks.length ? tracks : [{
+      id: `ctx:${playlist.id}`, placeholder: true, source: 'spotify', uri: null, title: playlist.name,
+      artist: 'Starting the playlist…', album: '', artwork: playlist.image || '', artworkSmall: playlist.image || '', duration: 0, tags: [],
+    }]
+    setQueue(q)
+    queueRef.current = q
+    startAt(Math.max(0, start ? q.findIndex((x) => x.id === start.id) : 0), q)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startAt])
 
   const toggle = useCallback(() => {
     if (engineRef.current === 'spotify') {
       const sp = spRef.current
-      if (!sp.deviceId) return
+      if (!sp.deviceId) {
+        // Phones: the last start failed (no Spotify app found), so play means "try this song again",
+        // which launches Spotify if needed.
+        if (sp.mode === 'connect' && !playingRef.current) startAt(indexRef.current)
+        return
+      }
       if (sp.mode === 'sdk') { sp.player?.togglePlay(); return }
       const was = playingRef.current
       setPlaying(!was)
@@ -234,13 +336,33 @@ export function PlayerProvider({ children }) {
     const p = ytRef.current
     if (!p) return
     if (p.getPlayerState?.() === 1) p.pauseVideo()
-    else p.playVideo()
+    else { setYtIdle(false); p.playVideo() } // unfold the bar first: the video is visible whenever it plays
   }, [spotifyFailed, startAt])
 
+  // A whole playlist playing through Spotify: Spotify knows what comes next (and its own shuffle/repeat), so
+  // next/previous go to Spotify and the state poll moves our player along.
+  const spotifySkip = useCallback((dir) => {
+    const sp = spRef.current
+    if (!sp.deviceId) { if (sp.mode === 'connect' && !playingRef.current) startAt(indexRef.current); return }
+    if (sp.mode === 'sdk') { (dir === 'next' ? sp.player?.nextTrack() : sp.player?.previousTrack())?.catch?.(() => {}); return }
+    ;(dir === 'next' ? spotifyNext(sp.deviceId) : spotifyPrevious(sp.deviceId)).then(() => setTimeout(() => {
+      spotifyState().then((st) => st?.item && onSpotifyStateRef.current({
+        uri: st.item.uri, paused: !st.is_playing, position: st.progress_ms || 0, duration: st.item.duration_ms || 0,
+        track: apiTrack(st.item), context: st.context?.uri || null,
+      })).catch(() => {})
+    }, 700)).catch((err) => {
+      if (err?.status === 404) { sp.deviceId = null; return }
+      spotifyFailed(err)
+    })
+  }, [startAt, spotifyFailed])
+  const inContext = () => engineRef.current === 'spotify' && ctxRef.current?.mode === 'context'
+
   const next = useCallback(() => {
+    if (inContext()) { spotifySkip('next'); return }
     const q = queueRef.current
     if (q.length) startAt((indexRef.current + 1) % q.length)
-  }, [startAt])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startAt, spotifySkip])
   const nextRef = useRef(next)
   nextRef.current = next
 
@@ -263,15 +385,20 @@ export function PlayerProvider({ children }) {
     if (!q.length) return
     const now = engineRef.current === 'spotify' ? progressRef.current.time : ytRef.current?.getCurrentTime?.() || 0
     if (now > 3) { seek(0.0001); return }
+    if (inContext()) { spotifySkip('previous'); return }
     startAt((indexRef.current - 1 + q.length) % q.length)
-  }, [startAt, seek])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startAt, seek, spotifySkip])
 
   const stop = useCallback(() => {
     settleListen()
     const sp = spRef.current
     if (engineRef.current === 'spotify' && sp.deviceId) (sp.mode === 'sdk' ? sp.player?.pause() : spotifyPause(sp.deviceId))?.catch?.(() => {})
     ytRef.current?.stopVideo?.()
-    setQueue([]); setIndex(-1); setPlaying(false); setError(null)
+    playRunRef.current++
+    setCtx(null)
+    setQueue([]); setIndex(-1); setPlaying(false); setError(null); setNotice(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settleListen])
 
   const onEnded = useCallback(() => {
@@ -320,9 +447,7 @@ export function PlayerProvider({ children }) {
         const p = ytRef.current
         if (p?.getCurrentTime) noteTime(p.getCurrentTime(), p.getDuration())
       } else if (!connect) {
-        sp.player?.getCurrentState().then((st) => st && onSpotifyStateRef.current({
-          uri: st.track_window?.current_track?.uri, paused: st.paused, position: st.position, duration: st.duration,
-        }))
+        sp.player?.getCurrentState().then((st) => st && onSpotifyStateRef.current(fromSdk(st)))
       } else if (document.visibilityState === 'visible') {
         spotifyState().then((st) => {
           // Follow the app's current id (Android restarts it under a new one) and what it allows.
@@ -330,6 +455,7 @@ export function PlayerProvider({ children }) {
           return st
         }).then((st) => st?.item && onSpotifyStateRef.current({
           uri: st.item.uri, paused: !st.is_playing, position: st.progress_ms || 0, duration: st.item.duration_ms || 0,
+          track: apiTrack(st.item), context: st.context?.uri || null,
         })).catch(() => {})
       }
     }
@@ -358,21 +484,38 @@ export function PlayerProvider({ children }) {
   useEffect(() => () => { spRef.current.player?.disconnect?.() }, [])
 
   const value = useMemo(() => ({
-    track, queue, index, playing, progress, volume, error, bucket: bucketRef.current, spotifyBlocked,
+    track, queue, index, playing, progress, volume, error, notice, bucket: bucketRef.current, spotifyBlocked,
+    context, // the Spotify playlist playing, if any: { id, uri, name, image, mode }
     // false while the phone's Spotify app plays and won't take remote volume (its hardware buttons do)
     volumeControl: engine !== 'spotify' || spRef.current.mode !== 'connect' || connectVolume,
-    playTrack, toggle, next, prev, seek, setVolume, stop, prepareYouTube: ensureYouTube,
+    playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, prepareYouTube: ensureYouTube,
     clearSpotifyBlock: () => setSpotifyBlocked(false),
-  }), [track, queue, index, playing, progress, volume, error, spotifyBlocked, connectVolume, engine, playTrack, toggle, next, prev, seek, setVolume, stop, ensureYouTube])
+  }), [track, queue, index, playing, progress, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube])
 
   return (
     <PlayerContext.Provider value={value}>
       {children}
-      {/* Persistent YouTube dock: visible whenever a YouTube song is loaded, on every view. */}
-      <div className={`yt-dock glass-strong${isYouTube ? ' show' : ''}`} aria-hidden={!isYouTube} role="region" aria-label="YouTube player">
+      {/* Persistent YouTube dock: visible whenever a YouTube song is loaded, on every view. Full size, a small
+          tile (minimized while playing) or a slim bar (minimized while paused). The iframe is never removed or
+          moved, which would reload it and stop the song. */}
+      <div
+        className={`yt-dock glass-strong${isYouTube ? ' show' : ''}${ytMin ? ' min' : ''}${ytMin && ytIdle && !playing ? ' bar' : ''}`}
+        aria-hidden={!isYouTube} role="region" aria-label="YouTube player"
+      >
         <div className="yt-dock-head">
-          <span>{isYouTube ? track.title : ''}</span>
-          <button type="button" className="icon-btn" onClick={stop} aria-label="Close YouTube player" tabIndex={isYouTube ? 0 : -1}><X size={15} /></button>
+          {ytMin && ytIdle && !playing && (
+            <button type="button" className="icon-btn yt-bar-play" onClick={toggle} aria-label={`Play ${isYouTube ? track.title : ''}`} tabIndex={isYouTube ? 0 : -1}>
+              <Play size={15} />
+            </button>
+          )}
+          <span title={isYouTube ? `${track.title} · ${track.artist}` : ''}>{isYouTube ? track.title : ''}</span>
+          <button
+            type="button" className="icon-btn" onClick={() => setYtMin(!ytMin)} tabIndex={isYouTube ? 0 : -1}
+            aria-label={ytMin ? 'Expand YouTube player' : 'Minimize YouTube player'} title={ytMin ? 'Expand' : 'Minimize'}
+          >
+            {ytMin ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+          </button>
+          <button type="button" className="icon-btn" onClick={stop} aria-label="Close YouTube player" title="Close" tabIndex={isYouTube ? 0 : -1}><X size={15} /></button>
         </div>
         <div className="yt-frame"><div ref={ytHostRef} /></div>
       </div>

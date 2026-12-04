@@ -212,7 +212,8 @@ p.empty { flex-direction: row; align-items: center; gap: 8px; }
 .badge-sim { padding: 3px 10px; border-radius: 999px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; background: #f5c451; color: #2a1d00; font-weight: 600; }
 
 /* ───────── Views ───────── */
-.view { display: grid; gap: 20px; }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.pl-section { min-width: 0; }
 .view-head { display: grid; gap: 8px; padding: 26px 4px 6px; text-shadow: 0 2px 24px rgba(0, 0, 20, 0.35); }
 .view-head h1 { font-family: var(--display); font-weight: 300; font-size: clamp(34px, 5vw, 56px); line-height: 1.08; letter-spacing: -0.02em; }
 .view-head > p:not(.eyebrow) { color: var(--text-2); font-size: 16px; max-width: 60ch; }
@@ -281,6 +282,8 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .mood h3 { font-family: var(--display); font-weight: 300; font-size: 26px; line-height: 1.15; }
 .mood p { color: var(--text-2); }
 .mood .btn { justify-self: start; margin-top: 6px; }
+.mood .panel-head { flex-wrap: wrap; }
+.mood-svc button { padding: 5px 12px; font-size: 12.5px; }
 .mood .mood-line { font-size: 17px; line-height: 1.45; color: var(--text); font-style: italic; }
 .mood .mood-because { display: flex; align-items: center; gap: 6px; margin-top: -4px; font-size: 12.5px; color: var(--accent); }
 .mood .mood-because svg { flex: none; }
@@ -317,6 +320,7 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .np-links a, .mix > a { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); text-decoration: none; }
 .np-links a:hover, .mix > a:hover { color: var(--text); text-decoration: underline; }
 .np-error { color: #ffc2c2; font-size: 13px; }
+.np-notice { color: var(--text-2); font-size: 13px; }
 .mixes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 .mix { display: grid; gap: 10px; padding: 16px 18px; border-radius: 18px; transition: border-color 0.25s, background-color 2.5s var(--ease); }
 .mix.active { border-color: var(--accent); }
@@ -371,6 +375,53 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .yt-dock-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .yt-frame { position: relative; aspect-ratio: 16 / 9; min-height: 200px; border-radius: 10px; overflow: hidden; background: #000; }
 .yt-frame iframe, .yt-frame > div { position: absolute; inset: 0; width: 100%; height: 100%; }
+.yt-dock-head .icon-btn { flex: none; }
+/* Minimized while playing: a 200 × 200 tile, YouTube's minimum player size (the video letterboxes inside). */
+.yt-dock.min { width: 212px; }
+.yt-dock.min .yt-frame { aspect-ratio: auto; width: 200px; height: 200px; min-height: 0; }
+/* Minimized while paused or ended: a slim bar; the iframe stays in place (hidden) so nothing reloads. */
+.yt-dock.bar { width: min(300px, calc(100vw - 24px)); padding: 4px 6px; border-radius: 14px; }
+.yt-dock.bar .yt-dock-head { padding: 0 0 0 2px; }
+.yt-dock.bar .yt-frame { height: 0; min-height: 0; aspect-ratio: auto; visibility: hidden; }
+.yt-bar-play { color: var(--accent); }
+/* Music tab (no mini player there): the dock sits lower. */
+html:has(.view.music) .yt-dock { bottom: 24px; }
+
+.row-like { flex: none; margin-right: 4px; color: var(--text-3); }
+.row-like:hover, .row-like:focus-visible { color: var(--text); }
+.row-like.on { color: #ff7a9a; }
+.mix-main.liked-mix svg { color: #ff7a9a; }
+.mix:has(.liked-mix) { background: linear-gradient(135deg, rgba(255, 122, 154, 0.14), rgba(255, 255, 255, 0.04)); }
+.mix-main.liked-mix small { color: var(--text-2); }
+.track-head-actions { flex: none; display: flex; gap: 8px; }
+.liked-empty { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.liked-empty > svg { color: #ff7a9a; }
+.liked-empty p { margin: 0; max-width: 44ch; }
+
+/* Your Spotify playlists: a horizontally scrolling row of covers. */
+.pl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pl-head .section-title { margin-bottom: 8px; }
+.pl-row { display: grid; grid-auto-flow: column; grid-auto-columns: 148px; gap: 14px; margin: 0; padding: 4px 4px 12px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.pl-row > li { scroll-snap-align: start; min-width: 0; }
+.pl-card { width: 100%; display: grid; gap: 4px; padding: 8px; border-radius: 16px; text-align: left; border: 1px solid transparent; transition: background-color 0.2s, border-color 0.2s; }
+.pl-card:hover, .pl-card:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.pl-card.active { border-color: var(--accent); background: rgba(255, 255, 255, 0.07); }
+.pl-cover { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); color: var(--text-3); margin-bottom: 4px; }
+.pl-cover img { width: 100%; height: 100%; object-fit: cover; }
+.pl-cover.liked { background: linear-gradient(135deg, #4b2bd6, #8fb6d9); color: #fff; }
+.pl-card strong { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-card small { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-card.playing small { color: var(--accent); }
+.pl-none { align-self: center; padding: 0 8px; white-space: nowrap; }
+.pl-reconnect { display: grid; gap: 10px; }
+.pl-reconnect .section-title, .pl-reconnect p { margin: 0; }
+.pl-whole { display: grid; gap: 12px; }
+.pl-whole-info { display: flex; align-items: center; gap: 14px; padding: 4px; }
+.pl-whole-info img, .pl-whole-info > svg { flex: none; width: 72px; height: 72px; border-radius: 10px; object-fit: cover; }
+.pl-whole-info p { margin: 0; max-width: 60ch; }
+@media (max-width: 640px) {
+  .pl-row { grid-auto-columns: 124px; gap: 10px; padding: 4px 2px 12px; }
+}
 
 .mini-player { position: fixed; z-index: 30; right: 24px; bottom: 24px; width: min(380px, calc(100vw - 32px)); display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 10px; border-radius: 18px; overflow: hidden; }
 .mini-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
@@ -478,6 +529,9 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
   main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
   .mini-player { right: 12px; left: 12px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom)); }
   .yt-dock { right: 12px; left: 12px; width: auto; bottom: calc(146px + env(safe-area-inset-bottom)); }
+  .yt-dock.min { left: auto; width: 212px; }
+  .yt-dock.bar { left: auto; width: min(300px, calc(100vw - 24px)); }
+  html:has(.view.music) .yt-dock { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 640px) {
   :root { --nav-h: 60px; --radius: 20px; }
@@ -594,3 +648,20 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 html.native { --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); --nav-h: calc(68px + var(--sat)); }
 html.native .topbar { padding-top: var(--sat); }
 @media (max-width: 640px) { html.native { --nav-h: calc(60px + var(--sat)); } }
+
+/* Account: verify email, 18+ / optional password on the welcome screen, set a password (Google accounts) */
+.auth-mismatch { color: #ffb4a8 !important; }
+.welcome-pw { display: grid; gap: 10px; font-size: 14px; }
+.welcome-pw summary { cursor: pointer; color: var(--text); }
+.welcome-pw[open] { gap: 12px; }
+.welcome-pw p { margin: 0; font-size: 13px; }
+.account-pw { display: grid; gap: 10px; }
+.account-pw-actions { display: flex; align-items: center; gap: 12px; }
+.account-setpw { justify-self: start; }
+.welcome > .link-btn { justify-self: center; }
+/* Settings → Account: change / set password */
+.set-pw { display: grid; gap: 12px; padding: 4px 0 18px; max-width: 420px; }
+.set-pw-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.set-pw-alt { margin: 0; font-size: 13px; color: var(--text-3); }
+.set-pw-alt .link-btn { display: inline-flex; align-items: center; gap: 6px; }
+.set-pw-note { margin: 0; padding: 0 0 16px; font-size: 13px; color: var(--accent); }

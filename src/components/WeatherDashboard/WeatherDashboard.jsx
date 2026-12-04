@@ -70,7 +70,12 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
     hourly: simulated ? null : data.hourly,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [resolved.id, simulated, data.fetchedAt, tick])
-  const { service } = useMusicService()
+  const { status, service: chosen, setChoice, hasSpotify, spotifyConnected } = useMusicService()
+  // Home suggests Spotify songs only once the listener has connected Spotify (Premium); until then YouTube.
+  const service = chosen === 'spotify' && !spotifyConnected ? (status?.youtube ? 'youtube' : null) : chosen
+  const bothServices = hasSpotify && Boolean(status?.youtube)
+  // Spotify not connected yet: choose it and go to the Music tab, where the listener connects their Premium account.
+  const pickSpotify = () => { setChoice('spotify'); if (!spotifyConnected) onOpenMusic() }
   const { track: current, toggle, playTrack } = usePlayer()
   const feels = data.current?.feelsLike ?? data.current?.temp ?? null
 
@@ -111,7 +116,22 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
 
   return (
     <section className="panel glass mood" aria-label="Music for this weather">
-      <header className="panel-head"><h2>Sound of the sky</h2></header>
+      <header className="panel-head">
+        <h2>Sound of the sky</h2>
+        {bothServices && (
+          <div className="segmented mood-svc" role="group" aria-label="Suggest songs from">
+            <button type="button" className={service === 'youtube' ? 'active' : ''} aria-pressed={service === 'youtube'} onClick={() => setChoice('youtube')}>
+              YouTube
+            </button>
+            <button
+              type="button" className={service === 'spotify' ? 'active' : ''} aria-pressed={service === 'spotify'} onClick={pickSpotify}
+              title={spotifyConnected ? 'Suggest songs from Spotify' : 'Connect Spotify Premium on the Music tab'}
+            >
+              Spotify
+            </button>
+          </div>
+        )}
+      </header>
       <h3>{profile.title || resolved.music.title}</h3>
       <p className="mood-line">{line}</p>
       {because && <p className="mood-because"><Headphones size={12} aria-hidden="true" /> {because}</p>}

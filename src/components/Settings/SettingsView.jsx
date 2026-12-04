@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  SlidersHorizontal, MonitorSmartphone, Volume2, Clapperboard, ShieldCheck, Info,
+  SlidersHorizontal, MonitorSmartphone, Volume2, Clapperboard, ShieldCheck, Info, UserRound,
   LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw, Save, Check,
 } from 'lucide-react'
 import { useSettings } from '../../hooks/useSettings.jsx'
@@ -10,12 +10,14 @@ import { clearAll } from '../../utils/storage.js'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { placeName } from '../../utils/format.js'
 import pkg from '../../../package.json'
+import AccountSettings from '../Account/AccountSettings.jsx'
 
 const SECTIONS = [
   { id: 'set-general', label: 'General', icon: SlidersHorizontal },
   { id: 'set-display', label: 'Display & motion', icon: MonitorSmartphone },
   { id: 'set-sound', label: 'Sound', icon: Volume2 },
   { id: 'set-preview', label: 'Scene preview', icon: Clapperboard },
+  { id: 'set-account', label: 'Account', icon: UserRound },
   { id: 'set-privacy', label: 'Privacy & data', icon: ShieldCheck },
   { id: 'set-about', label: 'About', icon: Info },
 ]
@@ -256,6 +258,10 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
                 <button className="btn btn-ghost" onClick={() => setSim({ env: null, time: 'day' })}><RotateCcw size={13} aria-hidden="true" /> Back to live</button>
               )}
             </Row>
+          </Section>
+
+          <Section id="set-account" icon={UserRound} title="Account" desc="Your sign-in and password.">
+            <AccountSettings Row={Row} />
           </Section>
 
           <Section id="set-privacy" icon={ShieldCheck} title="Privacy & data" desc="Everything EUTOPIA remembers stays in this browser.">

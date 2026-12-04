@@ -31,6 +31,8 @@ const MESSAGES = {
   'auth/operation-not-allowed': 'This sign-in method isn’t turned on yet.',
   'auth/requires-recent-login': 'For your security, sign out, sign in again, then try once more.',
   'auth/user-disabled': 'This account has been disabled.',
+  'auth/provider-already-linked': 'This account already has a password.',
+  'auth/credential-already-in-use': 'Another account already uses this email with a password.',
   'permission-denied': 'The database refused this (permission denied). The published Firestore rules may be out of date.',
   unavailable: 'Can’t reach the database. Check your connection and try again.',
 }
@@ -38,10 +40,14 @@ const SILENT = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-reque
 
 export class AuthError extends Error {}
 const friendly = (err) => {
+  if (err instanceof AuthError) return err // already readable
   if (SILENT.has(err?.code)) return null
   console.error('[EUTOPIA account]', err)
   return new AuthError(MESSAGES[err?.code] || `Something went wrong (${err?.code || err?.message || 'unknown'}). Please try again.`)
 }
+
+/** Email + password accounts open the app only once the email address is verified (Google ones already are). */
+const needsVerify = (u) => Boolean(u && !u.emailVerified && u.providerData.some((p) => p.providerId === 'password'))
 
 const snapshot = (u) => u && ({
   uid: u.uid,
@@ -49,6 +55,7 @@ const snapshot = (u) => u && ({
   email: u.email || '',
   photo: u.photoURL || '',
   verified: u.emailVerified,
+  needsVerify: needsVerify(u),
   withPassword: u.providerData.some((p) => p.providerId === 'password'),
 })
 
@@ -60,39 +67,48 @@ export function AuthProvider({ children }) {
   const [isAdmin, setIsAdmin] = useState(false)
   const fb = useRef(null)
   const stopTrack = useRef(async () => {})
+  const stopSync = useRef(() => {})
+  const started = useRef(null) // uid whose sync + activity record are running
+
+  /** Starts sync, the activity record and the Terms check for a signed-in, verified account. */
+  const begin = useCallback((f, u) => {
+    started.current = u.uid
+    const localKey = `termsAccepted.${u.uid}`
+    stopSync.current = startSync(f, u, setSync, (cloud) => {
+      // Offline / unreadable account → trust this device's record of acceptance, if any.
+      const accepted = cloud ? cloud.termsVersion : load(localKey, null)
+      if (cloud?.termsVersion) save(localKey, cloud.termsVersion)
+      setTerms(accepted === TERMS_VERSION ? 'ok' : 'needed')
+    })
+    stopTrack.current = startTracking(f, u.uid)
+    checkAdmin(f, u.uid).then((yes) => { if (f.auth.currentUser?.uid === u.uid) setIsAdmin(yes) })
+  }, [])
 
   useEffect(() => {
     if (!firebaseEnabled) return undefined
     let stopAuth = () => {}
-    let stopSync = () => {}
     let cancelled = false
     getFirebase().then((f) => {
       if (cancelled) return
       fb.current = f
       if (!isNative) f.A.getRedirectResult(f.auth).catch(() => {}) // finishes a Google sign-in that used a redirect
       stopAuth = f.A.onAuthStateChanged(f.auth, (u) => {
-        stopSync()
-        stopSync = () => {}
+        stopSync.current()
+        stopSync.current = () => {}
         stopTrack.current()
         stopTrack.current = async () => {}
+        started.current = null
         setUser(snapshot(u))
         setIsAdmin(false)
         setTerms('loading')
         setReady(true)
         if (!u) { setSync('idle'); return }
-        const localKey = `termsAccepted.${u.uid}`
-        stopSync = startSync(f, u, setSync, (cloud) => {
-          // Offline / unreadable account → trust this device's record of acceptance, if any.
-          const accepted = cloud ? cloud.termsVersion : load(localKey, null)
-          if (cloud?.termsVersion) save(localKey, cloud.termsVersion)
-          setTerms(accepted === TERMS_VERSION ? 'ok' : 'needed')
-        })
-        stopTrack.current = startTracking(f, u.uid)
-        checkAdmin(f, u.uid).then((yes) => { if (f.auth.currentUser?.uid === u.uid) setIsAdmin(yes) })
+        if (needsVerify(u)) return // verify-email screen first; reloadUser() calls begin() once the link is clicked
+        begin(f, u)
       })
     }).catch(() => setReady(true))
-    return () => { cancelled = true; stopAuth(); stopSync(); stopTrack.current() }
-  }, [])
+    return () => { cancelled = true; stopAuth(); stopSync.current(); stopTrack.current() }
+  }, [begin])
 
   // Runs an auth action with the SDK loaded; turns Firebase error codes into readable messages.
   // Resolves to the action's result, or null when the user simply closed the Google window.
@@ -114,7 +130,7 @@ export function AuthProvider({ children }) {
       await f.A.updateProfile(u, { displayName: name.trim() })
       f.F.setDoc(f.F.doc(f.db, 'users', u.uid), { name: name.trim() }, { merge: true }).catch(() => {})
     }
-    f.A.sendEmailVerification(u).catch(() => {})
+    await f.A.sendEmailVerification(u).catch(() => {}) // the verify screen can send it again
     refresh(f)
     return true
   }), [run])
@@ -160,10 +176,61 @@ export function AuthProvider({ children }) {
     return true
   }), [run])
 
-  /** Re-reads the account (e.g. after the user clicked the verification link in their email). */
+  /**
+   * Re-reads the account (e.g. after the user clicked the verification link in their email). Newly verified →
+   * fresh token (so the database sees it) and the app opens. Resolves to whether the email is verified.
+   */
   const reloadUser = useCallback(() => run(async (f) => {
-    await f.auth.currentUser?.reload()
+    const u = f.auth.currentUser
+    if (!u) return false
+    await u.reload()
+    if (!needsVerify(u) && started.current !== u.uid) {
+      await u.getIdToken(true)
+      begin(f, u)
+    }
     refresh(f)
+    return u.emailVerified
+  }), [run, begin])
+
+  /**
+   * Google accounts: adds an email + password sign-in to the same account. From Settings (`confirm`), the
+   * listener first proves it's them by choosing their Google account again.
+   */
+  const setPassword = useCallback((password, { confirm = false } = {}) => run(async (f) => {
+    const u = f.auth.currentUser
+    if (!u?.email) return false
+    if (confirm) {
+      if (isNative) {
+        const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication')
+        const r = await FirebaseAuthentication.signInWithGoogle().catch((err) => {
+          throw /cancel/i.test(err?.message || '') ? Object.assign(new Error('cancelled'), { code: 'auth/user-cancelled' }) : err
+        })
+        await f.A.reauthenticateWithCredential(u, f.A.GoogleAuthProvider.credential(r.credential?.idToken))
+      } else {
+        const provider = new f.A.GoogleAuthProvider()
+        provider.setCustomParameters({ prompt: 'select_account', login_hint: u.email })
+        await f.A.reauthenticateWithPopup(u, provider)
+      }
+    }
+    await f.A.linkWithCredential(u, f.A.EmailAuthProvider.credential(u.email, password))
+    await u.reload()
+    refresh(f)
+    return true
+  }), [run])
+
+  /** Changes the password after checking the current one (proves the request comes from the account owner). */
+  const changePassword = useCallback((current, next) => run(async (f) => {
+    const u = f.auth.currentUser
+    if (!u?.email) return false
+    try {
+      await f.A.reauthenticateWithCredential(u, f.A.EmailAuthProvider.credential(u.email, current))
+    } catch (err) {
+      if (['auth/invalid-credential', 'auth/wrong-password', 'auth/invalid-login-credentials'].includes(err?.code)) {
+        throw new AuthError('Your current password is incorrect.')
+      }
+      throw err
+    }
+    await f.A.updatePassword(u, next)
     return true
   }), [run])
 
@@ -176,11 +243,13 @@ export function AuthProvider({ children }) {
     return true
   }), [run])
 
-  /** Accepts the current Terms + Privacy Policy (welcome screen). */
+  /** Accepts the current Terms + Privacy Policy and confirms the listener is 18 or older (welcome screen). */
   const acceptTerms = useCallback(() => run(async (f) => {
     const u = f.auth.currentUser
     if (!u) return false
     await saveTermsAcceptance(f, u.uid, TERMS_VERSION)
+    // Best effort: needs the current firestore.rules published; never blocks getting in.
+    f.F.setDoc(f.F.doc(f.db, 'users', u.uid), { ageConfirmedAt: f.F.serverTimestamp() }, { merge: true }).catch(() => {})
     save(`termsAccepted.${u.uid}`, TERMS_VERSION)
     setTerms('ok')
     return true
@@ -203,8 +272,8 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     enabled: firebaseEnabled, ready, user, sync, terms, isAdmin, firebase,
-    signUp, signIn, signInWithGoogle, resetPassword, resendVerification, reloadUser, signOut, deleteAccount, acceptTerms,
-  }), [ready, user, sync, terms, isAdmin, firebase, signUp, signIn, signInWithGoogle, resetPassword, resendVerification, reloadUser, signOut, deleteAccount, acceptTerms])
+    signUp, signIn, signInWithGoogle, resetPassword, resendVerification, reloadUser, setPassword, changePassword, signOut, deleteAccount, acceptTerms,
+  }), [ready, user, sync, terms, isAdmin, firebase, signUp, signIn, signInWithGoogle, resetPassword, resendVerification, reloadUser, setPassword, changePassword, signOut, deleteAccount, acceptTerms])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

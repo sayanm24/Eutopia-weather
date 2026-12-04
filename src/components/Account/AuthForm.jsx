@@ -20,6 +20,42 @@ function GoogleMark() {
   )
 }
 
+/** Why a new password can't be used yet, or '' when it can. */
+export const passwordProblem = (pw, confirm) => (
+  pw.length < 8 ? 'Choose a password with at least 8 characters.'
+    : pw !== confirm ? 'The two passwords don’t match.' : ''
+)
+
+/** Password + Confirm password for a new password (create account, Google accounts setting one). */
+export function PasswordPair({ password, confirm, onPassword, onConfirm, required = true }) {
+  const [show, setShow] = useState(false)
+  return (
+    <>
+      <label className="auth-field">
+        <span>Password</span>
+        <span className="auth-pw">
+          <input
+            type={show ? 'text' : 'password'} autoComplete="new-password" value={password}
+            onChange={(e) => onPassword(e.target.value)} minLength={8} required={required}
+          />
+          <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide passwords' : 'Show passwords'}>
+            {show ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
+        </span>
+        <small>At least 8 characters.</small>
+      </label>
+      <label className="auth-field">
+        <span>Confirm password</span>
+        <input
+          type={show ? 'text' : 'password'} autoComplete="new-password" value={confirm}
+          onChange={(e) => onConfirm(e.target.value)} required={required}
+        />
+        {confirm && confirm !== password && <small className="auth-mismatch">Doesn’t match the password above.</small>}
+      </label>
+    </>
+  )
+}
+
 /**
  * Sign in / sign up / forgot password. Shown on the sign-in screen (SignInScreen.jsx) before the app opens;
  * signing in is required. Successful sign-in is picked up by useAuth, which moves past the screen.
@@ -30,6 +66,7 @@ export default function AuthForm() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [busy, setBusy] = useState(null) // null | 'form' | 'google'
   const [error, setError] = useState('')
@@ -40,6 +77,7 @@ export default function AuthForm() {
     setError('')
     setResetSent(false)
     setPassword('')
+    setConfirm('')
     setShowPw(false)
     requestAnimationFrame(() => firstField.current?.focus())
   }, [mode])
@@ -63,7 +101,8 @@ export default function AuthForm() {
       if (await attempt('form', () => resetPassword(email))) setResetSent(true)
       return
     }
-    if (mode === 'signup' && password.length < 8) { setError('Choose a password with at least 8 characters.'); return }
+    const problem = mode === 'signup' && passwordProblem(password, confirm)
+    if (problem) { setError(problem); return }
     await attempt('form', () => (mode === 'signup' ? signUp(name, email, password) : signIn(email, password)))
   }
 
@@ -108,22 +147,24 @@ export default function AuthForm() {
                 value={email} onChange={(e) => setEmail(e.target.value)} required
               />
             </label>
-            {mode !== 'reset' && (
+            {mode === 'signup' && (
+              <PasswordPair password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} />
+            )}
+            {mode === 'signin' && (
               <label className="auth-field">
                 <span>
                   Password
-                  {mode === 'signin' && <button type="button" className="link-btn" onClick={() => setMode('reset')}>Forgot password?</button>}
+                  <button type="button" className="link-btn" onClick={() => setMode('reset')}>Forgot password?</button>
                 </span>
                 <span className="auth-pw">
                   <input
-                    type={showPw ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    value={password} onChange={(e) => setPassword(e.target.value)} minLength={mode === 'signup' ? 8 : undefined} required
+                    type={showPw ? 'text' : 'password'} autoComplete="current-password"
+                    value={password} onChange={(e) => setPassword(e.target.value)} required
                   />
                   <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Hide password' : 'Show password'}>
                     {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </span>
-                {mode === 'signup' && <small>At least 8 characters.</small>}
               </label>
             )}
 

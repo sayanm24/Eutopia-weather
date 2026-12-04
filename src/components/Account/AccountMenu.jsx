@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CloudOff, Loader2, LogOut, MailWarning, ShieldCheck, Trash2 } from 'lucide-react'
+import { CloudOff, KeyRound, Loader2, LogOut, ShieldCheck, Trash2 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { Link } from '../../utils/route.jsx'
+import { PasswordPair, passwordProblem } from './AuthForm.jsx'
 
 const SYNC_TEXT = {
   error: 'Couldn’t reach your account. Changes are kept on this device and will sync later.',
@@ -18,15 +19,18 @@ function Avatar({ user, size = 32 }) {
 
 /** Top-bar account control: "Sign in" when signed out, the user's avatar with a menu when signed in. */
 export default function AccountMenu() {
-  const { enabled, ready, user, sync, isAdmin, signOut, deleteAccount, resendVerification, reloadUser } = useAuth()
+  const { enabled, ready, user, sync, isAdmin, signOut, deleteAccount, setPassword } = useAuth()
   const [open, setOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [pwOpen, setPwOpen] = useState(false)
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
   const box = useRef(null)
 
   useEffect(() => {
-    if (!open) { setConfirmDelete(false); setNote(''); return undefined }
+    if (!open) { setConfirmDelete(false); setNote(''); setPwOpen(false); setPw(''); setPw2(''); return undefined }
     const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false) }
     const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
     document.addEventListener('pointerdown', away)
@@ -63,17 +67,29 @@ export default function AccountMenu() {
               </div>
             </div>
 
-            {user.withPassword && !user.verified && (
-              <div className="account-verify">
-                <MailWarning size={15} aria-hidden="true" />
-                <p>
-                  Please verify your email. We sent a link to {user.email}.{' '}
-                  <button className="link-btn" disabled={busy} onClick={() => act(resendVerification, () => setNote('Verification email sent.'))}>Send again</button>
-                  {' · '}
-                  <button className="link-btn" disabled={busy} onClick={() => act(reloadUser)}>I’ve verified</button>
-                </p>
-              </div>
-            )}
+            {/* Accounts made with Google: add an email + password sign-in (verified accounts only reach here). */}
+            {!user.withPassword && (pwOpen ? (
+              <form
+                className="account-pw" onSubmit={(e) => {
+                  e.preventDefault()
+                  const problem = passwordProblem(pw, pw2)
+                  if (problem) { setNote(problem); return }
+                  act(() => setPassword(pw), () => { setPwOpen(false); setPw(''); setPw2(''); setNote('Password set. You can now sign in with your email and password too.') })
+                }}
+              >
+                <PasswordPair password={pw} confirm={pw2} onPassword={setPw} onConfirm={setPw2} />
+                <div className="account-pw-actions">
+                  <button type="submit" className="btn btn-accent" disabled={busy}>
+                    {busy && <Loader2 size={14} className="spin" aria-hidden="true" />} Save password
+                  </button>
+                  <button type="button" className="link-btn" onClick={() => { setPwOpen(false); setNote('') }}>Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <button type="button" className="btn btn-ghost account-setpw" onClick={() => { setPwOpen(true); setNote('') }}>
+                <KeyRound size={14} aria-hidden="true" /> Set a password
+              </button>
+            ))}
 
             {sync === 'error' && (
               <p className="account-sync sync-error">

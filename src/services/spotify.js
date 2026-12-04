@@ -6,11 +6,13 @@
 // detected when playback is refused (SDK account_error / 403 PREMIUM_REQUIRED). Search returns ≤ 10
 // results per request, so a mix pages through a few requests.
 
-import { APP_SPOTIFY_CALLBACK, isNative } from '../native.js'
+import { APP_SPOTIFY_CALLBACK, isNative, SpotifyRemote } from '../native.js'
 
 const AUTH = 'https://accounts.spotify.com'
 const API = 'https://api.spotify.com/v1'
-const SCOPES = 'streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state user-library-modify user-top-read'
+// Playlist + library read (added 2026-12-04): listeners who connected earlier reconnect once to see their playlists.
+const PLAYLIST_SCOPES = ['playlist-read-private', 'playlist-read-collaborative', 'user-library-read']
+const SCOPES = `streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state user-library-modify user-top-read ${PLAYLIST_SCOPES.join(' ')}`
 const TOKEN_KEY = 'eutopia.spotify'
 const PENDING_KEY = 'eutopia.spotify.pending'
 export const CALLBACK_PATH = '/spotify/callback'
@@ -90,10 +92,14 @@ export async function completeSpotifyLogin(appLink = null) {
       grant_type: 'authorization_code', code: params.get('code'), redirect_uri: redirectUri(),
       client_id: pending.clientId, code_verifier: pending.verifier,
     })
-    session = { clientId: pending.clientId, access: d.access_token, refresh: d.refresh_token, expiresAt: Date.now() + d.expires_in * 1000 }
+    session = {
+      clientId: pending.clientId, access: d.access_token, refresh: d.refresh_token, expiresAt: Date.now() + d.expires_in * 1000,
+      scope: d.scope || '',
+    }
     write(TOKEN_KEY, session)
+    playlistCache.clear()
     const me = await spotifyApi('/me').catch(() => null)
-    if (me) { session = { ...session, name: me.display_name || me.id }; write(TOKEN_KEY, session) }
+    if (me) { session = { ...session, name: me.display_name || me.id, userId: me.id }; write(TOKEN_KEY, session) }
     emit()
     return { returnTo: pending.returnTo }
   } catch (err) {
@@ -105,6 +111,7 @@ export function disconnectSpotify() {
   session = null
   write(TOKEN_KEY, null)
   write(TOP_KEY, null)
+  playlistCache.clear()
   emit()
 }
 
@@ -114,8 +121,12 @@ export async function spotifyToken() {
   if (session.access && Date.now() < session.expiresAt - 60e3) return session.access
   refreshing ||= tokenRequest({ grant_type: 'refresh_token', refresh_token: session.refresh, client_id: session.clientId })
     .then((d) => {
-      session = { ...session, access: d.access_token, refresh: d.refresh_token || session.refresh, expiresAt: Date.now() + d.expires_in * 1000 }
+      session = {
+        ...session, access: d.access_token, refresh: d.refresh_token || session.refresh, expiresAt: Date.now() + d.expires_in * 1000,
+        scope: d.scope ?? session.scope,
+      }
       write(TOKEN_KEY, session)
+      emit() // the granted permissions may be known now (older logins didn't record them)
       return session.access
     })
     .catch((err) => { if (err.status === 400) disconnectSpotify(); throw err })
@@ -196,7 +207,113 @@ export async function spotifyTopArtists() {
   }
 }
 
-export const saveToSpotifyLibrary =(uri) => spotifyApi('/me/library', { method: 'PUT', body: { uris: [uri] } })
+// 2026 API: PUT /me/library takes the URIs in the query string (comma-separated, ≤ 40), not in a JSON body.
+export const saveToSpotifyLibrary = (uri) => spotifyApi(`/me/library?${new URLSearchParams({ uris: uri })}`, { method: 'PUT' })
+
+// ── Playlists and the listener's Spotify Liked Songs ──
+// 2026 Development Mode: GET /me/playlists lists every playlist the listener has (own and followed), but
+// GET /playlists/{id}/items only works for playlists they own or collaborate on (403 for the rest), so other
+// people's playlists are played as a whole (context playback) and their songs appear as Spotify reaches them.
+
+/** True when this login allowed reading playlists and the library (logins from before 2026-12-04 did not). */
+export function spotifyCanReadPlaylists() {
+  const granted = (session?.scope || '').split(' ')
+  return PLAYLIST_SCOPES.every((s) => granted.includes(s))
+}
+
+const playlistCache = new Map() // key → { at, value } (10 min)
+const CACHE_MS = 10 * 60e3
+async function cached(key, fresh, load) {
+  const hit = playlistCache.get(key)
+  if (hit && !fresh && Date.now() - hit.at < CACHE_MS) return hit.value
+  const value = await load()
+  playlistCache.set(key, { at: Date.now(), value })
+  return value
+}
+
+async function myId() {
+  if (session?.userId) return session.userId
+  const me = await spotifyApi('/me').catch(() => null)
+  if (me?.id) { session = { ...session, userId: me.id }; write(TOKEN_KEY, session) }
+  return me?.id || null
+}
+
+const cover = (images) => (images || []).at(-2)?.url || images?.[0]?.url || ''
+
+/**
+ * The listener's playlists (up to 200), as Spotify orders them: { id, uri, name, image, owner, own, count }.
+ * `own` = they made it or collaborate on it, so its songs can be listed. `fresh` skips the 10-minute cache.
+ */
+export function spotifyPlaylists({ fresh = false, signal } = {}) {
+  return cached('playlists', fresh, async () => {
+    const me = await myId()
+    const out = []
+    for (let offset = 0; offset < 200; offset += 50) {
+      const d = await spotifyApi(`/me/playlists?limit=50&offset=${offset}`, { signal })
+      for (const p of d?.items || []) {
+        if (!p?.id) continue
+        const own = me ? p.owner?.id === me || p.collaborative === true : true
+        out.push({
+          id: p.id, uri: p.uri || `spotify:playlist:${p.id}`, name: p.name || 'Untitled playlist', image: cover(p.images),
+          owner: p.owner?.display_name || p.owner?.id || '', own,
+          count: p.items?.total ?? p.tracks?.total ?? null, // the 2026 API renamed `tracks` → `items`
+        })
+      }
+      if (!d?.next) break
+    }
+    return out
+  })
+}
+
+const playableTrack = (t, local) => t && !local && !t.is_local && t.id && (t.type || 'track') === 'track' && t.is_playable !== false
+
+/** Pages through a list endpoint (50 per request, ≤ `max` items, 4 requests at a time after the first). */
+async function pages(path, pick, { max, signal }) {
+  const sep = path.includes('?') ? '&' : '?'
+  const first = await spotifyApi(`${path}${sep}limit=50&offset=0`, { signal })
+  const total = Math.min(first?.total ?? 0, max)
+  const rest = []
+  for (let offset = 50; offset < total; offset += 200) {
+    const batch = await Promise.all([0, 50, 100, 150].map((d) => offset + d).filter((o) => o < total)
+      .map((o) => spotifyApi(`${path}${sep}limit=50&offset=${o}`, { signal }).catch(() => null)))
+    rest.push(...batch)
+  }
+  const seen = new Set()
+  return [first, ...rest].flatMap((d) => d?.items || []).map(pick)
+    .filter(([t, local]) => playableTrack(t, local) && !seen.has(t.id) && seen.add(t.id)).map(([t]) => toTrack(t))
+}
+
+/**
+ * Songs of a playlist the listener owns or collaborates on (≤ 500), in playlist order. A playlist made by
+ * someone else answers 403: the caller then plays it as a whole instead (see spotifyCanReadPlaylists).
+ */
+export function spotifyPlaylistTracks(id, { fresh = false, signal } = {}) {
+  return cached(`pl:${id}`, fresh, () => pages(
+    `/playlists/${encodeURIComponent(id)}/items?market=from_token&additional_types=track`,
+    (e) => [e?.item || e?.track, e?.is_local], // the 2026 API renamed each entry's `track` → `item`
+    { max: 500, signal },
+  ))
+}
+
+/** The listener's Spotify Liked Songs (≤ 500), newest first. */
+export function spotifySavedTracks({ fresh = false, signal } = {}) {
+  return cached('saved', fresh, () => pages('/me/tracks?market=from_token', (e) => [e?.track, false], { max: 500, signal }))
+}
+
+/** A song as the Web Playback SDK reports it (player_state_changed → track_window.current_track). */
+export function sdkTrack(t) {
+  if (!t?.uri || (t.type && t.type !== 'track')) return null
+  const id = t.id || t.uri.split(':').pop()
+  const images = [...(t.album?.images || [])].sort((a, b) => (b.width || 0) - (a.width || 0))
+  return {
+    id: `sp:${id}`, source: 'spotify', uri: t.uri, title: t.name || 'Unknown song',
+    artist: (t.artists || []).map((a) => a.name).join(', ') || 'Unknown artist', album: t.album?.name || '',
+    artwork: images[0]?.url || '', artworkSmall: images.at(-2)?.url || images[0]?.url || '',
+    duration: Math.round((t.duration_ms || 0) / 1000), tags: [], lang: null, pageUrl: `https://open.spotify.com/track/${id}`,
+  }
+}
+/** A song from the Web API's player state (GET /me/player → item). */
+export const apiTrack = (t) => (t?.id && (t.type || 'track') === 'track' ? toTrack(t) : null)
 
 // ── Playback ──
 /** The Web Playback SDK runs on desktop browsers only; phones hand playback to the Spotify app. */
@@ -234,27 +351,81 @@ export const spotifyTransfer = (deviceId) => spotifyApi('/me/player', { method: 
  * Spotify answers play with 404 "Device not found": transfer playback to wake it, re-read the list (Android
  * may have restarted the app under a new id) and try once more. Resolves to the device used.
  */
-export async function connectPlay(uris, position = 0) {
+export async function connectPlay(what) {
   let device = await pickConnectDevice()
   try {
-    await spotifyPlay(device.id, uris, position)
+    await spotifyStart(device.id, what)
   } catch (err) {
     if (err.status !== 404) throw err
     await spotifyTransfer(device.id).catch(() => {})
     await wait(900)
     device = await pickConnectDevice()
-    await spotifyPlay(device.id, uris, position)
+    await spotifyStart(device.id, what)
   }
   return device
+}
+
+/**
+ * Phones: launches the Spotify app (on this song) when it isn't running, so it registers as a device.
+ * The Android app hands `spotify:` links to Android; mobile browsers open the app too.
+ */
+export const openSpotifyApp = (uri) => { window.location.href = uri || 'spotify:' }
+
+/**
+ * Android app: starts the Spotify app hidden in the background and plays `uri` on it (Spotify's App Remote,
+ * android/app/.../SpotifyRemotePlugin.java), so the listener stays in EUTOPIA. Rejects on the website, or when
+ * Spotify refuses (not installed, or the app isn't registered in the dashboard): callers then open Spotify.
+ */
+export async function wakeSpotifyApp(uri) {
+  if (!SpotifyRemote || !session?.clientId) throw new SpotifyError('Spotify remote unavailable.', { reason: 'NO_REMOTE' })
+  return SpotifyRemote.wake({ clientId: session.clientId, uri: uri || undefined })
+}
+
+/**
+ * Resolves with the listener's Spotify app once it shows up in their device list (checked every 1.5 s, and
+ * at once when the listener comes back to EUTOPIA, in case Android paused our timers meanwhile).
+ */
+export function waitForSpotifyDevice({ timeout = 45000 } = {}) {
+  return new Promise((resolve, reject) => {
+    let done = false
+    let busy = false
+    const finish = (fn, v) => {
+      if (done) return
+      done = true
+      clearInterval(timer)
+      clearTimeout(limit)
+      document.removeEventListener('visibilitychange', check)
+      fn(v)
+    }
+    function check() {
+      if (busy || done) return
+      busy = true
+      pickConnectDevice().then((d) => finish(resolve, d)).catch(() => {}).finally(() => { busy = false })
+    }
+    const timer = setInterval(check, 1500)
+    const limit = setTimeout(() => finish(reject, new SpotifyError(
+      "Spotify didn't start. Open the Spotify app, then tap play again.", { reason: 'NO_ACTIVE_DEVICE' },
+    )), timeout)
+    document.addEventListener('visibilitychange', check)
+  })
 }
 
 /** Volume 0–1 on a Spotify Connect device. Many phones refuse remote volume (device.supports_volume false). */
 export const spotifyVolume = (deviceId, v) =>
   spotifyApi(`/me/player/volume?volume_percent=${Math.round(v * 100)}&device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
 
-/** Plays `uris` from `position` on a device; Spotify then advances through the list by itself. */
-export const spotifyPlay = (deviceId, uris, position = 0) =>
-  spotifyApi(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT', body: { uris: uris.slice(0, 100), offset: { position } } })
+/**
+ * Starts playback on a device; Spotify then advances by itself. `what` is an array of track URIs (≤ 100 are
+ * sent), or { context, offsetUri } to play a whole playlist (any length, someone else's too) from a song.
+ */
+export function spotifyStart(deviceId, what) {
+  const body = Array.isArray(what) ? { uris: what.slice(0, 100), offset: { position: 0 } }
+    : { context_uri: what.context, ...(what.offsetUri ? { offset: { uri: what.offsetUri } } : {}) }
+  return spotifyApi(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT', body })
+}
+export const spotifyPlay = (deviceId, uris) => spotifyStart(deviceId, uris)
+export const spotifyNext = (deviceId) => spotifyApi(`/me/player/next?device_id=${encodeURIComponent(deviceId)}`, { method: 'POST' })
+export const spotifyPrevious = (deviceId) => spotifyApi(`/me/player/previous?device_id=${encodeURIComponent(deviceId)}`, { method: 'POST' })
 export const spotifyPause = (deviceId) => spotifyApi(`/me/player/pause?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
 export const spotifyResume = (deviceId) => spotifyApi(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
 export const spotifySeek = (deviceId, ms) => spotifyApi(`/me/player/seek?position_ms=${Math.round(ms)}&device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })

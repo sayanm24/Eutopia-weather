@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Spotify App Remote (SpotifyRemotePlugin): its messages are mapped by reflection.
+-keep class com.spotify.** { *; }
+-dontwarn com.spotify.**

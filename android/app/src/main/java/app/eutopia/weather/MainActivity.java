@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SpotifyRemotePlugin.class); // before super: Capacitor reads plugins there
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }
