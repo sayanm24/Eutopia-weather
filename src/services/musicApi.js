@@ -171,9 +171,10 @@ const forYouCache = new Map()
 async function forYouTracks(mix, profile, signal) {
   const key = `${mix.id}|${mix.q}|${Math.floor(Date.now() / 1800e3)}|${mix.shuffle || 0}`
   if (forYouCache.has(key)) return forYouCache.get(key)
+  let failed = false // a refused search (Spotify busy, bug #41): don't keep the thin result for half an hour
   const searches = mix.artists.map((a) => (mix.kind === 'spotify'
     ? searchSpotify(`artist:"${a}"`, { pages: 2, signal })
-    : youtubeTracks(`${a} ${profile.moodWords} songs`, undefined, profile, signal)).catch((err) => { if (err.kind === 'aborted' || err.name === 'AbortError') throw err; return [] }))
+    : youtubeTracks(`${a} ${profile.moodWords} songs`, undefined, profile, signal)).catch((err) => { if (err.kind === 'aborted' || err.name === 'AbortError') throw err; failed = true; return [] }))
   const found = (await Promise.all(searches)).flat().filter((t) => !NOT_ORIGINAL.test(t.title))
   const liked = likedForNow(profile.bucket, 3).filter((t) => t.source === mix.kind)
   const seen = new Set()
@@ -183,7 +184,7 @@ async function forYouTracks(mix, profile, signal) {
   // Liked songs that suit this weather go first in their half.
   const lovedFirst = [...out.filter((t) => liked.some((l) => l.id === t.id)), ...out.filter((t) => !liked.some((l) => l.id === t.id))]
   const blended = await withEnglish(lovedFirst, mix, profile, signal)
-  forYouCache.set(key, blended)
+  if (!failed) forYouCache.set(key, blended)
   return blended
 }
 
@@ -218,7 +219,7 @@ const ytSongName = (t) => t.title.replace(/[([{][^)\]}]*[)\]}]/g, ' ').replace(/
 
 /** The YouTube search's songs, each matched to its Spotify track (bug #31). */
 async function spotifyFromYoutube(q, lang, profile, signal) {
-  const yt = (await youtubeTracks(q, lang, profile, signal)).filter((t) => !NOT_ORIGINAL.test(t.title)).slice(0, 18)
+  const yt = (await youtubeTracks(q, lang, profile, signal)).filter((t) => !NOT_ORIGINAL.test(t.title)).slice(0, 12) // one Spotify call each: kept few (bug #41)
   const hits = await Promise.all(yt.map((t) => {
     const name = ytSongName(t)
     const q2 = /\s/.test(name) ? name : `${name} ${mainArtist(t.artist)}`
