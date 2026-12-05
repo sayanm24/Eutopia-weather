@@ -52,7 +52,7 @@ export default function SiteFooter({ onNavigate }) {
           {' '}· Maps © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>
         </p>
         <div className="sf-actions">
-          <a className="sf-mail" href={`mailto:${LEGAL.contact}`}><Mail size={15} aria-hidden="true" /> {LEGAL.contact}</a>
+          <a className="sf-mail" href={`mailto:${LEGAL.contact}`}><Mail size={15} aria-hidden="true" /><span>{LEGAL.contact}</span></a>
           <button type="button" className="sf-up" onClick={top} aria-label="Back to top"><ArrowUp size={18} /></button>
         </div>
       </div>

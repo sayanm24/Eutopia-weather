@@ -82,3 +82,22 @@
 .sf-name svg { display: block; height: min(56px, 5.4vw); width: auto; max-width: 100%; overflow: visible; }
 .sf-name text { font-family: var(--display); font-weight: 800; font-size: 100px; letter-spacing: -1px; fill: var(--text); }
 @media (max-width: 720px) { .sf-top { align-items: stretch; } .sf-name svg { width: 100%; height: auto; } }
+
+/* #70: phone footer. Credits and email stay inside the screen (a wrapping column flexbox sized them to their
+   full text width), links line up in two left-aligned columns, and the gap under the email is only the
+   bottom nav's height (plus the mini player's when it is showing), not the nav padding counted twice. */
+.sf-mail svg { flex: none; }
+@media (max-width: 720px) {
+  main:has(> .site-footer) { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  html:has(.mini-player) main:has(> .site-footer) { padding-bottom: calc(142px + env(safe-area-inset-bottom)); }
+  .site-footer { padding: 32px 20px 20px; }
+  .sf-top { gap: 24px; }
+  .sf-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
+  .sf-links button, .sf-links a { text-align: left; font-size: 12.5px; letter-spacing: 0.14em; }
+  .sf-bottom { flex-wrap: nowrap; align-items: stretch; gap: 16px; margin-top: 24px; }
+  .sf-bottom p { width: 100%; overflow-wrap: anywhere; }
+  .sf-actions { width: 100%; gap: 10px; }
+  .sf-mail { flex: 1; min-width: 0; justify-content: center; padding: 10px 14px; }
+  .sf-mail span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sf-up { flex: none; }
+}
