@@ -27,9 +27,9 @@ export function proxyRoutes(env = {}) {
   ]
 }
 
-// The Android app (Capacitor) runs its page at https://localhost inside the phone and calls the live
+// The Android app (Capacitor) runs its page at https://app.eutopia-weather.vercel.app (older builds: https://localhost) inside the phone and calls the live
 // site's /api/*. Only the app's own origins get CORS access; other websites still can't use these routes.
-const APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost', 'http://localhost'])
+const APP_ORIGINS = new Set(['https://app.eutopia-weather.vercel.app', 'https://localhost', 'capacitor://localhost', 'http://localhost'])
 
 /** Adds CORS headers for the app. Returns true when it answered a preflight (OPTIONS) request itself. */
 export function applyCors(req, res) {

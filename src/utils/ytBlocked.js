@@ -4,12 +4,14 @@
 // failed once never shows up again for anyone.
 import { load, save } from './storage.js'
 import { firebaseEnabled, getFirebase } from '../services/firebase.js'
+import { isNative } from '../native.js'
 
 const KEY = 'ytBlocked'
 // Labels block playback on addresses they don't know: localhost (dev server, and the Android app's webview) fails
 // for songs that play fine on the real site. Failures there are skipped for this session only — never saved
-// or shared, so testing can't hide good songs from everyone.
-const LOCAL = /^(localhost|127\.\d|0\.0\.0\.0$|\[::1\]$|10\.\d|192\.168\.)/.test(window.location.hostname)
+// or shared, so testing can't hide good songs from everyone. The Android app counts too (bug #62): its address
+// is ours but not a real website, so its failures must never hide songs from website users.
+const LOCAL = isNative || /^(localhost|127\.\d|0\.0\.0\.0$|\[::1\]$|10\.\d|192\.168\.)/.test(window.location.hostname)
 if (LOCAL) save(KEY, {}) // earlier dev-server entries
 const KEEP = 60 * 24 * 3600e3 // a label may lift the block: try again after 60 days
 let local = LOCAL ? {} : load(KEY, {})

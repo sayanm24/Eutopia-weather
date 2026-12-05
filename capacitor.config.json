@@ -2,7 +2,7 @@
   "appId": "app.eutopia.weather",
   "appName": "EUTOPIA",
   "webDir": "dist",
-  "server": { "androidScheme": "https" },
+  "server": { "androidScheme": "https", "hostname": "app.eutopia-weather.vercel.app" },
   "android": { "backgroundColor": "#070b1c" },
   "plugins": {
     "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["google.com"] }
