@@ -12,6 +12,7 @@
   ],
   "headers": [
     { "source": "/assets/(.*)", "headers": [{ "key": "cache-control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/download/(.*)", "headers": [{ "key": "cache-control", "value": "no-cache" }, { "key": "content-type", "value": "application/vnd.android.package-archive" }, { "key": "content-disposition", "value": "attachment; filename=EUTOPIA.apk" }] },
     { "source": "/sw.js", "headers": [{ "key": "cache-control", "value": "no-cache" }] }
   ]
 }

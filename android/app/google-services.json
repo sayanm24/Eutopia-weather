@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "338125472809-sog7318t60hsrjsoblc071kpr4usgsqu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.eutopia.weather",
+            "certificate_hash": "980817abaab9971284c8cf3f611ee7e565667935"
+          }
+        },
+        {
           "client_id": "338125472809-1ulgo1379s94gj6ttk6otimmabjpfl8k.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -29,6 +37,41 @@
       "api_key": [
         {
           "current_key": "AIzaSyCzawJkq8K7tG7qcD0EtMEhk7_MJSNg2ms"
+        },
+        {
+          "current_key": "AIzaSyBisPrloSTlWj6GHEIPXXJU3h519znHKRE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "338125472809-1ulgo1379s94gj6ttk6otimmabjpfl8k.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:338125472809:android:63c562e67311365e404838",
+        "android_client_info": {
+          "package_name": "app.eutopia.weather.debug"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "338125472809-1ulgo1379s94gj6ttk6otimmabjpfl8k.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCzawJkq8K7tG7qcD0EtMEhk7_MJSNg2ms"
+        },
+        {
+          "current_key": "AIzaSyBisPrloSTlWj6GHEIPXXJU3h519znHKRE"
         }
       ],
       "services": {

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
-import { ArrowUp, Mail } from 'lucide-react'
+import { ArrowUp, Download, Mail, Smartphone } from 'lucide-react'
+import { isNative } from '../../native.js'
 import { Link } from '../../utils/route.jsx'
 import { LEGAL } from '../../legal.js'
 import { openFeedback } from './FeedbackDialog.jsx'
@@ -56,6 +57,15 @@ export default function SiteFooter({ onNavigate }) {
           <button type="button" className="sf-up" onClick={top} aria-label="Back to top"><ArrowUp size={18} /></button>
         </div>
       </div>
+      {/* #72: website only: the signed release APK (public/download/EUTOPIA.apk, copied by npm run app:release). */}
+      {!isNative && (
+        <div className="sf-app">
+          <p><Smartphone size={18} aria-hidden="true" /> Download our app on your mobile</p>
+          <a className="sf-app-btn" href="/download/EUTOPIA.apk" download="EUTOPIA.apk">
+            <Download size={16} aria-hidden="true" /> Download for Android
+          </a>
+        </div>
+      )}
     </footer>
   )
 }

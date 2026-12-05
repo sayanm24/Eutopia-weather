@@ -1,7 +1,9 @@
-// Packages the synced web app into android/app/build/outputs/apk/debug/app-debug.apk.
+// Packages the synced web app into an APK (#71):
+//   node scripts/build-apk.mjs          → debug   android/app/build/outputs/apk/debug/app-debug.apk (EUTOPIA Debug, app.eutopia.weather.debug)
+//   node scripts/build-apk.mjs release  → signed  android/app/build/outputs/apk/release/app-release.apk (EUTOPIA, app.eutopia.weather)
 // Gradle needs Java 17+; if JAVA_HOME is missing or older, use the Java bundled with Android Studio.
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 const win = process.platform === 'win32'
@@ -35,10 +37,22 @@ if (!(env.JAVA_HOME && javaMajor(env.JAVA_HOME) >= 17)) {
   console.log(`Using Java from ${home}`)
 }
 
+const release = process.argv[2] === 'release'
 const cwd = join(process.cwd(), 'android')
+if (release && !existsSync(join(cwd, 'keystore.properties'))) {
+  console.error('Release needs android/keystore.properties and the .jks key it names (signing key, not in git).')
+  process.exit(1)
+}
+const task = release ? 'assembleRelease' : 'assembleDebug'
 // Full, quoted path: Windows may not search the current folder, and the user folder can contain spaces.
 // A .bat file needs a shell to run.
 const gradlew = join(cwd, win ? 'gradlew.bat' : 'gradlew')
-const r = spawnSync(win ? `"${gradlew}" assembleDebug` : gradlew, win ? [] : ['assembleDebug'], { cwd, env, stdio: 'inherit', shell: win })
+const r = spawnSync(win ? `"${gradlew}" ${task}` : gradlew, win ? [] : [task], { cwd, env, stdio: 'inherit', shell: win })
 if (r.status !== 0) process.exit(1)
-console.log('APK: android/app/build/outputs/apk/debug/app-debug.apk')
+if (release) {
+  // #72: the website's 'Download our app' button serves this copy (deploy the site to publish it).
+  mkdirSync(join(process.cwd(), 'public', 'download'), { recursive: true })
+  copyFileSync(join(cwd, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'), join(process.cwd(), 'public', 'download', 'EUTOPIA.apk'))
+  console.log('Website download updated: public/download/EUTOPIA.apk')
+}
+console.log(release ? 'Signed APK: android/app/build/outputs/apk/release/app-release.apk' : 'APK: android/app/build/outputs/apk/debug/app-debug.apk')

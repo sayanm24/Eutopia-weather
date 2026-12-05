@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- Debug build (#71): own name so it is easy to tell apart from the release app. -->
+    <string name="app_name">EUTOPIA Debug</string>
+    <string name="title_activity_main">EUTOPIA Debug</string>
+</resources>
