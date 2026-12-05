@@ -249,6 +249,9 @@ export function AuthProvider({ children }) {
     await f.A.signOut(f.auth)
     // Android app: also forget the phone's Google choice, so the next sign-in can pick another account.
     if (isNative) import('@capacitor-firebase/authentication').then((m) => m.FirebaseAuthentication.signOut()).catch(() => {})
+    // #73: the account's data is safe in the cloud; the device forgets it, so the next account starts clean.
+    clearAll()
+    setTimeout(() => window.location.reload(), 300)
     return true
   }), [run])
 

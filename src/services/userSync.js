@@ -6,8 +6,8 @@
 // On sign-in: values already in the account win (they are written locally and announced with
 // from: 'cloud' so open screens update); anything the account doesn't have yet is uploaded from this
 // device; liked songs from both are merged. After that, every local save is uploaded (debounced).
-import { load, onSaved, save } from '../utils/storage.js'
-import { likedSongs, mergeLikes, mergeTaste, tasteForSync } from '../utils/musicTaste.js'
+import { clearAll, load, onSaved, save } from '../utils/storage.js'
+import { likedSongs, mergeLikes, mergeTaste, resetTaste, tasteForSync } from '../utils/musicTaste.js'
 
 const KEYS = ['settings', 'favourites', 'musicLangs', 'musicService']
 const DELAY = 1500
@@ -20,6 +20,11 @@ const providerOf = (u) => (u.providerData.some((p) => p.providerId === 'google.c
 export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {}) {
   const uid = u.uid
   const ref = F.doc(db, 'users', uid)
+  // #73: what this device holds belongs to the account that saved it. Another account signing in starts clean, so
+  // its liked songs, taste and settings are never merged into (and uploaded to) the new account.
+  const owner = load('owner', null)
+  if (owner && owner !== uid) { clearAll(); resetTaste() }
+  save('owner', uid)
   let stopped = false
   let pending = {}
   let timer = null

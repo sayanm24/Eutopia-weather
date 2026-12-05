@@ -118,6 +118,20 @@ const ytSave = (key, tracks) => {
   keys.slice(0, Math.max(0, keys.length - 40)).forEach((k) => delete all[k])
   try { localStorage.setItem(YT_KEY, JSON.stringify(all)) } catch { /* full or blocked */ }
 }
+// #73: YouTube's daily quota (10k units, resets at midnight Pacific time) ran out. Every search error used to be
+// swallowed into 'found no songs', which hid the real reason. Now the first quota answer is remembered, further
+// searches skip the server for 10 min (cached songs still show) and empty mixes say what actually happened.
+let ytQuotaAt = 0
+const ytQuotaOut = () => Date.now() - ytQuotaAt < 10 * 60e3
+function ytResetTime() {
+  const now = new Date()
+  const la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }))
+  const next = new Date(la); next.setHours(24, 0, 0, 0)
+  return new Date(now.getTime() + (next - la)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+export const ytQuotaError = () => new ApiError('rate-limit', `YouTube's daily song limit for EUTOPIA is used up. New songs come back after it resets, around ${ytResetTime()}. Your liked songs still play.`)
+const ytNoSongs = (msg) => (ytQuotaOut() ? ytQuotaError() : new ApiError('unavailable', msg))
+
 // Songs the embedded player refused before (here or for any user) are left out (bug #60).
 const playable = (p) => p.then((list) => list.filter((t) => !isBlocked(t.videoId)))
 function youtubeTracks(q, lang, profile, signal) {
@@ -127,7 +141,9 @@ function youtubeTracks(q, lang, profile, signal) {
   if (ytCache.has(path)) return playable(untilAbort(ytCache.get(path), signal))
   const saved = ytSaved()[path]
   if (saved?.at > Date.now() - YT_FRESH) { const p = Promise.resolve(saved.tracks); ytCache.set(path, p); return playable(p) }
+  if (ytQuotaOut()) return saved ? playable(Promise.resolve(saved.tracks)) : Promise.reject(ytQuotaError())
   const p = api(path).then((d) => { if (d.tracks?.length) ytSave(path, d.tracks); return d.tracks || [] }, (err) => {
+    if (err.kind === 'rate-limit') ytQuotaAt = Date.now()
     if (saved) return saved.tracks
     throw err
   })
@@ -308,7 +324,7 @@ async function forYouTracks(mix, profile, signal, by) {
     // Nearly nothing came back: the listener's own songs on this service fill it (bug #47).
     blended = lastResort(blended, mix, profile)
   }
-  if (!blended.length) throw mix.kind === 'spotify' ? spotifyEmpty() : new ApiError('unavailable', 'YouTube found no songs right now. Try another mix or a search.')
+  if (!blended.length) throw mix.kind === 'spotify' ? spotifyEmpty() : ytNoSongs('YouTube found no songs right now. Try another mix or a search.')
   if (!partial) forYouCache.set(key, blended)
   return blended
 }
@@ -393,7 +409,7 @@ export async function fetchMix(mix, profile, { signal, shuffle = 0 } = {}) {
   }
   const singles = mix.mashup ? tracks : tracks.filter((t) => !/medley|songs of|best .*songs|covers\b/i.test(t.title))
   const out = lastResort(rank(singles.length >= MIN ? singles : tracks, mix, profile), mix, profile)
-  if (!out.length) throw new ApiError('unavailable', 'YouTube found no songs for this mix right now. Try another mix or a search.')
+  if (!out.length) throw ytNoSongs('YouTube found no songs for this mix right now. Try another mix or a search.')
   return out
 }
 
