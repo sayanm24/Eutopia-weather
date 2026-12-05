@@ -12,31 +12,32 @@ const PAGES = [['home', 'Home'], ['forecast', 'Forecast'], ['map', 'Weather Map'
  */
 export default function SiteFooter({ onNavigate }) {
   const top = () => window.scrollTo({ top: 0, behavior: 'smooth' })
-  // One line always (#63): with a large phone font the name could be wider than the screen, so shrink it to fit.
-  const nameRef = useRef(null)
+  // One line, always exactly the footer's width (#63/#67). The name is drawn as SVG text and the drawing is
+  // scaled to the box, so phone font size and font loading can't push it off screen. The viewBox is fitted to
+  // the text's real size (again once Sora 800 has loaded).
+  const textRef = useRef(null)
   useLayoutEffect(() => {
-    const el = nameRef.current
-    if (!el) return
+    const t = textRef.current
+    if (!t) return
     const fit = () => {
-      el.style.fontSize = ''
-      const room = el.parentElement.clientWidth * 0.98
-      if (window.innerWidth > 720) { if (el.scrollWidth > room) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / el.scrollWidth)}px`; return }
-      // Phones: exactly the footer's width, whatever the system text size.
-      el.style.fontSize = `${Math.min(72, Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / el.scrollWidth))}px`
+      try {
+        const b = t.getBBox()
+        if (b.width > 0) t.ownerSVGElement.setAttribute('viewBox', `${b.x} ${b.y} ${b.width} ${b.height}`)
+      } catch { /* not laid out yet */ }
     }
-    // Measure again whenever a font finishes loading (Sora 800 arrives after the first fit and is wider)
-    // and whenever the footer's width changes. Only the parent is observed, so resizing the name can't loop.
     fit()
     document.fonts?.ready.then(fit)
     document.fonts?.addEventListener?.('loadingdone', fit)
-    const ro = new ResizeObserver(fit)
-    ro.observe(el.parentElement)
-    return () => { ro.disconnect(); document.fonts?.removeEventListener?.('loadingdone', fit) }
+    return () => document.fonts?.removeEventListener?.('loadingdone', fit)
   }, [])
   return (
     <footer className="site-footer">
       <div className="sf-top">
-        <h2 ref={nameRef} className="sf-name" aria-label="EUTOPIA Weather">EUTOPIA WEATHER</h2>
+        <h2 className="sf-name">
+          <svg viewBox="0 -74 1060 76" role="img" aria-label="EUTOPIA Weather">
+            <text ref={textRef} x="0" y="0">EUTOPIA WEATHER</text>
+          </svg>
+        </h2>
         <nav className="sf-links" aria-label="Footer">
           {PAGES.map(([id, label]) => <button key={id} type="button" onClick={() => onNavigate(id)}>{label}</button>)}
           <button type="button" onClick={openFeedback}>Feedback</button>

@@ -55,6 +55,13 @@ function Privacy() {
         account, your name and city are removed from your feedback and it is no longer shown.
       </p>
 
+      <h2>Spotify access requests</h2>
+      <p>
+        If you ask for Spotify access, we store the name and email address of your Spotify account with your request,
+        so we can add your account in Spotify’s developer dashboard (Spotify requires this). Only we can read it. We
+        delete the request when you delete your account; you can also ask us to remove it.
+      </p>
+
       <h2>Other information we keep in your account</h2>
       <ul>
         <li>Your settings, favourite places, preferred song languages, chosen music service and liked songs, so they follow you to every device.</li>

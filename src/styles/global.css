@@ -707,3 +707,20 @@ html.native .topbar { padding-top: var(--sat); }
 .seek-thumb { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); pointer-events: none; transition: transform 0.15s; }
 .seek-hit.active .seek-thumb { transform: scale(1.25); }
 .seekbar.compact .seek-thumb { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
+
+/* Spotify access request (bug #68) */
+.sp-req { display: grid; gap: 12px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.sp-req .muted { margin: 0; }
+.sp-req-no { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: #ff8a80; }
+.sp-req-status { grid-template-columns: auto 1fr; align-items: start; }
+.sp-req-status > svg { margin-top: 2px; color: var(--accent); }
+.sp-req-status.ok > svg { color: #6ee7a0; }
+.sp-req-status p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.sp-req-status b { color: var(--text); }
+.sp-req-form .auth-field input { width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: var(--text); font: inherit; font-size: 15px; }
+.sp-req-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.sp-req-actions .btn { display: inline-flex; align-items: center; gap: 8px; }
+.spr-help { margin: 0 0 14px; line-height: 1.6; }
+.spr-help a { color: var(--accent); }
+.spr-pos { padding: 2px 9px; border-radius: 999px; background: rgba(255, 200, 97, 0.16); color: #ffc861; font-weight: 700; font-size: 12.5px; }
+.spr-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

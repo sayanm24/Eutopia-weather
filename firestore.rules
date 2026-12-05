@@ -71,21 +71,36 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && id.matches(request.auth.uid + '_.*'));
     }
 
+    // Spotify access requests (bug #68): one per user (id = uid). The user creates it, or re-sends it after a
+    // rejection; admins read all and approve / reject. The user or an admin may delete it.
+    function validSpotifyRequest() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'name', 'email', 'spotifyName', 'spotifyEmail', 'premium', 'status', 'createdAt'])
+        && d.uid == request.auth.uid && d.status == 'pending' && d.premium == true
+        && d.spotifyName is string && d.spotifyName.size() >= 1 && d.spotifyName.size() <= 80
+        && d.spotifyEmail is string && d.spotifyEmail.size() <= 120 && d.spotifyEmail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && d.name is string && d.name.size() <= 80 && d.email is string && d.email.size() <= 200
+        && d.createdAt == request.time;
+    }
+    match /spotifyRequests/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && validSpotifyRequest();
+      allow update: if (isOwner(uid) && resource.data.status == 'rejected' && validSpotifyRequest())
+        || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+            && request.resource.data.status in ['approved', 'rejected']);
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+    // The queue: only a timestamp per waiting user, so anyone signed in can count who is ahead of them.
+    match /spotifyQueue/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid) && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
     // YouTube videos our embedded player couldn't play (bug #60): any signed-in user adds one, everyone reads.
     match /ytBlocked/{videoId} {
       allow read: if true;
-      allow create: if signedIn() && videoId.matches('^[A-Za-z0-9_-]{11}
-      allow read: if isOwner(uid);
-      allow write: if false;
-    }
-
-    // Everything else is closed.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-) && request.resource.data.keys().hasOnly(['at']);
+      allow create: if signedIn() && videoId.matches('^[A-Za-z0-9_-]{11}$') && request.resource.data.keys().hasOnly(['at']);
       allow update, delete: if false;
     }
 

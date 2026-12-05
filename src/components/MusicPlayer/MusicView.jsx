@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import SpotifyAccessRequest from './SpotifyAccessRequest.jsx'
 import {
   Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle,
 } from 'lucide-react'
@@ -401,6 +402,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
             {' '}You’ll log in on Spotify’s own page; EUTOPIA never sees your password.
           </p>
           <div><button type="button" className="btn btn-accent" onClick={connect}>Connect Spotify</button></div>
+          <SpotifyAccessRequest />
         </section>
       )}
       {service === 'spotify' && spotifyConnected && (

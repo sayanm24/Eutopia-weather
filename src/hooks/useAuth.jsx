@@ -4,6 +4,7 @@ import { anonymizeUserData, checkAdmin, saveTermsAcceptance, startSync } from '.
 import { startTracking } from '../services/tracking.js'
 import { clearAll, load, save } from '../utils/storage.js'
 import { anonymizeFeedback } from '../services/feedback.js'
+import { deleteMySpotifyRequest } from '../services/spotifyAccess.js'
 import { TERMS_VERSION } from '../legal.js'
 import { isNative } from '../native.js'
 
@@ -278,6 +279,7 @@ export function AuthProvider({ children }) {
     stopSync.current() // no late settings save after the data is anonymised
     stopSync.current = () => {}
     await anonymizeFeedback(f, u.uid).catch(() => {}) // feedback: name + city removed, featured copy taken down
+    await deleteMySpotifyRequest(f, u.uid) // Spotify access request (has an email address)
     await anonymizeUserData(f, u.uid)
     await f.A.deleteUser(u)
     clearAll() // settings, favourites, liked songs, taste: none of it carries into a new account on this device

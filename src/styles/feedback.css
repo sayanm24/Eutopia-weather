@@ -75,4 +75,10 @@
 }
 
 /* #64: phones start the footer name small enough to fit before the script measures it. */
-@media (max-width: 720px) { .sf-name { font-size: 5.6vw; width: max-content; } }
+
+
+/* #67: the name is SVG text scaled to its box: never wider than the footer. */
+.sf-name { font-size: inherit; line-height: 0; min-width: 0; }
+.sf-name svg { display: block; height: min(56px, 5.4vw); width: auto; max-width: 100%; overflow: visible; }
+.sf-name text { font-family: var(--display); font-weight: 800; font-size: 100px; letter-spacing: -1px; fill: var(--text); }
+@media (max-width: 720px) { .sf-top { align-items: stretch; } .sf-name svg { width: 100%; height: auto; } }
