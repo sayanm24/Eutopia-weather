@@ -201,10 +201,22 @@ const BUDGET = 4000
 const GRACE = 2500
 const ENOUGH = 10
 // Spotify cards (user's rule, 2026-12-05): no minimum; a mix card shows at most 10 songs, 7 from Spotify's own
-// search + 3 YouTube picks matched on Spotify; For you at most 13, 9 (the listener's artists + liked) + 4.
-// Each match is one Spotify request, so these numbers are also the request budget.
+// search + 3 YouTube picks matched on Spotify. For you at most 13: 5 the listener's own (artists + liked),
+// 4 English (YouTube picks matched on Spotify, one request each), 4 Indian-language (the Hindi/Bengali card's
+// own Spotify search, usually cached) — user's rule 2026-12-05, bug #55: For you mixes Hindi and English.
 const SP_CARD = { max: 10, spotify: 7, youtube: 3 }
-const SP_FOR_YOU = { max: 13, spotify: 9, youtube: 4 }
+const SP_FOR_YOU = { max: 13, own: 5, english: 4, local: 4 }
+const YT_FOR_YOU = { max: 24, own: 8, english: 8, local: 8 }
+/** Lists laid out in turns (own, Indian, English, own, …): each up to its share, then topped up from the rest. */
+function takeTurns(lists, shares, max) {
+  const seen = new Set()
+  const picked = lists.map((l, i) => l.filter((t) => !seen.has(t.id)).slice(0, shares[i]).map((t) => (seen.add(t.id), t)))
+  let total = picked.reduce((n, p) => n + p.length, 0)
+  lists.forEach((l, i) => l.forEach((t) => { if (total < max && !seen.has(t.id)) { seen.add(t.id); picked[i].push(t); total++ } }))
+  const out = []
+  for (let k = 0; out.length < total; k++) picked.forEach((p) => { if (p[k]) out.push(p[k]) })
+  return out
+}
 /** a's first `na` + b's first `nb` (no repeats), then whichever has more tops it up to `max`. */
 function blend(a, b, na, nb, max) {
   const out = merge(a.slice(0, na), b.slice(0, nb))
@@ -250,12 +262,13 @@ const spotifyEmpty = (refused) => (spotifyHold()?.quota
 
 const forYouCache = new Map()
 async function forYouTracks(mix, profile, signal, by) {
-  const key = `${mix.id}|${mix.q}|${Math.floor(Date.now() / 1800e3)}|${mix.shuffle || 0}`
+  const key = `${mix.id}|${mix.q}|${profile.localLang}|${Math.floor(Date.now() / 1800e3)}|${mix.shuffle || 0}`
   if (forYouCache.has(key)) return forYouCache.get(key)
   let partial = false // a search refused (Spotify busy, bug #41) or late: don't keep the thin result for half an hour
   const thin = () => { partial = true }
-  // The listener's artists and the English half are fetched side by side, not one after the other.
+  // The listener's artists, the English half and the Indian half are fetched side by side.
   const englishP = englishFor(mix, profile, signal, by, thin)
+  const localP = localFor(mix, profile, signal, by, thin)
   const searches = mix.artists.map((a) => soon((mix.kind === 'spotify'
     ? searchSpotify(`artist:"${a}"`, { pages: 1, signal })
     : youtubeTracks(`${a} ${profile.moodWords} songs`, undefined, profile, signal)), by + GRACE, [], thin).catch((err) => { if (isAbort(err)) throw err; thin(); return [] }))
@@ -275,16 +288,18 @@ async function forYouTracks(mix, profile, signal, by) {
     thin()
     extra = await soon(fetchMix(fallback, profile, { signal }), by + GRACE, []).catch((err) => { if (isAbort(err)) throw err; return [] })
   }
-  const english = await englishP
-  let blended
+  const [english, local] = await Promise.all([englishP, localP])
+  // Own songs, then the Indian and English halves taking turns with them (bug #55: was nearly all English).
+  const sizes = mix.kind === 'spotify' ? SP_FOR_YOU : YT_FOR_YOU
+  const half = (list, lang, tag) => rank(list.filter((t) => !lovedFirst.some((o) => o.id === t.id)), { ...mix, id: `${mix.id}:${tag}` }, profile, sizes.max)
+    .map((t) => ({ ...t, lang, discovery: false }))
+  const en = half(english.tracks, 'en', 'en')
+  const loc = half(local.filter((t) => !en.some((e) => e.id === t.id)), profile.localLang, 'loc')
+  let blended = takeTurns([lovedFirst, loc, en], [sizes.own, sizes.local, sizes.english], sizes.max)
   if (mix.kind === 'spotify') {
-    const own = lovedFirst.slice(0, SP_FOR_YOU.max)
-    const en = rank(english.tracks.filter((t) => !own.some((o) => o.id === t.id)), { ...mix, id: `${mix.id}:en` }, profile, SP_FOR_YOU.youtube)
-    const picked = blend(own, en, SP_FOR_YOU.spotify, SP_FOR_YOU.youtube, SP_FOR_YOU.max)
-    blended = withEnglish(picked.filter((t) => !en.includes(t)), picked.filter((t) => en.includes(t)), mix, profile)
     blended = lastResort(blended, mix, profile, SP_FOR_YOU.max)
   } else {
-    blended = merge(withEnglish(lovedFirst, english.tracks, mix, profile), extra)
+    blended = merge(blended, extra)
     if (extra.standIn) blended.standIn = true
     // Nearly nothing came back: the listener's own songs on this service fill it (bug #47).
     blended = lastResort(blended, mix, profile)
@@ -298,27 +313,22 @@ async function forYouTracks(mix, profile, signal, by) {
 async function englishFor(mix, profile, signal, by, onLate) {
   if (!profile.enQ) return { tracks: [], yt: [] }
   try {
-    if (mix.kind === 'spotify') return await spotifyFromYoutube(profile.enQ, 'en', profile, signal, by, onLate, SP_FOR_YOU.youtube)
+    if (mix.kind === 'spotify') return await spotifyFromYoutube(profile.enQ, 'en', profile, signal, by, onLate, SP_FOR_YOU.english)
     return { tracks: (await soon(youtubeTracks(profile.enQ, 'en', profile, signal), by, [], onLate)).filter((t) => !NOT_ORIGINAL.test(t.title)), yt: [] }
   } catch (err) { if (isAbort(err)) throw err; onLate?.(); return { tracks: [], yt: [] } }
 }
 
-/**
- * For you mixes in English songs (bug #32), not at random: ranked by the same rules, and laid out English,
- * English, then the listener's own songs and English taking turns — never an English song dropped between two
- * unrelated ones.
- */
-function withEnglish(main, found, mix, profile) {
-  const taken = new Set(main.map((t) => t.id))
-  const en = rank(found.filter((t) => !taken.has(t.id)), { ...mix, id: `${mix.id}:en` }, profile, 10).map((t) => ({ ...t, lang: 'en', discovery: false }))
-  if (!en.length) return main
-  const out = [...en.splice(0, 2)]
-  const rest = [...main]
-  while (rest.length || en.length) {
-    if (rest.length) out.push(rest.shift())
-    if (en.length) out.push(en.shift())
-  }
-  return out.slice(0, 24)
+/** For you's Indian half: the Hindi/Bengali card's own search, same mood (bug #55); [] for English-only listeners. */
+async function localFor(mix, profile, signal, by, onLate) {
+  const lang = profile.localLang
+  if (!lang) return []
+  try {
+    if (mix.kind === 'spotify') {
+      const card = profile.spotifyMixes.find((m) => m.id === `sp:${lang}`)
+      return card ? await soon(spotifyMixTracks(card, signal), by, [], onLate) : []
+    }
+    return (await soon(youtubeTracks(profile.localQ, lang, profile, signal), by, [], onLate)).filter((t) => !NOT_ORIGINAL.test(t.title))
+  } catch (err) { if (isAbort(err)) throw err; onLate?.(); return [] }
 }
 
 // "Ed Sheeran - Perfect (Official Music Video)" → "Ed Sheeran Perfect": what to look up on Spotify.

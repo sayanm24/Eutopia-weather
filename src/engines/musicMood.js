@@ -445,6 +445,9 @@ export function buildMusicProfile({ env = 'idle', current = null, sun = null, tz
     energy, valence, acoustic, bpm,
     // For you's English half: the English card's search (same rhythm/mood as the rest), in English words.
     enQ: ytQuery(LANGUAGES.find((l) => l.id === 'en'), mood).replace(/\bbarish\b/g, 'rainy'),
+    // For you's Indian half: the listener's first Indian language (Hindi before Bengali), same mood (bug #55).
+    localLang: langs.find((l) => l.id !== 'en')?.id || null,
+    localQ: langs.some((l) => l.id !== 'en') ? ytQuery(langs.find((l) => l.id !== 'en'), mood) : null,
     moodWords: mood.replace(/ songs?$/, ''), // e.g. "late night lofi": For you searches pair it with the listener's artists
     targets: { energy, valence, acoustic, bpm },
     bucket: `${rain ? (rain === 'storm' ? 'storm' : 'rain') : GROUP[env] || 'cloud'}:${part}`,
