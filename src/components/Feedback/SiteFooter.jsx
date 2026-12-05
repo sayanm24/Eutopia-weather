@@ -19,13 +19,19 @@ export default function SiteFooter({ onNavigate }) {
     if (!el) return
     const fit = () => {
       el.style.fontSize = ''
-      const room = el.parentElement.clientWidth
-      if (el.scrollWidth > room) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / el.scrollWidth)}px`
+      const room = el.parentElement.clientWidth * 0.98
+      if (window.innerWidth > 720) { if (el.scrollWidth > room) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / el.scrollWidth)}px`; return }
+      // Phones: exactly the footer's width, whatever the system text size.
+      el.style.fontSize = `${Math.min(72, Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / el.scrollWidth))}px`
     }
+    // Measure again whenever a font finishes loading (Sora 800 arrives after the first fit and is wider)
+    // and whenever the footer's width changes. Only the parent is observed, so resizing the name can't loop.
     fit()
     document.fonts?.ready.then(fit)
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    document.fonts?.addEventListener?.('loadingdone', fit)
+    const ro = new ResizeObserver(fit)
+    ro.observe(el.parentElement)
+    return () => { ro.disconnect(); document.fonts?.removeEventListener?.('loadingdone', fit) }
   }, [])
   return (
     <footer className="site-footer">

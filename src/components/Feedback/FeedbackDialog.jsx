@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Loader2, Star, X } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.jsx'
-import { MSG_MAX, MSG_MIN, RATINGS, TOPICS, sendFeedback } from '../../services/feedback.js'
+import { APP_VERSION, MSG_MAX, MSG_MIN, RATINGS, TOPICS, sendFeedback, sentForThisVersion } from '../../services/feedback.js'
+import { load, save } from '../../utils/storage.js'
+
+// Asking on its own (bug #66): after every 10 minutes the user has spent in the app (screen visible, signed in),
+// until they send feedback for this app version. Closing it just waits another 10 minutes.
+const ASK_EVERY = 600 // seconds
+const TICK = 15
+const timerKey = (uid) => `fbTimer:${uid}`
+const doneKey = (uid) => `fbDone:${uid}`
 
 /** Opens from anywhere: window.dispatchEvent(new Event('eutopia:feedback')). */
 export const openFeedback = () => window.dispatchEvent(new Event('eutopia:feedback'))
@@ -25,6 +33,29 @@ export default function FeedbackDialog({ city = '' }) {
     window.addEventListener('eutopia:feedback', show)
     return () => window.removeEventListener('eutopia:feedback', show)
   }, [])
+  // Count time spent; at 10 minutes, open the form (unless already sent for this version).
+  const uid = signedIn ? user.uid : null
+  const openRef = useRef(open)
+  openRef.current = open
+  useEffect(() => {
+    if (!uid || load(doneKey(uid), '') === APP_VERSION) return undefined
+    let asking = false
+    const id = setInterval(async () => {
+      if (load(doneKey(uid), '') === APP_VERSION) { clearInterval(id); return }
+      if (document.hidden || openRef.current || asking) return
+      const spent = (load(timerKey(uid), 0) || 0) + TICK
+      if (spent < ASK_EVERY) { save(timerKey(uid), spent); return }
+      save(timerKey(uid), 0)
+      asking = true
+      try {
+        if (await sentForThisVersion()) { save(doneKey(uid), APP_VERSION); clearInterval(id); return }
+      } catch { /* offline: ask anyway */ }
+      asking = false
+      if (!openRef.current) openFeedback()
+    }, TICK * 1000)
+    return () => clearInterval(id)
+  }, [uid])
+
   useEffect(() => {
     if (!open) return undefined
     const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
@@ -44,6 +75,7 @@ export default function FeedbackDialog({ city = '' }) {
     try {
       await sendFeedback({ rating, topic, message: text, allowShow, city })
       setState('sent')
+      save(doneKey(user.uid), APP_VERSION) // never asks on its own again until the next version
       setRating(0); setTopic(''); setMessage(''); setAllowShow(false)
     } catch (err) {
       setState('idle'); setError(err.message) // what they wrote stays

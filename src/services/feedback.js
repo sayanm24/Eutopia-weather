@@ -17,6 +17,7 @@ export const ratingWord = (v) => RATINGS.find((r) => r.v === v)?.word || ''
 export const TOPICS = ['Weather', 'Music', 'Design', 'App speed', 'Other']
 export const MSG_MIN = 10
 export const MSG_MAX = 1000
+export const APP_VERSION = import.meta.env.VITE_APP_VERSION || '1.0.0'
 
 const toDate = (v) => (v?.toDate ? v.toDate() : v ? new Date(v) : null)
 /** "Dec'26" */
@@ -34,7 +35,7 @@ export async function sendFeedback({ rating, topic, message, allowShow, city }) 
     name: (u.displayName || '').trim().split(/\s+/)[0].slice(0, 40),
     city: (city || '').slice(0, 60),
     rating, topic, message: message.trim(), allowShow: Boolean(allowShow),
-    platform: isNative ? 'android' : 'web', version: import.meta.env.VITE_APP_VERSION || '1.0.0',
+    platform: isNative ? 'android' : 'web', version: APP_VERSION,
     status: 'new', createdAt: F.serverTimestamp(),
   }
   try {
@@ -85,4 +86,13 @@ export async function anonymizeFeedback({ db, F }, uid) {
     if (d.data().status === 'featured') await F.deleteDoc(F.doc(db, 'publicFeedback', d.id)).catch(() => {})
     await F.updateDoc(d.ref, { name: '', city: '', status: 'hidden' })
   }))
+}
+
+/** Has this user already sent feedback for this app version (on any device)? Asked before an automatic prompt. */
+export async function sentForThisVersion() {
+  const { auth, db, F } = await getFirebase()
+  const u = auth.currentUser
+  if (!u) return false
+  const own = await F.getDocs(F.query(F.collection(db, 'feedback'), F.where('uid', '==', u.uid)))
+  return own.docs.some((d) => d.data().version === APP_VERSION)
 }

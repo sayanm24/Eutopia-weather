@@ -671,10 +671,17 @@ html.native .topbar { padding-top: var(--sat); }
 
 /* Account: verify email, 18+ / optional password on the welcome screen, set a password (Google accounts) */
 .auth-mismatch { color: #ffb4a8 !important; }
-.welcome-pw { display: grid; gap: 10px; font-size: 14px; }
-.welcome-pw summary { cursor: pointer; color: var(--text); }
-.welcome-pw[open] { gap: 12px; }
-.welcome-pw p { margin: 0; font-size: 13px; }
+.welcome-pw { font-size: 14px; }
+.welcome-pw summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; color: var(--text); }
+.welcome-pw summary::-webkit-details-marker { display: none; }
+.welcome-pw summary .muted { margin-left: -2px; }
+.welcome-pw-arrow { flex: none; color: var(--text-2); transform: rotate(-90deg); transition: transform 0.2s; }
+.welcome-pw[open] .welcome-pw-arrow { transform: none; }
+.welcome-pw-body { display: grid; gap: 16px; margin-top: 12px; }
+.welcome-pw-body .auth-field { gap: 8px; }
+.welcome-pw p { margin: 0; font-size: 13px; line-height: 1.5; }
+/* #65: room between the Spotify card's text and its button. */
+.spotify-connect .muted { margin-bottom: 18px; }
 .account-pw { display: grid; gap: 10px; }
 .account-pw-actions { display: flex; align-items: center; gap: 12px; }
 .account-setpw { justify-self: start; }

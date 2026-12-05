@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Loader2, LogOut, MailCheck } from 'lucide-react'
+import { ChevronDown, Loader2, LogOut, MailCheck } from 'lucide-react'
 import { Logo } from '../Navigation/Navigation.jsx'
 import AuthForm, { PasswordPair, passwordProblem } from './AuthForm.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
@@ -135,9 +135,12 @@ export function WelcomeTerms() {
           </label>
           {offerPassword && (
             <details className="welcome-pw" open>
-              <summary>Set a password <span className="muted">(optional)</span></summary>
-              <p className="muted">Sign in with {user.email} and this password too, not only with Google.</p>
-              <PasswordPair password={pw} confirm={pw2} onPassword={setPw} onConfirm={setPw2} required={false} />
+              <summary><ChevronDown size={16} className="welcome-pw-arrow" aria-hidden="true" /> Set a password <span className="muted">(optional)</span></summary>
+              {/* A <details> ignores grid gaps, so the spacing lives on this wrapper (bug #65). */}
+              <div className="welcome-pw-body">
+                <p className="muted">Sign in with {user.email} and this password too, not only with Google.</p>
+                <PasswordPair password={pw} confirm={pw2} onPassword={setPw} onConfirm={setPw2} required={false} />
+              </div>
             </details>
           )}
           {error && <p className="auth-error" role="alert">{error}</p>}

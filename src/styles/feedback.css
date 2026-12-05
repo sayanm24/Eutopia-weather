@@ -73,3 +73,6 @@
   .fb-consent { font-size: 12.5px; line-height: 1.35; }
   .fb-submit { padding: 11px 16px; }
 }
+
+/* #64: phones start the footer name small enough to fit before the script measures it. */
+@media (max-width: 720px) { .sf-name { font-size: 5.6vw; width: max-content; } }
