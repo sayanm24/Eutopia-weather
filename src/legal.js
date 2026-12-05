@@ -5,6 +5,6 @@ export const LEGAL = {
   operator: 'EUTOPIA',
   site: 'EUTOPIA Weather App',
   url: 'https://eutopia-weather.vercel.app',
-  contact: 'konyu2449@gmail.com',
+  contact: 'team.eutopiaventures@gmail.com',
   updated: '5 December 2026',
 }
