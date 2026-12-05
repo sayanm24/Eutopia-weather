@@ -72,18 +72,17 @@ export default function FeedbackDialog({ city = '' }) {
             <p className="auth-sub">How is EUTOPIA working for you?</p>
 
             <fieldset className="fb-rating">
-              <legend>Your rating</legend>
+              <legend className="fb-rate-head"><span>Your rating</span><span className="fb-word" aria-live="polite">{shown ? RATINGS[shown - 1].word : 'Tap a star'}</span></legend>
               <div className="fb-stars" onMouseLeave={() => setHover(0)}>
                 {RATINGS.map((r) => (
                   <button
                     key={r.v} type="button" className={r.v <= shown ? 'on' : ''} aria-pressed={rating === r.v}
                     aria-label={`${r.v} — ${r.word}`} onMouseEnter={() => setHover(r.v)} onClick={() => setRating(r.v)}
                   >
-                    <Star size={30} aria-hidden="true" />
+                    <Star size={28} aria-hidden="true" />
                   </button>
                 ))}
               </div>
-              <p className="fb-word" aria-live="polite">{shown ? RATINGS[shown - 1].word : 'Tap a star'}</p>
             </fieldset>
 
             <fieldset className="fb-topics">

@@ -33,9 +33,9 @@
 .fb-card blockquote { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text); }
 .fb-card figcaption { font-size: 12.5px; color: var(--text-3); }
 
-.site-footer { width: 100vw; margin: 56px 0 0 calc(50% - 50vw); padding: 40px clamp(20px, 5vw, 80px) 28px; border-top: 1px solid var(--line); box-sizing: border-box; }
+.site-footer { overflow: hidden; width: 100vw; margin: 56px 0 0 calc(50% - 50vw); padding: 40px clamp(20px, 5vw, 80px) 28px; border-top: 1px solid var(--line); box-sizing: border-box; }
 .sf-top { display: flex; justify-content: space-between; align-items: center; gap: 32px; flex-wrap: wrap; }
-.sf-name { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(28px, 5.2vw, 72px); line-height: 1; letter-spacing: -0.01em; white-space: nowrap; color: var(--text); }
+.sf-name { margin: 0; font-family: var(--display); font-weight: 800; font-size: min(72px, 7.4vw); line-height: 1; letter-spacing: -0.01em; white-space: nowrap; color: var(--text); }
 .sf-links { display: grid; grid-template-columns: repeat(4, auto); gap: 14px 40px; }
 .sf-links button, .sf-links a { justify-self: start; padding: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: var(--text-2); text-decoration: none; transition: color 0.2s; }
 .sf-links button:hover, .sf-links a:hover { color: var(--accent); }
@@ -53,4 +53,23 @@
   .sf-links { grid-template-columns: repeat(2, auto); gap: 14px 32px; }
   .sf-bottom { flex-direction: column; align-items: flex-start; }
   .site-footer { padding-bottom: calc(28px + 72px + env(safe-area-inset-bottom)); } /* clear the bottom nav on phones */
+}
+
+/* #63: the whole feedback form fits a phone screen (also with large system text). */
+.fb-dialog form { gap: 12px; }
+.fb-dialog .auth-sub { margin: 0; }
+.fb-rate-head { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.fb-rate-head .fb-word { margin: 0; min-height: 0; font-size: 15px; }
+.fb-stars button { padding: 3px; }
+@media (max-width: 720px), (max-height: 760px) {
+  .fb-backdrop { padding: 10px; }
+  .fb-dialog { padding: 20px 18px 16px; max-height: calc(100dvh - 20px); }
+  .fb-dialog h2 { font-size: 20px; margin-bottom: 0; }
+  .fb-dialog form { gap: 10px; }
+  .fb-dialog legend { margin-bottom: 4px; }
+  .fb-topics > div { gap: 6px; }
+  .fb-topics .chip-btn { padding: 5px 12px; font-size: 13px; }
+  .fb-dialog textarea { min-height: 76px; padding: 9px 12px; }
+  .fb-consent { font-size: 12.5px; line-height: 1.35; }
+  .fb-submit { padding: 11px 16px; }
 }

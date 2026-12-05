@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2, Minimize2, Play, X } from 'lucide-react'
+import { GripVertical, Maximize2, Minimize2, Play, X } from 'lucide-react'
 import { load, save } from '../utils/storage.js'
 import SeekBar from '../components/MusicPlayer/SeekBar.jsx'
 import { markBlocked } from '../utils/ytBlocked.js'
@@ -100,7 +100,7 @@ export function PlayerProvider({ children }) {
     }
   }, [])
   const dockDown = (e) => {
-    if (e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return
+    if (e.target.closest('button, .seekbar, .yt-frame') || (e.pointerType === 'mouse' && e.button !== 0)) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     dragRef.current = { sx: e.clientX, sy: e.clientY, from: dockAt, moved: false }
   }
@@ -570,8 +570,10 @@ export function PlayerProvider({ children }) {
         ref={dockRef} style={{ '--dx': `${dockAt.x}px`, '--dy': `${dockAt.y}px` }}
         className={`yt-dock glass-strong${isYouTube ? ' show' : ''}${ytMin ? ' min' : ''}${ytMin && ytIdle && !playing ? ' bar' : ''}`}
         aria-hidden={!isYouTube} role="region" aria-label="YouTube player"
+        onPointerDown={dockDown} onPointerMove={dockMove} onPointerUp={dockUp} onPointerCancel={dockUp}
       >
-        <div className="yt-dock-head" onPointerDown={dockDown} onPointerMove={dockMove} onPointerUp={dockUp} onPointerCancel={dockUp} title="Drag to move">
+        <div className="yt-dock-head" title="Drag to move">
+          <GripVertical size={14} className="yt-grip" aria-hidden="true" />
           {ytMin && ytIdle && !playing && (
             <button type="button" className="icon-btn yt-bar-play" onClick={toggle} aria-label={`Play ${isYouTube ? track.title : ''}`} tabIndex={isYouTube ? 0 : -1}>
               <Play size={15} />
