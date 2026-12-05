@@ -1,0 +1,56 @@
+/* Feedback dialog, "What people say" and the site footer (bug #58). App fonts (Sora / Inter) and colours. */
+
+.fb-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(4, 8, 20, 0.6); backdrop-filter: blur(6px); overflow-y: auto; }
+.fb-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
+.fb-close { position: absolute; top: 14px; right: 14px; }
+.fb-dialog fieldset { margin: 0; padding: 0; border: 0; }
+.fb-dialog legend { margin-bottom: 8px; font-size: 13px; color: var(--text-2); }
+.fb-stars { display: flex; gap: 4px; }
+.fb-stars button { padding: 4px; color: rgba(255, 255, 255, 0.28); border-radius: 8px; transition: color 0.15s, transform 0.15s; }
+.fb-stars button.on { color: #ffc861; }
+.fb-stars button.on svg { fill: currentColor; }
+.fb-stars button:active { transform: scale(0.9); }
+.fb-word { margin: 6px 0 0; min-height: 22px; font-family: var(--display); font-weight: 600; font-size: 16px; color: var(--text); }
+.fb-topics > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-dialog textarea { width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: var(--text); font: inherit; font-size: 14px; resize: vertical; min-height: 110px; }
+.fb-dialog textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.fb-consent { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text-2); line-height: 1.45; cursor: pointer; }
+.fb-consent input { margin-top: 3px; accent-color: var(--accent); }
+.fb-error { margin: 0; font-size: 13px; color: #ff8a80; }
+.fb-submit { width: 100%; padding: 12px 16px; }
+.fb-submit:disabled { opacity: 0.45; cursor: not-allowed; }
+.fb-done { display: grid; justify-items: center; gap: 8px; padding: 12px 0 4px; text-align: center; }
+.fb-done svg { color: var(--accent); }
+.fb-done h2 { margin: 0; }
+
+.fb-featured { margin: 40px 0 0; }
+.fb-featured h2 { margin: 0 0 14px; font-family: var(--display); font-weight: 400; font-size: 20px; }
+.fb-cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 340px); gap: 14px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.fb-card { margin: 0; padding: 18px; border-radius: 18px; display: grid; gap: 10px; align-content: start; scroll-snap-align: start; }
+.fb-card-rating { display: flex; align-items: center; gap: 2px; color: rgba(255, 255, 255, 0.25); }
+.fb-card-rating .on { color: #ffc861; fill: currentColor; }
+.fb-card-rating span { margin-left: 8px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.fb-card blockquote { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text); }
+.fb-card figcaption { font-size: 12.5px; color: var(--text-3); }
+
+.site-footer { width: 100vw; margin: 56px 0 0 calc(50% - 50vw); padding: 40px clamp(20px, 5vw, 80px) 28px; border-top: 1px solid var(--line); box-sizing: border-box; }
+.sf-top { display: flex; justify-content: space-between; align-items: center; gap: 32px; flex-wrap: wrap; }
+.sf-name { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(28px, 5.2vw, 72px); line-height: 1; letter-spacing: -0.01em; white-space: nowrap; color: var(--text); }
+.sf-links { display: grid; grid-template-columns: repeat(4, auto); gap: 14px 40px; }
+.sf-links button, .sf-links a { justify-self: start; padding: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: var(--text-2); text-decoration: none; transition: color 0.2s; }
+.sf-links button:hover, .sf-links a:hover { color: var(--accent); }
+.sf-bottom { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
+.sf-bottom p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--text-3); }
+.sf-bottom p a { color: var(--text-2); }
+.sf-actions { display: flex; align-items: center; gap: 12px; }
+.sf-mail { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); font-size: 13px; color: var(--text); text-decoration: none; }
+.sf-mail:hover { background: rgba(255, 255, 255, 0.08); }
+.sf-up { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); color: var(--text); }
+.sf-up:hover { background: rgba(255, 255, 255, 0.18); }
+
+@media (max-width: 720px) {
+  .sf-top { flex-direction: column; align-items: flex-start; }
+  .sf-links { grid-template-columns: repeat(2, auto); gap: 14px 32px; }
+  .sf-bottom { flex-direction: column; align-items: flex-start; }
+  .site-footer { padding-bottom: calc(28px + 72px + env(safe-area-inset-bottom)); } /* clear the bottom nav on phones */
+}

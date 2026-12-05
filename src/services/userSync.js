@@ -164,15 +164,18 @@ export const saveTermsAcceptance = ({ db, F }, uid, version) => F.setDoc(
   { merge: true },
 )
 
-/** Removes the account's saved data and its whole activity record (used before deleting the account). */
-export async function deleteUserData({ db, F }, uid) {
-  const days = await F.getDocs(F.collection(db, 'users', uid, 'days'))
-  for (let i = 0; i < days.docs.length; i += 400) {
-    const batch = F.writeBatch(db)
-    days.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref))
-    await batch.commit()
-  }
-  await F.deleteDoc(F.doc(db, 'users', uid))
+/**
+ * Account deletion (bug #57, owner's choice "A"): name, email, favourite places, settings, languages and taste
+ * are removed; the activity record (days) and plain numbers stay, so the admin panel keeps the usage as an
+ * anonymous "Deleted user" and the charts stay whole. The document is locked afterwards (firestore.rules).
+ */
+export async function anonymizeUserData({ db, F }, uid) {
+  const ref = F.doc(db, 'users', uid)
+  const snap = await F.getDoc(ref)
+  const c = snap.exists() ? snap.data() : {}
+  const keep = {}
+  for (const k of ['createdAt', 'lastSeen', 'provider', 'musicService', 'liked']) if (c[k] != null) keep[k] = c[k]
+  await F.setDoc(ref, { ...keep, deletedAt: F.serverTimestamp() }) // no merge: everything else goes
 }
 
 /** True when this account has an admins/{uid} document with role "admin" (created by hand in the console).

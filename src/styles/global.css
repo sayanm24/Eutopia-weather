@@ -385,9 +385,9 @@ button.day-row:hover { background: rgba(255, 255, 255, 0.05); }
 .like-btn.on { color: #ff7a9a; }
 
 /* Floating YouTube player. YouTube's terms require the player to stay visible (≥ 200 px) while it plays. */
-.yt-dock { position: fixed; z-index: 31; right: 24px; bottom: 102px; width: min(356px, calc(100vw - 24px)); padding: 6px; border-radius: 16px; overflow: hidden; transition: opacity 0.2s, transform 0.2s; }
-.yt-dock:not(.show) { visibility: hidden; opacity: 0; pointer-events: none; transform: translateY(12px); }
-.yt-dock-head { display: flex; align-items: center; gap: 8px; padding: 0 2px 6px 8px; font-size: 12.5px; color: var(--text-2); }
+.yt-dock { position: fixed; z-index: 31; right: 24px; bottom: 102px; width: min(356px, calc(100vw - 24px)); padding: 6px; border-radius: 16px; overflow: hidden; transition: opacity 0.2s; transform: translate(var(--dx, 0px), var(--dy, 0px)); }
+.yt-dock:not(.show) { visibility: hidden; opacity: 0; pointer-events: none; transform: translate(var(--dx, 0px), calc(var(--dy, 0px) + 12px)); }
+.yt-dock-head { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; display: flex; align-items: center; gap: 8px; padding: 0 2px 6px 8px; font-size: 12.5px; color: var(--text-2); }
 .yt-dock-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .yt-frame { position: relative; aspect-ratio: 16 / 9; min-height: 200px; border-radius: 10px; overflow: hidden; background: #000; }
 .yt-frame iframe, .yt-frame > div { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -684,3 +684,15 @@ html.native .topbar { padding-top: var(--sat); }
 
 /* Spotify busy: some songs in this list play from YouTube (bug #44) */
 .standin-note { margin: -4px 0 10px; font-size: 12.5px; color: var(--text-2); }
+
+/* Song timeline (bug #59): tap to jump, drag to scrub; tall touch area around a thin line. */
+.seekbar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.seekbar.compact { gap: 8px; margin: 4px 4px 0; font-size: 11px; }
+.seek-hit { position: relative; height: 28px; cursor: pointer; touch-action: none; display: flex; align-items: center; outline-offset: 2px; }
+.seekbar.off .seek-hit { cursor: default; opacity: 0.45; }
+.seek-line { position: relative; width: 100%; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); overflow: hidden; transition: height 0.15s; }
+.seek-hit:hover .seek-line, .seek-hit.active .seek-line { height: 6px; }
+.seek-fill { height: 100%; background: var(--accent); border-radius: inherit; }
+.seek-thumb { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); pointer-events: none; transition: transform 0.15s; }
+.seek-hit.active .seek-thumb { transform: scale(1.25); }
+.seekbar.compact .seek-thumb { width: 12px; height: 12px; margin: -6px 0 0 -6px; }

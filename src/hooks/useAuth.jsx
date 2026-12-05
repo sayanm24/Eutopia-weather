@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { firebaseEnabled, getFirebase } from '../services/firebase.js'
-import { checkAdmin, deleteUserData, saveTermsAcceptance, startSync } from '../services/userSync.js'
+import { anonymizeUserData, checkAdmin, saveTermsAcceptance, startSync } from '../services/userSync.js'
 import { startTracking } from '../services/tracking.js'
-import { load, save } from '../utils/storage.js'
+import { clearAll, load, save } from '../utils/storage.js'
+import { anonymizeFeedback } from '../services/feedback.js'
 import { TERMS_VERSION } from '../legal.js'
 import { isNative } from '../native.js'
 
@@ -75,6 +76,8 @@ export function AuthProvider({ children }) {
     started.current = u.uid
     const localKey = `termsAccepted.${u.uid}`
     stopSync.current = startSync(f, u, setSync, (cloud) => {
+      // A deletion that anonymised the data but couldn't remove the login (bug #57): finish it, never reuse it.
+      if (cloud?.deletedAt) { f.A.deleteUser(u).catch(() => f.A.signOut(f.auth)); return }
       // Offline / unreadable account → trust this device's record of acceptance, if any.
       const accepted = cloud ? cloud.termsVersion : load(localKey, null)
       if (cloud?.termsVersion) save(localKey, cloud.termsVersion)
@@ -260,14 +263,25 @@ export function AuthProvider({ children }) {
     return true
   }), [run])
 
-  /** Deletes the saved data and activity record, then the account itself. Data already on this device is kept. */
+  /**
+   * Deletes the account (bug #57): personal data removed, usage kept anonymously for the admin panel, login
+   * deleted, this device wiped. Signing up again — even with the same email — is a brand-new account.
+   */
   const deleteAccount = useCallback(() => run(async (f) => {
     const u = f.auth.currentUser
     if (!u) return false
+    // Firebase deletes a login only after a recent sign-in: check first, so data isn't anonymised for an account that stays.
+    const signedInAt = Date.parse(u.metadata?.lastSignInTime || '') || 0
+    if (Date.now() - signedInAt > 4 * 60e3) throw new AuthError(MESSAGES['auth/requires-recent-login'])
     await stopTrack.current() // last flush first, so nothing is written after the delete
     stopTrack.current = async () => {}
-    await deleteUserData(f, u.uid)
+    stopSync.current() // no late settings save after the data is anonymised
+    stopSync.current = () => {}
+    await anonymizeFeedback(f, u.uid).catch(() => {}) // feedback: name + city removed, featured copy taken down
+    await anonymizeUserData(f, u.uid)
     await f.A.deleteUser(u)
+    clearAll() // settings, favourites, liked songs, taste: none of it carries into a new account on this device
+    setTimeout(() => window.location.reload(), 300)
     return true
   }), [run])
 

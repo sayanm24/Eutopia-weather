@@ -4,17 +4,17 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContai
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { Link, navigate, usePath } from '../../utils/route.jsx'
 import { Logo } from '../Navigation/Navigation.jsx'
+import FeedbackAdmin from './FeedbackAdmin.jsx'
 import { dayKey } from '../../services/tracking.js'
 import {
-  EMPTY_USER, daily, fmtDate, fmtDateTime, fmtMinutes, hours, loadOverview, loadUserDays, perUser, shortDay, songs,
-} from './adminData.js'
+  EMPTY_USER, daily, fmtDate, fmtDateTime, fmtMinutes, hours, loadOverview, loadUserDays, perUser, shortDay, songs, userLabel } from './adminData.js'
 
 // /admin — only for accounts with an admins/{uid} document (role "admin"). Firestore rules enforce it;
 // this screen only hides itself from everyone else.
 // Every screen has its own address (/admin, /admin/users, /admin/users/<uid>, /admin/music, /admin/time), so the
 // browser's / phone's Back steps user → list → previous tab → app instead of leaving the panel at once.
 
-const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent']]
+const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent'], ['feedback', 'Feedback']]
 const RANGES = [7, 30, 90]
 const SOURCES = [['', 'All'], ['youtube', 'YouTube'], ['spotify', 'Spotify']]
 const SERVICE = { youtube: 'YouTube', spotify: 'Spotify' }
@@ -136,10 +136,13 @@ function Overview({ data, range }) {
 
 function Users({ data, onOpen, q, setQ, sort, setSort }) {
   const stats = useMemo(() => perUser(data.days), [data.days])
+  const [show, setShow] = useState('all') // all | active | deleted (bug #57)
+  const deleted = data.users.filter((u) => u.deletedAt).length
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase()
     const list = data.users
-      .filter((u) => !term || u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term) || u.uid.toLowerCase().includes(term))
+      .filter((u) => show === 'all' || (show === 'deleted') === Boolean(u.deletedAt))
+      .filter((u) => !term || userLabel(u).toLowerCase().includes(term) || u.email.toLowerCase().includes(term) || u.uid.toLowerCase().includes(term))
       .map((u) => ({ ...u, s: stats.get(u.uid) || EMPTY_USER }))
     const by = {
       lastSeen: (a, b) => (b.lastSeen || 0) - (a.lastSeen || 0),
@@ -149,14 +152,19 @@ function Users({ data, onOpen, q, setQ, sort, setSort }) {
       plays: (a, b) => b.s.plays - a.s.plays,
     }
     return list.sort(by[sort])
-  }, [data.users, stats, q, sort])
+  }, [data.users, stats, q, sort, show])
   const th = (key, label) => (
     <th><button className={sort === key ? 'on' : ''} onClick={() => setSort(key)}>{label}</button></th>
   )
   return (
     <section className="panel glass adm-panel wide">
       <header className="panel-head adm-users-head">
-        <h2>Users · {data.users.length}</h2>
+        <h2>Users · {data.users.length - deleted}{deleted ? <small className="adm-deleted-count"> + {deleted} deleted</small> : null}</h2>
+        <div className="adm-filter adm-seg" role="group" aria-label="Show users">
+          {[['all', 'All'], ['active', 'Active'], ['deleted', 'Deleted']].map(([id, label]) => (
+            <button key={id} className={show === id ? 'on' : ''} aria-pressed={show === id} onClick={() => setShow(id)}>{label}</button>
+          ))}
+        </div>
         <label className="adm-search">
           <Search size={14} aria-hidden="true" />
           <input type="search" placeholder="Search name, email or UID" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -172,8 +180,10 @@ function Users({ data, onOpen, q, setQ, sort, setSort }) {
           </thead>
           <tbody>
             {rows.map((u) => (
-              <tr key={u.uid} onClick={() => onOpen(u)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(u) }}>
-                <td><strong>{u.name || '—'}</strong><small>{u.email}</small></td>
+              <tr key={u.uid} className={u.deletedAt ? 'is-deleted' : undefined} onClick={() => onOpen(u)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(u) }}>
+                {u.deletedAt
+                  ? <td><strong>{userLabel(u)}</strong><small className="adm-deleted-tag">Deleted {fmtDate(u.deletedAt)}</small></td>
+                  : <td><strong>{u.name || '—'}</strong><small>{u.email}</small></td>}
                 <td>{fmtDate(u.createdAt)}</td>
                 <td>{fmtDateTime(u.lastSeen)}</td>
                 <td>{u.provider === 'google' ? 'Google' : u.provider ? 'Email' : '—'}</td>
@@ -188,7 +198,7 @@ function Users({ data, onOpen, q, setQ, sort, setSort }) {
         </table>
         {!rows.length && <p className="adm-empty">No users match.</p>}
       </div>
-      <p className="fineprint">Times and plays cover the selected period. Click a user for their full history.</p>
+      <p className="fineprint">Times and plays cover the selected period. Click a user for their full history. Deleted accounts keep their usage anonymously (no name or email) and still count in every chart; someone who joins again is a new user.</p>
     </section>
   )
 }
@@ -214,8 +224,8 @@ function UserDetail({ user, firebase, onClose }) {
       <header className="adm-detail-head">
         <button className="btn btn-ghost" onClick={onClose}><ArrowLeft size={14} aria-hidden="true" /> All users</button>
         <div>
-          <h2>{user.name || user.email || user.uid}</h2>
-          <p>{user.email} · {user.provider === 'google' ? 'Google' : 'Email'} · joined {fmtDate(user.createdAt)} · last seen {fmtDateTime(user.lastSeen)} · music service {SERVICE[user.musicService] || '—'}</p>
+          <h2>{userLabel(user)}{user.deletedAt && <small className="adm-deleted-tag"> Deleted {fmtDateTime(user.deletedAt)}</small>}</h2>
+          <p>{user.deletedAt ? 'Name and email removed at deletion' : user.email} · {user.provider === 'google' ? 'Google' : 'Email'} · joined {fmtDate(user.createdAt)} · last seen {fmtDateTime(user.lastSeen)} · music service {SERVICE[user.musicService] || '—'}</p>
           <p className="adm-uid">UID {user.uid} · terms accepted {fmtDateTime(user.acceptedTermsAt)}</p>
         </div>
       </header>
@@ -315,14 +325,14 @@ function Time({ data, range }) {
         </Panel>
         <Panel title="Most time in app">
           <SongList
-            rows={top.map(([uid, s]) => ({ title: byUid.get(uid)?.name || byUid.get(uid)?.email || uid, artist: byUid.get(uid)?.email || '', s }))}
+            rows={top.map(([uid, s]) => ({ title: userLabel(byUid.get(uid)) || uid, artist: byUid.get(uid)?.email || '', s }))}
             metric={(r) => fmtMinutes(r.s.app)}
           />
         </Panel>
         <Panel title="Most music">
           <SongList
             rows={[...stats.entries()].sort((a, b) => b[1].music - a[1].music).slice(0, 10)
-              .map(([uid, s]) => ({ title: byUid.get(uid)?.name || byUid.get(uid)?.email || uid, artist: byUid.get(uid)?.email || '', s }))}
+              .map(([uid, s]) => ({ title: userLabel(byUid.get(uid)) || uid, artist: byUid.get(uid)?.email || '', s }))}
             metric={(r) => fmtMinutes(r.s.music)}
           />
         </Panel>
@@ -413,6 +423,7 @@ export default function AdminView() {
         {data && !uid && tab === 'users' && <Users data={data} onOpen={openUser} q={q} setQ={setQ} sort={sort} setSort={setSort} />}
         {data && !uid && tab === 'music' && <Music data={data} range={range} source={source} setSource={setSource} />}
         {data && !uid && tab === 'time' && <Time data={data} range={range} />}
+        {data && !uid && tab === 'feedback' && <FeedbackAdmin firebase={firebase} />}
       </main>
     </div>
   )

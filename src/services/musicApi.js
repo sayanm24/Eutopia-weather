@@ -8,6 +8,7 @@
 import { ApiError } from './http.js'
 import { apiUrl } from '../native.js'
 import { externalArtists, isUnheard, likedForNow, likedTracks, mainArtist, playedThisSession, playsIn, tasteScore, topArtists } from '../utils/musicTaste.js'
+import { isBlocked, loadSharedBlocked } from '../utils/ytBlocked.js'
 import { savedSpotifySongs, searchSpotify, spotifyHold, untilAbort } from './spotify.js'
 
 async function api(path, { signal } = {}) {
@@ -117,19 +118,22 @@ const ytSave = (key, tracks) => {
   keys.slice(0, Math.max(0, keys.length - 40)).forEach((k) => delete all[k])
   try { localStorage.setItem(YT_KEY, JSON.stringify(all)) } catch { /* full or blocked */ }
 }
+// Songs the embedded player refused before (here or for any user) are left out (bug #60).
+const playable = (p) => p.then((list) => list.filter((t) => !isBlocked(t.videoId)))
 function youtubeTracks(q, lang, profile, signal) {
+  loadSharedBlocked()
   // English searches ranked as in the US, else from India they come back as Hindi songs (bug #30).
   const path = `youtube?${qs({ q, lang, region: lang === 'en' ? 'US' : region(profile) })}`
-  if (ytCache.has(path)) return untilAbort(ytCache.get(path), signal)
+  if (ytCache.has(path)) return playable(untilAbort(ytCache.get(path), signal))
   const saved = ytSaved()[path]
-  if (saved?.at > Date.now() - YT_FRESH) { const p = Promise.resolve(saved.tracks); ytCache.set(path, p); return p }
+  if (saved?.at > Date.now() - YT_FRESH) { const p = Promise.resolve(saved.tracks); ytCache.set(path, p); return playable(p) }
   const p = api(path).then((d) => { if (d.tracks?.length) ytSave(path, d.tracks); return d.tracks || [] }, (err) => {
     if (saved) return saved.tracks
     throw err
   })
   ytCache.set(path, p)
   p.catch(() => ytCache.delete(path))
-  return untilAbort(p, signal)
+  return playable(untilAbort(p, signal))
 }
 
 /** Spotify mix: its queries in order, until there are enough songs (each query = 2 requests of 10). */

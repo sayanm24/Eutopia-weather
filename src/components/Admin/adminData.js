@@ -21,14 +21,19 @@ export async function loadOverview({ db, F }, range) {
     return {
       uid: d.id, email: u.email || '', name: u.name || '', provider: u.provider || '',
       createdAt: toDate(u.createdAt), lastSeen: toDate(u.lastSeen), acceptedTermsAt: toDate(u.acceptedTermsAt),
-      liked: u.liked || {}, musicService: u.musicService || '',
+      liked: u.liked || {}, musicService: u.musicService || '', deletedAt: toDate(u.deletedAt),
     }
   })
+  // Deleted accounts (bug #57) are anonymous: numbered in the order they were deleted ("Deleted user #3").
+  users.filter((u) => u.deletedAt).sort((a, b) => a.deletedAt - b.deletedAt).forEach((u, i) => { u.deletedNo = i + 1 })
   const days = daySnap.docs
     .map((d) => ({ uid: d.ref.parent.parent.id, ...d.data(), date: d.data().date || d.id }))
     .filter((d) => d.date >= since)
   return { users, days, since }
 }
+
+/** How the admin panel names a user: deleted accounts have no name or email left. */
+export const userLabel = (u) => (!u ? '' : u.deletedAt ? `Deleted user #${u.deletedNo}` : u.name || u.email || u.uid)
 
 /** All days of one user (their whole history). */
 export async function loadUserDays({ db, F }, uid) {

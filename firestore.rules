@@ -3,6 +3,7 @@ rules_version = '2';
 // EUTOPIA Firestore rules. Paste into Firebase console -> Firestore Database -> Rules -> Publish.
 //   users/{uid}             — the user's account: settings, favourites, liked songs, profile, accepted terms.
 //   users/{uid}/days/{date} — the user's activity record for one day (see the Privacy Policy, "What we record").
+//   A deleted account keeps users/{uid} as an anonymous copy (deletedAt set, no name/email) plus its days.
 //   admins/{uid}            — { role: "admin" }, created by hand in the console. Nobody can write it from the site.
 // Each user reads and writes only their own data; admins can read everyone's.
 service cloud.firestore {
@@ -17,16 +18,20 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow delete: if isOwner(uid);
+      // Deleting an account doesn't delete this document: it's replaced by an anonymous copy with deletedAt
+      // (no name / email / places; usage numbers stay for the admin panel), then locked for good.
+      allow delete: if false;
       allow create, update: if isOwner(uid)
+        && (resource == null || !('deletedAt' in resource.data))
         && request.resource.data.keys().hasOnly([
           'settings', 'favourites', 'musicLangs', 'musicService', 'liked', 'taste', 'updatedAt',
-          'email', 'name', 'provider', 'createdAt', 'lastSeen', 'termsVersion', 'acceptedTermsAt', 'ageConfirmedAt'
+          'email', 'name', 'provider', 'createdAt', 'lastSeen', 'termsVersion', 'acceptedTermsAt', 'ageConfirmedAt',
+          'deletedAt'
         ]);
 
       match /days/{day} {
         allow read: if isOwner(uid) || isAdmin();
-        allow delete: if isOwner(uid);
+        allow delete: if false; // kept after account deletion (anonymous usage for the admin panel)
         allow create, update: if isOwner(uid)
           && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && request.resource.data.keys().hasOnly(['date', 'appSeconds', 'musicSeconds', 'musicByHour', 'plays', 'updatedAt']);
@@ -36,6 +41,52 @@ service cloud.firestore {
     // The admin panel's "all days" query (collection group).
     match /{path=**}/days/{day} {
       allow read: if isAdmin();
+    }
+
+    // Feedback (bug #58): one per user per day (id = uid_date), created by its author only, never overwritten.
+    // Admins read all and change status; the author reads theirs and, on account deletion, anonymises + hides it.
+    match /feedback/{id} {
+      allow create: if signedIn()
+        && id == request.auth.uid + '_' + request.resource.data.day
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'day', 'name', 'city', 'rating', 'topic', 'message', 'allowShow', 'platform', 'version', 'status', 'createdAt'])
+        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.message is string && request.resource.data.message.size() >= 10 && request.resource.data.message.size() <= 1000
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.city is string && request.resource.data.city.size() <= 60
+        && request.resource.data.allowShow is bool
+        && request.resource.data.status == 'new';
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update: if (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+        || (signedIn() && resource.data.uid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'city', 'status'])
+            && request.resource.data.name == '' && request.resource.data.city == '' && request.resource.data.status == 'hidden');
+      allow delete: if false;
+    }
+
+    // Feedback the admin features in the app: first name, city, month, rating, message. Anyone may read it.
+    match /publicFeedback/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && id.matches(request.auth.uid + '_.*'));
+    }
+
+    // YouTube videos our embedded player couldn't play (bug #60): any signed-in user adds one, everyone reads.
+    match /ytBlocked/{videoId} {
+      allow read: if true;
+      allow create: if signedIn() && videoId.matches('^[A-Za-z0-9_-]{11}
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+) && request.resource.data.keys().hasOnly(['at']);
+      allow update, delete: if false;
     }
 
     match /admins/{uid} {

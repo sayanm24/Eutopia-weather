@@ -118,7 +118,7 @@ export default function AccountMenu() {
                 <button className="link-btn account-delete" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete account</button>
               )}
             </div>
-            {confirmDelete && <p className="account-fine">This deletes your account and everything saved in it. It can’t be undone.</p>}
+            {confirmDelete && <p className="account-fine">This deletes your account, your name, email, saved places and settings, and clears this device. Anonymous usage figures are kept. It can’t be undone.</p>}
           </motion.div>
         )}
       </AnimatePresence>

@@ -83,13 +83,24 @@ export function createMusicHandler(env = {}) {
     const skip = mashup ? /\b(jukebox|non[\s-]?stop|\d+\s*(hours?|hrs))\b/i : COMPILATION
     const items = (d.items || []).filter((it) => it.id?.videoId && !skip.test(decode(it.snippet?.title)))
     // Lengths cost 1 unit for all of them: keep real songs (1.5–9 min), drop Shorts and long compilations.
+    // The same call (still 1 unit) also says which videos won't play in an embedded player here (bug #60):
+    // not embeddable, not public, blocked in this region, or age-restricted. Those are dropped.
     const lengths = new Map()
+    const blocked = new Set()
     if (items.length) {
-      const v = await getJson('https://www.googleapis.com/youtube/v3/videos?part=contentDetails' +
+      const v = await getJson('https://www.googleapis.com/youtube/v3/videos?part=contentDetails,status' +
         `&id=${items.map((it) => it.id.videoId).join(',')}&key=${encodeURIComponent(ytKey)}`, 'YouTube').catch(() => null)
-      for (const it of v?.items || []) lengths.set(it.id, isoSeconds(it.contentDetails?.duration))
+      for (const it of v?.items || []) {
+        lengths.set(it.id, isoSeconds(it.contentDetails?.duration))
+        const st = it.status || {}
+        const rr = it.contentDetails?.regionRestriction || {}
+        if (st.embeddable === false || (st.privacyStatus && st.privacyStatus !== 'public')
+          || rr.blocked?.includes(region) || (rr.allowed && !rr.allowed.includes(region))
+          || it.contentDetails?.contentRating?.ytRating === 'ytAgeRestricted') blocked.add(it.id)
+      }
     }
     return items.filter((it) => {
+      if (blocked.has(it.id.videoId)) return false
       const sec = lengths.get(it.id.videoId)
       return sec == null || (sec >= 90 && sec <= maxSec)
     }).map((it) => {

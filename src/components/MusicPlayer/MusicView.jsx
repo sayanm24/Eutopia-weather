@@ -14,6 +14,7 @@ import { Meteo } from '../WeatherCards/meteoIcons.jsx'
 import { mixIcon } from './mixIcon.js'
 import { ListHeart, MusicNotes } from './phosphor.jsx'
 import { SpotifyPlaylistRow, usePlaylistTracks } from './SpotifyPlaylists.jsx'
+import SeekBar from './SeekBar.jsx'
 import SearchSuggest from './SearchSuggest.jsx'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -102,15 +103,7 @@ function NowPlaying({ bucket }) {
         <h2>{track ? track.title : 'Pick a mix or search any song'}</h2>
         <p className="np-artist">{track ? `${track.artist}${track.album ? ` — ${track.album}` : ''}` : 'Picks follow the weather, the time of day and what you like.'}</p>
 
-        <div className="np-progress">
-          <span>{clock(progress.time)}</span>
-          <input
-            type="range" min="0" max="100" step="0.1" value={pct} disabled={!track}
-            onChange={(e) => seek(Number(e.target.value) / 100)} aria-label="Seek"
-            style={{ '--fill': `${pct}%` }}
-          />
-          <span>{clock(progress.duration)}</span>
-        </div>
+        <SeekBar time={progress.time} duration={progress.duration} onSeek={seek} disabled={!track} />
 
         <div className="np-row">
           <PlayerControls />

@@ -16,6 +16,9 @@ import { classifyCurrent } from './engines/weatherClassifier.js'
 import { resolveTheme, applyPalette } from './engines/weatherThemeEngine.js'
 import * as fmt from './utils/format.js'
 import { coordLabel } from './utils/location.js'
+import SiteFooter from './components/Feedback/SiteFooter.jsx'
+import FeaturedFeedback from './components/Feedback/FeaturedFeedback.jsx'
+import FeedbackDialog from './components/Feedback/FeedbackDialog.jsx'
 
 // The 3D weather map (MapLibre GL) is only needed on the map view, so it loads on demand.
 const WeatherMap = lazy(() => import('./components/WeatherMap/WeatherMap.jsx'))
@@ -195,7 +198,10 @@ export default function App({ initialView = 'home' }) {
             {content}
           </motion.div>
         </AnimatePresence>
+        {view === 'home' && <FeaturedFeedback />}
+        {view !== 'map' && <SiteFooter onNavigate={changeView} />}
       </main>
+      <FeedbackDialog city={data?.location?.name || ''} />
 
       {view !== 'music' && view !== 'map' && <MiniPlayer onOpen={() => changeView('music')} />}
     </div>

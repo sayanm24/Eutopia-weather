@@ -10,6 +10,7 @@ const GEO_MESSAGES = {
 }
 
 const GEO_EVERY = 30 * 60 * 1000 // fresh GPS fix for "My location"
+const OPEN_AGAIN = 30 * 60 * 1000 // away this long → back counts as a new app open (fresh GPS fix)
 
 /**
  * Tracks the active location. On first visit it asks the browser for the
@@ -83,9 +84,35 @@ export function useLocation() {
     )
   }, [setLocation])
 
+  // Every app open (bug #56): a fresh GPS fix becomes the place, even if a searched city was saved last time.
+  // The saved place shows meanwhile; quiet (no spinner / error) unless there's no place at all to show.
+  // Coming back after OPEN_AGAIN away counts as opening the app again.
+  const fixNow = useCallback(() => {
+    if (!('geolocation' in navigator) || navigator.onLine === false) return
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const next = { lat: +pos.coords.latitude.toFixed(4), lon: +pos.coords.longitude.toFixed(4), name: null, isGeo: true }
+        setGeo({ status: 'granted', message: null })
+        setLocationState((cur) => {
+          if (cur?.isGeo && sameLoc(cur, next)) return cur
+          save('location', next)
+          return next
+        })
+      },
+      () => {}, // keep the saved place
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 2 * 60 * 1000 },
+    )
+  }, [])
   useEffect(() => {
     if (!location) locate()
-    // only on first mount
+    else fixNow()
+    let hiddenAt = 0
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now()
+      else if (hiddenAt && Date.now() - hiddenAt >= OPEN_AGAIN) fixNow()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, Minimize2, Play, X } from 'lucide-react'
 import { load, save } from '../utils/storage.js'
+import SeekBar from '../components/MusicPlayer/SeekBar.jsx'
+import { markBlocked } from '../utils/ytBlocked.js'
 import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
@@ -69,6 +71,59 @@ export function PlayerProvider({ children }) {
   // video must stay visible while it plays); minimized while paused or ended = a slim bar.
   const [ytMin, setYtMinState] = useState(() => load('ytDockMin', false))
   const setYtMin = useCallback((v) => { setYtMinState(v); save('ytDockMin', v) }, [])
+  // Switching to another app on a PC hides the page, and the YouTube player can pause itself then (bug #61).
+  // A pause the listener didn't ask for, within 3 s of the page hiding, is undone.
+  const userPauseRef = useRef(false)
+  const hiddenAtRef = useRef(0)
+  useEffect(() => {
+    const vis = () => { hiddenAtRef.current = document.visibilityState === 'hidden' ? Date.now() : 0 }
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [])
+  // The dock can be dragged by its title bar anywhere on screen (bug #59); where it was left is remembered.
+  // Only CSS moves it (translate), so the iframe is never reloaded.
+  const dockRef = useRef(null)
+  const [dockAt, setDockAt] = useState(() => load('ytDockPos', { x: 0, y: 0 }))
+  const dragRef = useRef(null)
+  const atRef = useRef(dockAt)
+  atRef.current = dockAt
+  const clampDock = useCallback((p) => {
+    const el = dockRef.current
+    if (!el) return p
+    const r = el.getBoundingClientRect()
+    const baseL = r.left - atRef.current.x // where it sits with no offset
+    const baseT = r.top - atRef.current.y
+    const pad = 6
+    return {
+      x: Math.round(Math.min(window.innerWidth - r.width - pad - baseL, Math.max(pad - baseL, p.x))),
+      y: Math.round(Math.min(window.innerHeight - r.height - pad - baseT, Math.max(pad - baseT, p.y))),
+    }
+  }, [])
+  const dockDown = (e) => {
+    if (e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    dragRef.current = { sx: e.clientX, sy: e.clientY, from: dockAt, moved: false }
+  }
+  const dockMove = (e) => {
+    const d = dragRef.current
+    if (!d) return
+    const dx = e.clientX - d.sx
+    const dy = e.clientY - d.sy
+    if (!d.moved && Math.hypot(dx, dy) < 4) return
+    d.moved = true
+    setDockAt(clampDock({ x: d.from.x + dx, y: d.from.y + dy }))
+  }
+  const dockUp = () => {
+    if (dragRef.current?.moved) setDockAt((p) => { save('ytDockPos', p); return p })
+    dragRef.current = null
+  }
+  // Screen turned / resized, or the dock changed size (minimize): keep it fully on screen.
+  useEffect(() => {
+    const fit = () => setDockAt((p) => clampDock(p))
+    const t = setTimeout(fit, 250)
+    window.addEventListener('resize', fit)
+    return () => { clearTimeout(t); window.removeEventListener('resize', fit) }
+  }, [ytMin, clampDock])
   const [ytIdle, setYtIdle] = useState(false) // YouTube video paused or ended (not loading, not playing)
   // A Spotify playlist playing in EUTOPIA: { id, uri, name, image, mode }. mode 'context' = Spotify plays the
   // whole playlist and we follow it (next/previous go through Spotify; songs we hadn't listed are added as they
@@ -120,18 +175,23 @@ export function PlayerProvider({ children }) {
           onReady: (e) => { ytRef.current = e.target; e.target.setVolume(volumeRef.current * 100); resolve(e.target) },
           onStateChange: (e) => {
             if (engineRef.current !== 'youtube') return
+            if (e.data === 2 && !userPauseRef.current && hiddenAtRef.current && Date.now() - hiddenAtRef.current < 3000) {
+              e.target.playVideo() // paused by the page hiding, not by the listener
+              return
+            }
             setYtIdle(e.data === 2 || e.data === 0)
-            if (e.data === 1) setPlaying(true)
+            if (e.data === 1) { userPauseRef.current = false; setPlaying(true) }
             else if (e.data === 2) setPlaying(false)
             else if (e.data === 0) onEndedRef.current()
           },
           onError: (e) => {
             if (engineRef.current !== 'youtube') return
             if (listenRef.current) listenRef.current.failed = true
+            markBlocked(e.target.getVideoData?.()?.video_id) // never offer it again (bug #60)
             setPlaying(false)
             setYtIdle(false) // keep the error visible in the tile until the next song starts
             setError(`This song can't play outside YouTube (${YT_ERRORS[e.data] || 'error'}). Skipping…`)
-            setTimeout(() => nextRef.current(), 1800)
+            setTimeout(() => nextRef.current(), 1200)
           },
         },
       })
@@ -335,8 +395,7 @@ export function PlayerProvider({ children }) {
     }
     const p = ytRef.current
     if (!p) return
-    if (p.getPlayerState?.() === 1) p.pauseVideo()
-    else { setYtIdle(false); p.playVideo() } // unfold the bar first: the video is visible whenever it plays
+    if (p.getPlayerState?.() === 1) { userPauseRef.current = true; p.pauseVideo() } else { setYtIdle(false); p.playVideo() } // unfold the bar first: the video is visible whenever it plays
   }, [spotifyFailed, startAt])
 
   // A whole playlist playing through Spotify: Spotify knows what comes next (and its own shuffle/repeat), so
@@ -508,10 +567,11 @@ export function PlayerProvider({ children }) {
           tile (minimized while playing) or a slim bar (minimized while paused). The iframe is never removed or
           moved, which would reload it and stop the song. */}
       <div
+        ref={dockRef} style={{ '--dx': `${dockAt.x}px`, '--dy': `${dockAt.y}px` }}
         className={`yt-dock glass-strong${isYouTube ? ' show' : ''}${ytMin ? ' min' : ''}${ytMin && ytIdle && !playing ? ' bar' : ''}`}
         aria-hidden={!isYouTube} role="region" aria-label="YouTube player"
       >
-        <div className="yt-dock-head">
+        <div className="yt-dock-head" onPointerDown={dockDown} onPointerMove={dockMove} onPointerUp={dockUp} onPointerCancel={dockUp} title="Drag to move">
           {ytMin && ytIdle && !playing && (
             <button type="button" className="icon-btn yt-bar-play" onClick={toggle} aria-label={`Play ${isYouTube ? track.title : ''}`} tabIndex={isYouTube ? 0 : -1}>
               <Play size={15} />
@@ -527,6 +587,7 @@ export function PlayerProvider({ children }) {
           <button type="button" className="icon-btn" onClick={stop} aria-label="Close YouTube player" title="Close" tabIndex={isYouTube ? 0 : -1}><X size={15} /></button>
         </div>
         <div className="yt-frame"><div ref={ytHostRef} /></div>
+        {isYouTube && !(ytMin && ytIdle && !playing) && <SeekBar time={progress.time} duration={progress.duration} onSeek={seek} compact />}
       </div>
     </PlayerContext.Provider>
   )

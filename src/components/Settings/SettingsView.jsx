@@ -7,6 +7,7 @@ import { useSettings } from '../../hooks/useSettings.jsx'
 import { ENVIRONMENTS, THEMES } from '../../engines/weatherThemeEngine.js'
 import { playThunder, unlockThunder } from '../../audio/thunder.js'
 import { clearAll } from '../../utils/storage.js'
+import { openFeedback } from '../Feedback/FeedbackDialog.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { placeName } from '../../utils/format.js'
 import pkg from '../../../package.json'
@@ -284,6 +285,9 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
           <Section id="set-about" icon={Info} title="About">
             <Row title="EUTOPIA" hint="Experience the weather, don’t just forecast it.">
               <span className="set-version">Version {pkg.version}</span>
+            </Row>
+            <Row title="Feedback" hint="Tell us what you like and what should be better.">
+              <button className="btn btn-ghost" onClick={openFeedback}>Send feedback</button>
             </Row>
             <Row title="Weather data" hint="OpenWeather · Open-Meteo (CC BY 4.0) · RainViewer radar · Map © OpenStreetMap contributors · Music: Spotify, YouTube" />
           </Section>

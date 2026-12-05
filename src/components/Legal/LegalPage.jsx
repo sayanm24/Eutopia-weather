@@ -38,8 +38,21 @@ function Privacy() {
         It is not shared with anyone else, except the service providers below that store and process it for us.
       </p>
       <p>
-        <strong>How long:</strong> until you delete your account. Deleting your account (account menu → Delete
-        account) permanently removes this record together with everything else saved in your account.
+        <strong>How long:</strong> linked to you until you delete your account. Deleting your account (account
+        menu → Delete account) permanently removes your name, email address, favourite places, settings and song
+        preferences, and your sign-in. The usage figures in this record (songs played and skipped, listening and
+        app time) are kept in anonymous form, with nothing that identifies you, so our overall statistics stay
+        accurate. If you sign up again later, even with the same email address, you start a new, separate
+        account; it is never joined to the deleted one.
+      </p>
+
+      <h2>Feedback you send us</h2>
+      <p>
+        If you send feedback, we store your rating, the topic, your message, your first name, the city you were
+        viewing, whether you use the website or the Android app, and the date. Only we can read it. We show a
+        message inside the app (with your first name, city, month and rating) only if you tick the box allowing
+        it, and only if we choose to; we can take it down at any time, and you can ask us to. If you delete your
+        account, your name and city are removed from your feedback and it is no longer shown.
       </p>
 
       <h2>Other information we keep in your account</h2>
@@ -67,7 +80,7 @@ function Privacy() {
       <ul>
         <li>ask for a summary of the personal data we hold about you and how it is used;</li>
         <li>ask us to correct or complete it;</li>
-        <li>erase it — delete your account in the app at any time, or ask us to do it;</li>
+        <li>erase it — delete your account in the app at any time, or ask us to do it (anonymous usage figures are kept, as described above);</li>
         <li>withdraw your consent — because the activity record is part of how the service works, withdrawing consent means deleting your account;</li>
         <li>nominate someone to exercise these rights for you in case of death or incapacity;</li>
         <li>raise a grievance with us, and if you are not satisfied with our answer, with the Data Protection Board of India.</li>
@@ -110,7 +123,7 @@ function Terms() {
       <h2>2. Your activity is recorded</h2>
       <p>
         While you are signed in we record the songs you play and skip, when and how long you listen, and how long
-        you use the app, and keep this until you delete your account. This is part of the service and cannot be
+        you use the app, and keep this linked to you until you delete your account (after which only anonymous figures remain). This is part of the service and cannot be
         switched off. The full list is in the Privacy Policy under <Link to="/privacy#what-we-record">“What we record”</Link>.
       </p>
 
@@ -127,7 +140,7 @@ function Terms() {
       <p>The EUTOPIA name, design and code belong to {LEGAL.operator}. Weather, map and music content belongs to its providers. You may use the app for your own personal, non-commercial use.</p>
 
       <h2>7. Ending your account</h2>
-      <p>You can delete your account at any time from the account menu; your account data and activity record are deleted with it. We may suspend or close an account that breaks these terms, or close the service, with notice where reasonably possible.</p>
+      <p>You can delete your account at any time from the account menu; your personal details and sign-in are deleted with it, and your activity record is kept only as anonymous usage figures. Signing up again creates a new account. We may suspend or close an account that breaks these terms, or close the service, with notice where reasonably possible.</p>
 
       <h2>8. No warranty, limited liability</h2>
       <p>EUTOPIA is provided free of charge, “as is” and “as available”, without warranties of any kind. To the fullest extent the law allows, {LEGAL.operator} is not liable for any indirect or consequential loss, or for any loss arising from reliance on weather information, interruptions, or third-party services. Nothing in these terms limits liability that cannot be limited under Indian law.</p>

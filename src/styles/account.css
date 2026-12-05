@@ -77,6 +77,11 @@
 .adm-metric { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .adm-recent .adm-metric { max-width: 50%; text-align: right; }
 .adm-users-head { flex-wrap: wrap; }
+/* Deleted accounts (bug #57): anonymous rows, still counted. */
+.adm-seg { margin-bottom: 0; }
+.adm-deleted-count { font-size: 13px; font-weight: 400; color: var(--text-2); }
+.adm-deleted-tag { color: #ff8a8a !important; font-size: 12px; font-weight: 500; }
+.adm-table tr.is-deleted td { color: var(--text-2); }
 .adm-search { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); color: var(--text-3); width: min(320px, 100%); }
 .adm-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 13.5px; color: var(--text); }
 .adm-table-wrap { overflow-x: auto; margin: 0 -6px 10px; }
@@ -104,3 +109,23 @@
   .adm-tools { margin-left: 0; width: 100%; }
   .adm-tools .btn { margin-left: auto; }
 }
+
+/* Admin → Feedback (bug #58) */
+.fba-big { margin: 4px 0 6px; font-family: var(--display); font-size: 44px; font-weight: 600; }
+.fba-big small { font-size: 15px; font-weight: 400; color: var(--text-2); }
+.fba-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.fba-filters select { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--text); font: inherit; font-size: 13px; }
+.fba-filters option { background: #141a2e; }
+.fba-list { display: grid; gap: 10px; }
+.fba-card { padding: 14px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); display: grid; gap: 8px; }
+.fba-card.st-new { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.fba-card.st-hidden { opacity: 0.55; }
+.fba-card header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fba-card p { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
+.fba-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.fba-card small { color: var(--text-3); font-size: 12px; }
+.fba-tag, .fba-status { padding: 2px 10px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line); color: var(--text-2); }
+.fba-status.st-new { color: var(--accent); border-color: var(--accent); }
+.fba-status.st-featured { color: #ffc861; border-color: #ffc861; }
+.fba-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fba-actions .btn { padding: 6px 12px; font-size: 12.5px; }
