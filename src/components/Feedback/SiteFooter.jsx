@@ -44,6 +44,7 @@ export default function SiteFooter({ onNavigate }) {
           <button type="button" onClick={openFeedback}>Feedback</button>
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms</Link>
+          <Link to="/cookies">Cookies</Link>
         </nav>
       </div>
       <div className="sf-bottom">

@@ -31,7 +31,17 @@
 .legal-body a { color: var(--accent); text-underline-offset: 3px; }
 .legal-body #what-we-record + p { padding: 12px 14px; border-radius: 12px; background: rgba(255, 196, 0, 0.1); border: 1px solid rgba(255, 196, 0, 0.28); }
 .legal-body .legal-meta { font-size: 13px; color: var(--text-3); margin: 6px 0 20px; }
-.legal-nav { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
+.legal-nav { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+
+/* Cookie notice (website only): bottom-left on desktop, away from the players on the right; above the tab bar on phones. */
+.cookie-notice { position: fixed; z-index: 45; left: 24px; bottom: 24px; width: min(420px, calc(100vw - 48px)); display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: start; padding: 16px 18px; border-radius: 18px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.cookie-notice p { margin: 0; }
+.cookie-notice a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.cookie-icon { margin-top: 1px; color: var(--accent); }
+.cookie-notice .btn { grid-column: 2; justify-self: start; }
+@media (max-width: 900px) {
+  .cookie-notice { left: 12px; right: 12px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
 
 /* ───────── Admin panel ───────── */
 .admin { min-height: 100vh; background: radial-gradient(120% 60% at 20% 0%, var(--sky-bottom), transparent 70%), var(--sky-top); }

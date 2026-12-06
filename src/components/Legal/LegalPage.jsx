@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
 import { Logo } from '../Navigation/Navigation.jsx'
-import { LEGAL, TERMS_VERSION } from '../../legal.js'
+import { COOKIES_UPDATED, COOKIES_VERSION, LEGAL, TERMS_VERSION } from '../../legal.js'
 import { Link } from '../../utils/route.jsx'
 
 const Mail = () => <a href={`mailto:${LEGAL.contact}`}>{LEGAL.contact}</a>
@@ -72,6 +72,7 @@ function Privacy() {
         <li>Your location. If you allow it, your device’s position is used to show the weather where you are. It is sent to the weather, map and place-search services below to get that weather, but we do not store it in your account (places you save as favourites are stored).</li>
         <li>The taste profile that tunes music picks, recent searches, volume and your Spotify login (Spotify tokens never leave your browser).</li>
       </ul>
+      <p>EUTOPIA sets no cookies of its own. The <Link to="/cookies">Cookie Policy</Link> lists everything kept on your device and the cookies YouTube, Google and Spotify may set.</p>
 
       <h2>Services that process data for us</h2>
       <ul>
@@ -108,6 +109,84 @@ function Privacy() {
 
       <h2>Changes</h2>
       <p>If we change this policy in a meaningful way we update the version above and ask you to accept it again before you continue using EUTOPIA.</p>
+    </>
+  )
+}
+
+function Cookies() {
+  return (
+    <>
+      <h1>Cookie Policy</h1>
+      <p className="legal-meta">Last updated {COOKIES_UPDATED} · Version {COOKIES_VERSION}</p>
+
+      <p>
+        Cookies are small files a website saves in your browser. Browsers also offer similar storage (local
+        storage, session storage and IndexedDB) that works the same way. This page lists everything the{' '}
+        {LEGAL.site} at {LEGAL.url} and our Android app keep on your device, and the cookies other services may set.
+      </p>
+
+      <h2>In short</h2>
+      <ul>
+        <li><strong>EUTOPIA sets no cookies of its own.</strong></li>
+        <li>We use no advertising cookies, and no analytics or marketing cookies from anyone.</li>
+        <li>We keep your sign-in, settings and music data in your browser’s storage so the app works.</li>
+        <li>YouTube, Google and Spotify may set their own cookies when you play music or sign in with them.</li>
+      </ul>
+      <p>
+        Your activity (songs played and skipped, listening and app time) is recorded in your account, not
+        through cookies. The <Link to="/privacy#what-we-record">Privacy Policy</Link> explains that record.
+      </p>
+
+      <h2>What EUTOPIA stores on your device</h2>
+      <p>All of this is needed for the app to work. None of it is used for ads or shared with anyone.</p>
+      <ul>
+        <li><strong>Sign-in (IndexedDB, by Google Firebase):</strong> keeps you signed in between visits. Removed when you sign out.</li>
+        <li><strong>Settings and places (local storage, “eutopia.”):</strong> your settings, favourite and last-viewed places, recent searches, song languages, chosen music service, volume and player position. Settings, favourites, song languages and music service are also saved in your account so they follow you to other devices.</li>
+        <li><strong>Music (local storage):</strong> the taste profile that tunes music picks, and recent YouTube search results (kept up to 3 days) so the app does not search again.</li>
+        <li><strong>Spotify login (local and session storage):</strong> only if you connect Spotify. Your Spotify tokens, top artists and playlists stay in your browser and are never sent to our server.</li>
+        <li><strong>Cookie notice:</strong> remembers that you have seen the notice, so it is not shown again on this device.</li>
+        <li><strong>App files (service worker cache, website only):</strong> a copy of the app’s own files so it opens faster and can be installed. It holds no personal data.</li>
+      </ul>
+      <p>
+        These stay until you sign out, delete your account (which clears them on the device you use), or clear
+        them in your browser.
+      </p>
+
+      <h2>Cookies set by other services</h2>
+      <p>These services run under their own cookie and privacy policies. We do not read or control their cookies.</p>
+      <ul>
+        <li>
+          <strong>YouTube (Google):</strong> music on EUTOPIA plays in YouTube’s own player. When the player loads,
+          YouTube may set cookies (for example YSC and VISITOR_INFO1_LIVE) to run playback, remember player
+          preferences and protect against abuse. See <a href="https://policies.google.com/technologies/cookies" target="_blank" rel="noreferrer">How Google uses cookies</a>.
+        </li>
+        <li>
+          <strong>Google sign-in:</strong> if you sign in with Google, Google’s sign-in window uses Google’s cookies.
+          See <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google’s Privacy Policy</a>.
+        </li>
+        <li>
+          <strong>Spotify:</strong> only if you connect Spotify. Its login page and player use Spotify’s cookies.
+          See <a href="https://www.spotify.com/legal/cookies-policy/" target="_blank" rel="noreferrer">Spotify’s Cookie Policy</a>.
+        </li>
+      </ul>
+      <p>Weather, map and place services receive the places you look at (see the Privacy Policy) but are not given any cookies by us.</p>
+
+      <h2>Your choices</h2>
+      <p>
+        You can block or delete cookies and site data in your browser’s settings. Because EUTOPIA only stores what
+        it needs to work, blocking it has these effects:
+      </p>
+      <ul>
+        <li>clearing EUTOPIA’s site data signs you out and resets this device’s settings (those saved in your account come back when you sign in again);</li>
+        <li>blocking third-party cookies can stop the YouTube player or Google sign-in from working;</li>
+        <li>in the Android app, clearing the app’s storage or uninstalling it removes everything listed above.</li>
+      </ul>
+
+      <h2>Changes and contact</h2>
+      <p>
+        If we start using a new kind of cookie or storage we will update this page and its version, and show the
+        cookie notice again. Questions: <Mail />.
+      </p>
     </>
   )
 }
@@ -164,7 +243,7 @@ function Terms() {
   )
 }
 
-/** /terms and /privacy — readable without signing in. */
+/** /terms, /privacy and /cookies — readable without signing in. */
 export default function LegalPage({ page }) {
   return (
     <div className="legal">
@@ -173,9 +252,11 @@ export default function LegalPage({ page }) {
         <Logo />
       </header>
       <article className="legal-body glass-strong">
-        {page === 'terms' ? <Terms /> : <Privacy />}
+        {page === 'terms' ? <Terms /> : page === 'cookies' ? <Cookies /> : <Privacy />}
         <nav className="legal-nav">
-          {page === 'terms' ? <Link to="/privacy">Read the Privacy Policy</Link> : <Link to="/terms">Read the Terms of Service</Link>}
+          {page !== 'privacy' && <Link to="/privacy">Read the Privacy Policy</Link>}
+          {page !== 'terms' && <Link to="/terms">Read the Terms of Service</Link>}
+          {page !== 'cookies' && <Link to="/cookies">Read the Cookie Policy</Link>}
         </nav>
       </article>
     </div>
