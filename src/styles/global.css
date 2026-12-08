@@ -724,3 +724,8 @@ html.native .topbar { padding-top: var(--sat); }
 .spr-help a { color: var(--accent); }
 .spr-pos { padding: 2px 9px; border-radius: 999px; background: rgba(255, 200, 97, 0.16); color: #ffc861; font-weight: 700; font-size: 12.5px; }
 .spr-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* Shuffle / repeat: dim when off, accent with a dot when on. */
+.mode-btn { position: relative; opacity: 0.6; }
+.mode-btn.on { opacity: 1; color: var(--accent); }
+.mode-btn.on::after { content: ''; position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+.controls.compact { gap: 6px; }

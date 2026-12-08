@@ -602,3 +602,8 @@ export const spotifyPause = (deviceId) => spotifyApi(`/me/player/pause?device_id
 export const spotifyResume = (deviceId) => spotifyApi(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
 export const spotifySeek = (deviceId, ms) => spotifyApi(`/me/player/seek?position_ms=${Math.round(ms)}&device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
 export const spotifyState = () => spotifyApi('/me/player')
+// Shuffle / repeat on the playing device. repeat: 'off' | 'context' (whole list) | 'track'.
+export const spotifyShuffle = (deviceId, on) =>
+  spotifyApi(`/me/player/shuffle?state=${on ? 'true' : 'false'}&device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
+export const spotifyRepeat = (deviceId, state) =>
+  spotifyApi(`/me/player/repeat?state=${state}&device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })

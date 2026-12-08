@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import SpotifyAccessRequest from './SpotifyAccessRequest.jsx'
 import {
-  Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle,
+  Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle, Repeat, Repeat1,
 } from 'lucide-react'
 import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
 import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyHold, spotifyTopArtists } from '../../services/spotify.js'
@@ -23,16 +23,25 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
 const holdIn = (hold) => { const min = Math.ceil((hold.until - Date.now()) / 60e3); return min > 1 ? ` in about ${min} minutes` : '' }
 
 export function PlayerControls({ compact = false }) {
-  const { track, playing, toggle, next, prev, queue, context } = usePlayer()
+  const { track, playing, toggle, next, prev, queue, context, shuffle, repeat, toggleShuffle, cycleRepeat } = usePlayer()
   // A whole Spotify playlist knows its own next song even when we only list the one playing.
   const canNext = queue.length > 1 || context?.mode === 'context'
   return (
     <div className={`controls${compact ? ' compact' : ''}`}>
+      <button
+        className={`icon-btn mode-btn${shuffle ? ' on' : ''}`} onClick={toggleShuffle} aria-pressed={shuffle}
+        aria-label={shuffle ? 'Shuffle on' : 'Shuffle off'} title={shuffle ? 'Shuffle: on' : 'Shuffle: off'}
+      ><Shuffle size={compact ? 15 : 18} /></button>
       <button className="icon-btn" onClick={prev} disabled={!track} aria-label="Previous track"><SkipBack size={compact ? 18 : 22} /></button>
       <button className="play-btn" onClick={toggle} disabled={!track} aria-label={playing ? 'Pause' : 'Play'}>
         {playing ? <Pause size={compact ? 18 : 24} /> : <Play size={compact ? 18 : 24} />}
       </button>
       <button className="icon-btn" onClick={next} disabled={!track || !canNext} aria-label="Next track"><SkipForward size={compact ? 18 : 22} /></button>
+      <button
+        className={`icon-btn mode-btn${repeat !== 'off' ? ' on' : ''}`} onClick={cycleRepeat} aria-pressed={repeat !== 'off'}
+        aria-label={`Repeat ${repeat === 'one' ? 'this song' : repeat === 'all' ? 'all' : 'off'}`}
+        title={repeat === 'one' ? 'Repeat: this song' : repeat === 'all' ? 'Repeat: all' : 'Repeat: off'}
+      >{repeat === 'one' ? <Repeat1 size={compact ? 15 : 18} /> : <Repeat size={compact ? 15 : 18} />}</button>
     </div>
   )
 }

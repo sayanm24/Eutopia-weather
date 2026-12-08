@@ -7,7 +7,7 @@ import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
   apiTrack, browserPlaybackSupported, connectPlay, loadSpotifySdk, openSpotifyApp, pickConnectDevice, sdkTrack, spotifyNext, spotifyPause,
-  spotifyHold, spotifyPrevious, spotifyResume, spotifySeek, spotifyStart, spotifyState, spotifyToken, spotifyVolume, waitForSpotifyDevice, wakeSpotifyApp,
+  spotifyHold, spotifyPrevious, spotifyRepeat, spotifyResume, spotifySeek, spotifyShuffle, spotifyStart, spotifyState, spotifyToken, spotifyVolume, waitForSpotifyDevice, wakeSpotifyApp,
 } from '../services/spotify.js'
 
 // App-wide player so music keeps playing across views. Two engines behind one queue:
@@ -57,6 +57,15 @@ export function PlayerProvider({ children }) {
   const [spotifyBlocked, setSpotifyBlocked] = useState(false) // account can't play (not Premium / not allowed)
   const [connectVolume, setConnectVolume] = useState(true) // the phone's Spotify app accepts remote volume
   const volumeTimerRef = useRef(null)
+  // Shuffle + repeat ('off' | 'all' | 'one'), remembered across visits. YouTube: we pick the next song.
+  // Spotify plays its queue itself, so the same modes are set on the Spotify device too.
+  const [shuffle, setShuffleState] = useState(() => load('playerShuffle', false) === true)
+  const [repeat, setRepeatState] = useState(() => (['all', 'one'].includes(load('playerRepeat', 'off')) ? load('playerRepeat', 'off') : 'off'))
+  const shuffleRef = useRef(shuffle)
+  shuffleRef.current = shuffle
+  const repeatRef = useRef(repeat)
+  repeatRef.current = repeat
+  const orderRef = useRef({ q: null, order: [] }) // shuffled play order for the current queue
   const queueRef = useRef(queue)
   queueRef.current = queue
   const indexRef = useRef(index)
@@ -327,9 +336,14 @@ export function PlayerProvider({ children }) {
       const ctx = ctxRef.current
       if (ctx?.mode === 'context') startSpotify({ context: ctx.uri, offsetUri: t.placeholder ? null : t.uri }, ctx.uri)
       else {
-        const uris = list.slice(i).filter((x) => x.source === 'spotify' && x.uri).map((x) => x.uri)
+        // Shuffle / repeat-all: hand Spotify the whole list (from this song, wrapping round), not just the rest.
+        const whole = shuffleRef.current || repeatRef.current === 'all'
+        const uris = (whole ? [...list.slice(i), ...list.slice(0, i)] : list.slice(i))
+          .filter((x) => x.source === 'spotify' && x.uri).map((x) => x.uri)
         startSpotify(uris, uris[0])
       }
+      const run = playRunRef.current
+      setTimeout(() => { if (run === playRunRef.current) syncSpotifyModesRef.current() }, 2500) // once the device plays
     } else {
       const sp = spRef.current
       if (engineRef.current === 'spotify' && sp.deviceId) (sp.mode === 'sdk' ? sp.player?.pause() : spotifyPause(sp.deviceId))?.catch?.(() => {})
@@ -416,10 +430,39 @@ export function PlayerProvider({ children }) {
   }, [startAt, spotifyFailed])
   const inContext = () => engineRef.current === 'spotify' && ctxRef.current?.mode === 'context'
 
+  // Shuffled order for the current queue, starting with the song playing. Rebuilt when the queue changes.
+  const shuffleOrder = (fresh = false) => {
+    const q = queueRef.current
+    const i = Math.max(0, indexRef.current)
+    const o = orderRef.current
+    if (!fresh && o.q === q && o.order.length === q.length) return o.order
+    const rest = q.map((_, k) => k).filter((k) => k !== i)
+    for (let k = rest.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [rest[k], rest[j]] = [rest[j], rest[k]] }
+    orderRef.current = { q, order: [i, ...rest] }
+    return orderRef.current.order
+  }
+  /** Index to play after this one; -1 = stop. auto = the song ended by itself (repeat-one applies). */
+  const pickNext = (auto) => {
+    const q = queueRef.current
+    const i = indexRef.current
+    const n = q.length
+    if (!n) return -1
+    if (auto && repeatRef.current === 'one') return i
+    const wrap = repeatRef.current === 'all' || !auto // a tap on Next always goes on
+    if (shuffleRef.current && n > 1) {
+      const order = shuffleOrder()
+      const pos = order.indexOf(i)
+      if (pos >= 0 && pos < n - 1) return order[pos + 1]
+      return wrap ? shuffleOrder(true)[1] : -1 // end of the shuffled round: a new shuffle
+    }
+    if (i + 1 < n) return i + 1
+    return wrap && n > 1 ? 0 : -1
+  }
+
   const next = useCallback(() => {
     if (inContext()) { spotifySkip('next'); return }
-    const q = queueRef.current
-    if (q.length) startAt((indexRef.current + 1) % q.length)
+    const j = pickNext(false)
+    if (j >= 0) startAt(j)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startAt, spotifySkip])
   const nextRef = useRef(next)
@@ -445,6 +488,11 @@ export function PlayerProvider({ children }) {
     const now = engineRef.current === 'spotify' ? progressRef.current.time : ytRef.current?.getCurrentTime?.() || 0
     if (now > 3) { seek(0.0001); return }
     if (inContext()) { spotifySkip('previous'); return }
+    if (shuffleRef.current && q.length > 1) {
+      const order = shuffleOrder()
+      const pos = order.indexOf(indexRef.current)
+      if (pos > 0) { startAt(order[pos - 1]); return }
+    }
     startAt((indexRef.current - 1 + q.length) % q.length)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startAt, seek, spotifySkip])
@@ -463,10 +511,39 @@ export function PlayerProvider({ children }) {
   const onEnded = useCallback(() => {
     const L = listenRef.current
     if (L && !L.done) finishListen(L)
-    const q = queueRef.current
-    if (q.length > 1) startAt((indexRef.current + 1) % q.length)
+    const j = pickNext(true)
+    if (j >= 0) startAt(j)
     else setPlaying(false)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startAt])
+
+  // Spotify plays its queue on its own device: set the same shuffle / repeat there.
+  const syncSpotifyModes = useCallback(() => {
+    const sp = spRef.current
+    if (engineRef.current !== 'spotify' || !sp.deviceId) return
+    const r = repeatRef.current
+    spotifyShuffle(sp.deviceId, shuffleRef.current).catch(() => {})
+    spotifyRepeat(sp.deviceId, r === 'one' ? 'track' : r === 'all' ? 'context' : 'off').catch(() => {})
+  }, [])
+  const syncSpotifyModesRef = useRef(syncSpotifyModes)
+  syncSpotifyModesRef.current = syncSpotifyModes
+
+  const toggleShuffle = useCallback(() => {
+    const on = !shuffleRef.current
+    shuffleRef.current = on
+    setShuffleState(on)
+    save('playerShuffle', on)
+    if (on) shuffleOrder(true)
+    syncSpotifyModes()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncSpotifyModes])
+  const cycleRepeat = useCallback(() => {
+    const r = { off: 'all', all: 'one', one: 'off' }[repeatRef.current] || 'off'
+    repeatRef.current = r
+    setRepeatState(r)
+    save('playerRepeat', r)
+    syncSpotifyModes()
+  }, [syncSpotifyModes])
   const onEndedRef = useRef(onEnded)
   onEndedRef.current = onEnded
   const onSpotifyStateRef = useRef(onSpotifyState)
@@ -557,8 +634,9 @@ export function PlayerProvider({ children }) {
     // false while the phone's Spotify app plays and won't take remote volume (its hardware buttons do)
     volumeControl: engine !== 'spotify' || spRef.current.mode !== 'connect' || connectVolume,
     playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, prepareYouTube: ensureYouTube,
+    shuffle, repeat, toggleShuffle, cycleRepeat,
     clearSpotifyBlock: () => setSpotifyBlocked(false),
-  }), [track, queue, index, playing, progress, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube])
+  }), [track, queue, index, playing, progress, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube, shuffle, repeat, toggleShuffle, cycleRepeat])
 
   return (
     <PlayerContext.Provider value={value}>
