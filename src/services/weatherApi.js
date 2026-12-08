@@ -37,6 +37,15 @@ async function viaWeatherApi(location) {
     daily === w.daily ? 'WeatherAPI.com' : 'Open-Meteo',
   ])].join(' + ')
 
+  // WeatherAPI.com's "current" is a nearest-station observation; in India it is often hours old
+  // (e.g. the 7 PM value still shown at 11 PM). Use Open-Meteo's 15-minute model value instead when
+  // the observation is stale or disagrees with it by 3° or more, so the hero matches the hourly strip.
+  const nowSec = Date.now() / 1000
+  const stale = !w.current.dt || nowSec - w.current.dt > 60 * 60
+  const off = o?.current?.temp != null && w.current.temp != null && Math.abs(o.current.temp - w.current.temp) >= 3
+  const useOm = Boolean(o?.current) && (stale || off)
+  const current = useOm ? { ...o.current, uv: o.current.uv ?? w.current.uv } : w.current
+
   const named = Boolean(location.name)
   return {
     location: {
@@ -47,13 +56,13 @@ async function viaWeatherApi(location) {
     },
     tzOffset: w.tzOffset,
     fetchedAt: Date.now(),
-    current: w.current,
+    current,
     hourly,
     daily,
     // Alerts are a WeatherAPI.com feature; an empty array means "none active", null means "not supported".
     alerts: w.alerts,
     sources: {
-      current: 'WeatherAPI.com',
+      current: useOm ? 'Open-Meteo' : 'WeatherAPI.com',
       forecast: forecastSources,
       week: daily === w.daily ? 'WeatherAPI.com' : 'Open-Meteo',
       alerts: 'WeatherAPI.com',
@@ -79,13 +88,13 @@ async function viaOpenWeather(location) {
     throw errs.find((e) => e.kind === 'offline') || errs.find((e) => e.kind !== 'invalid-key') || errs[0]
   }
 
+  // Bug #74: the hourly strip and the 7-day are Open-Meteo, so "now" is Open-Meteo too whenever it answered —
+  // OpenWeather's nearest-station reading (e.g. 22° at 11 PM while the forecast says 18–20°) made the hero
+  // disagree with the strip right under it. OpenWeather stays as the fallback when Open-Meteo is down.
+  const owNow = Boolean(owData) && !omData?.current
   let current
-  if (owData) {
+  if (owNow) {
     current = { ...owData.current }
-    if (omData) {
-      current.uv = omData.uvNow
-      current.isDay = omData.current?.isDay ?? null
-    }
   } else {
     current = omData.current
   }
@@ -106,7 +115,7 @@ async function viaOpenWeather(location) {
     daily: omData?.daily ?? [],
     alerts: null, // neither OpenWeather's free current-weather endpoint nor Open-Meteo provides alerts
     sources: {
-      current: owData ? 'OpenWeather' : 'Open-Meteo',
+      current: owNow ? 'OpenWeather' : 'Open-Meteo',
       forecast: omData ? 'Open-Meteo' : null,
       week: omData ? 'Open-Meteo' : null,
       alerts: null,
@@ -134,10 +143,13 @@ async function fetchFromProviders(location) {
 export async function fetchWeather(location) {
   // A bare point (GPS fix, map tap, typed coordinates) is named after the nearest OSM village / town /
   // neighbourhood, looked up in parallel with the weather so it adds no wait.
-  const naming = location.name ? null : places.reversePlace(location.lat, location.lon).catch(() => null)
+  const naming = location.name ? null : places.reversePlace(location.lat, location.lon, { cityOnly: Boolean(location.approx) }).catch(() => null)
   const result = await fetchFromProviders(location)
   const place = naming && await naming
   if (place) result.location = { ...result.location, name: place.name, admin: place.admin, country: place.country || place.countryName }
+  // #75: never fall back to the weather provider's station name — OpenWeather calls most of Kolkata
+  // "Bara Bazar". An honest "Current location" beats a wrong neighbourhood.
+  else if (naming) result.location = { ...result.location, name: fallbackName(location), admin: null }
   return result
 }
 

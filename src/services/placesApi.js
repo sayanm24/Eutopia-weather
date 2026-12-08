@@ -150,17 +150,87 @@ export async function searchPlacesNative(query, { signal, limit = 8 } = {}) {
   return finish((Array.isArray(list) ? list : []).map(fromNominatim), limit)
 }
 
+async function reverseNominatim(lat, lon, { signal, cityOnly }) {
+  const url = `${NOMINATIM}/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&format=jsonv2&addressdetails=1` +
+    `&zoom=${cityOnly ? 10 : 16}&accept-language=en`
+  const d = await getJson(url, { signal, timeout: 8000 })
+  const a = d?.address
+  if (!a) return null
+  const city = a.city || a.town || a.village || a.municipality || a.county || null
+  const name = cityOnly
+    ? city
+    : a.suburb || a.neighbourhood || a.quarter || a.hamlet || a.village || a.town || a.city_district || city
+  if (!name) return null
+  const out = { name, admin: a.state || null, country: a.country_code ? a.country_code.toUpperCase() : null, countryName: a.country || null }
+  if (!cityOnly) {
+    // #76: reverse names the enclosing area polygon (e.g. "Azadgarh") even when a named locality point
+    // ("Aswini Nagar") sits 40 m away. Prefer the nearest locality point within ~600 m.
+    try {
+      const near = await nearestLocality(lat, lon, { signal })
+      if (near) out.name = near
+    } catch (err) { if (err?.kind === 'aborted') throw err }
+  }
+  return out
+}
+
+const metres = (aLat, aLon, bLat, bLon) => {
+  const x = (bLon - aLon) * Math.cos(((aLat + bLat) / 2) * Math.PI / 180)
+  return Math.hypot(x, bLat - aLat) * 111320
+}
+
+/** Name of the closest OSM suburb / neighbourhood point to (lat, lon), or null if none within maxM. */
+async function nearestLocality(lat, lon, { signal, maxM = 600 } = {}) {
+  const d = 0.01 // ~1.1 km box
+  const box = `${(lon - d).toFixed(4)},${(lat + d).toFixed(4)},${(lon + d).toFixed(4)},${(lat - d).toFixed(4)}`
+  let best = null
+  for (const type of ['suburb', 'neighbourhood']) {
+    const wait = lastNominatim + 1100 - Date.now() // Nominatim policy: ≤1 request/s
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+    if (signal?.aborted) throw new ApiError('aborted', 'Request cancelled')
+    lastNominatim = Date.now()
+    const list = await getJson(`${NOMINATIM}/search?q=${encodeURIComponent(`[place=${type}]`)}&viewbox=${box}` +
+      `&bounded=1&format=jsonv2&limit=30&accept-language=en`, { signal, timeout: 6000 })
+    for (const r of Array.isArray(list) ? list : []) {
+      const m = metres(lat, lon, +r.lat, +r.lon)
+      if (r.name && m <= maxM && (!best || m < best.m)) best = { name: r.name, m }
+    }
+    if (best && best.m <= 250) break // close enough; skip the second request
+  }
+  return best?.name || null
+}
+
+// BigDataCloud's free client-side endpoint (no key): city level only, but always an honest name.
+async function reverseCityOnly(lat, lon, { signal }) {
+  const d = await getJson(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(5)}` +
+    `&longitude=${lon.toFixed(5)}&localityLanguage=en`, { signal, timeout: 6000 })
+  const name = d?.city || d?.locality || null
+  if (!name) return null
+  return { name, admin: d.principalSubdivision || null, country: d.countryCode || null, countryName: d.countryName || null }
+}
+
 const reverseCache = new Map()
 /** Name of the nearest settlement or area to a point (GPS fix, map tap). Null if nothing is close. */
-export async function reversePlace(lat, lon, { signal } = {}) {
-  const key = `${lat.toFixed(3)},${lon.toFixed(3)}`
+// cityOnly: for a rough (network / IP) fix, name the city — a neighbourhood name would claim a precision we don't have.
+export async function reversePlace(lat, lon, { signal, cityOnly = false } = {}) {
+  const key = `${lat.toFixed(3)},${lon.toFixed(3)}${cityOnly ? ':city' : ''}`
   if (reverseCache.has(key)) return reverseCache.get(key)
-  const url = `${PHOTON}/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&radius=15&limit=1` +
-    '&layer=city&layer=district&layer=locality'
-  const d = await getJson(url, { signal, timeout: 6000 })
-  const f = d.features?.[0]
-  const place = f ? fromPhoton(f, 0) : null
-  const result = place ? { name: place.name, admin: place.admin, country: place.country, countryName: place.countryName } : null
+  // #75: Photon goes down / times out for long spells; then the caller fell back to OpenWeather's station
+  // name, which is "Bara Bazar" for most of Kolkata. Nominatim (same OSM data) is the fallback now.
+  let result = null
+  try {
+    const url = `${PHOTON}/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&radius=${cityOnly ? 30 : 15}&limit=1` +
+      (cityOnly ? '&layer=city' : '&layer=city&layer=district&layer=locality')
+    const d = await getJson(url, { signal, timeout: 4000 })
+    const f = d.features?.[0]
+    const place = f ? fromPhoton(f, 0) : null
+    if (place) result = { name: place.name, admin: place.admin, country: place.country, countryName: place.countryName }
+  } catch (err) {
+    if (err?.kind === 'aborted') throw err
+  }
+  if (!result) {
+    try { result = await reverseNominatim(lat, lon, { signal, cityOnly }) } catch (err) { if (err?.kind === 'aborted') throw err }
+  }
+  if (!result) result = await reverseCityOnly(lat, lon, { signal }) // last resort: city level; throws if it fails too
   if (reverseCache.size > 50) reverseCache.delete(reverseCache.keys().next().value)
   reverseCache.set(key, result)
   return result

@@ -15,7 +15,9 @@ export function useWeather(location, refreshMin) {
   const req = useRef(0)
   const locRef = useRef(location)
   locRef.current = location
-  const key = location ? `${location.lat},${location.lon}` : ''
+  // #75: name + approx are part of the key — the same point re-labelled (rough fix → city name, or a
+  // searched place at the same coordinates) must refetch, or the old name ("Bara Bazar") stays on screen.
+  const key = location ? `${location.lat},${location.lon}|${location.name || ''}|${location.approx ? 1 : 0}` : ''
 
   const run = useCallback(async (silent) => {
     const loc = locRef.current

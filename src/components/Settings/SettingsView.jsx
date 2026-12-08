@@ -181,7 +181,9 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
               </span>
               <div className="set-label">
                 <h3>{place || 'No location selected'}</h3>
-                <p>{geo.status === 'locating' ? 'Finding your location…' : geo.message || (location?.isGeo ? 'Using your device location' : place ? 'Selected manually' : 'Search for a city or use your device location')}</p>
+                <p>{geo.status === 'locating' ? 'Finding your location…' : geo.message || (location?.isGeo
+                  ? `Using your device location${location.accuracy ? ` · accurate to ±${location.accuracy < 1000 ? `${location.accuracy} m` : `${(location.accuracy / 1000).toFixed(1)} km`}` : ''}`
+                  : place ? 'Selected manually' : 'Search for a city or use your device location')}</p>
               </div>
               <div className="set-control">
                 <button className="btn btn-ghost" onClick={onLocate} disabled={geo.status === 'locating'}>

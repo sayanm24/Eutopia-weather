@@ -5,7 +5,7 @@ import * as fmt from '../../utils/format.js'
 import { linkProps } from '../../utils/linkProps.js'
 
 /** Horizontally scrollable hourly forecast. */
-export default function HourlyForecast({ hourly, tzOffset, units, h12, count = 24, title = 'Next 24 hours', onOpen }) {
+export default function HourlyForecast({ hourly, nowTemp, tzOffset, units, h12, count = 24, title = 'Next 24 hours', onOpen }) {
   const slots = hourly.slice(0, count)
   const nowSec = Date.now() / 1000
 
@@ -24,7 +24,8 @@ export default function HourlyForecast({ hourly, tzOffset, units, h12, count = 2
               <li key={s.dt} title={c.label} {...linkProps(onOpen && (() => onOpen({ type: 'hour', dt: s.dt })), `${isNow ? 'Now' : fmt.hour(s.dt, tzOffset, h12)}: ${c.label}, open in Forecast`)} className={`hour${isNow ? ' is-now' : ''}${onOpen ? ' is-link' : ''}`}>
                 <span className="hour-time">{isNow ? 'Now' : newDay ? fmt.dayShort(s.dt, tzOffset) : fmt.hour(s.dt, tzOffset, h12)}</span>
                 <WeatherGlyph env={c.env} isNight={c.isNight} size={24} label={c.label} />
-                <span className="hour-temp">{fmt.tempText(s.temp, units)}</span>
+                {/* "Now" shows the same reading as the big temperature above, not the hour's forecast. */}
+                <span className="hour-temp">{fmt.tempText(isNow && nowTemp != null ? nowTemp : s.temp, units)}</span>
                 <span className={`hour-pop${s.pop >= 20 ? ' wet' : ''}`}>
                   {s.pop != null ? <><Droplet size={10} aria-hidden="true" />{Math.round(s.pop)}%</> : ' '}
                 </span>

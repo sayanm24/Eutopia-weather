@@ -162,6 +162,13 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
         <p className="hero-place">
           {location.isGeo ? <Navigation2 size={15} aria-hidden="true" /> : <MapPin size={15} aria-hidden="true" />}
           <span>{fmt.placeName(location)}</span>
+          {/* #75: a rough network fix is named by city only; say so instead of implying the exact spot. */}
+          {location.isGeo && location.approx && (
+            <span className="hero-approx" title="Your device shared only an approximate location. Turn on precise location for your exact area."
+              style={{ fontSize: '0.75em', opacity: 0.7, fontWeight: 500 }}>
+              approximate{location.accuracy ? ` · ±${Math.max(1, Math.round(location.accuracy / 1000))} km` : ''}
+            </span>
+          )}
           <button
             className={`fav-toggle${isFavourite ? ' on' : ''}`} onClick={onToggleFavourite} aria-pressed={isFavourite}
             aria-label={isFavourite ? 'Remove from favourites' : 'Add to favourites'} title={isFavourite ? 'Remove from favourites' : 'Add to favourites'}
@@ -203,7 +210,7 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
       </section>
 
       <Metrics current={current} units={units} onOpen={onOpenForecast} />
-      <HourlyForecast hourly={hourly} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
+      <HourlyForecast hourly={hourly} nowTemp={current?.temp} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
 
       <div className="split">
         <WeeklyForecast daily={daily} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
