@@ -24,6 +24,19 @@ allprojects {
     }
 }
 
+// @capacitor/geolocation asks for a Java 21 toolchain; this PC has Android Studio's Java 25 only.
+// Compile it with the installed JDK while keeping Java 21 bytecode (same output, no JDK download).
+subprojects { p ->
+    if (p.name == 'capacitor-geolocation') {
+        p.afterEvaluate {
+            p.kotlin.jvmToolchain(25)
+            p.tasks.matching { it.class.name.contains('KotlinCompile') }.configureEach {
+                it.compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+            }
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

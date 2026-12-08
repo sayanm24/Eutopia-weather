@@ -1,7 +1,7 @@
 {
   "name": "eutopia",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "EUTOPIA – an immersive, live-adaptive weather experience",
   "scripts": {
@@ -20,6 +20,7 @@
     "@capacitor/app": "^9.0.2",
     "@capacitor/browser": "^9.0.2",
     "@capacitor/core": "^9.0.0",
+    "@capacitor/geolocation": "^9.0.0",
     "firebase": "^12.19.0",
     "framer-motion": "^11.11.17",
     "lucide-react": "^0.460.0",
