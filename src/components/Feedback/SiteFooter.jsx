@@ -4,6 +4,8 @@ import { isNative } from '../../native.js'
 import { Link } from '../../utils/route.jsx'
 import { LEGAL } from '../../legal.js'
 import { openFeedback } from './FeedbackDialog.jsx'
+import { WordmarkSnow } from '../Festive/FestiveLogo.jsx'
+import { isFestive } from '../../festive.js'
 
 const PAGES = [['home', 'Home'], ['forecast', 'Forecast'], ['map', 'Weather Map'], ['music', 'Music'], ['settings', 'Settings']]
 
@@ -37,6 +39,7 @@ export default function SiteFooter({ onNavigate }) {
         <h2 className="sf-name">
           <svg viewBox="0 -74 1060 76" role="img" aria-label="EUTOPIA Weather">
             <text ref={textRef} x="0" y="0">EUTOPIA WEATHER</text>
+            {isFestive() && <WordmarkSnow />}
           </svg>
         </h2>
         <nav className="sf-links" aria-label="Footer">

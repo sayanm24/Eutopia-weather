@@ -5,11 +5,14 @@ import { Logo } from '../Navigation/Navigation.jsx'
 import AuthForm, { PasswordPair, passwordProblem } from './AuthForm.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { Link } from '../../utils/route.jsx'
+import ChristmasLoader from '../Festive/ChristmasLoader.jsx'
+import { isFestive } from '../../festive.js'
 
 const enter = { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.3, ease: 'easeOut' } }
 
 /** While Firebase starts and the account loads. */
 export function Splash() {
+  if (isFestive()) return <div className="gate"><ChristmasLoader /></div>
   return (
     <div className="gate">
       <Logo />

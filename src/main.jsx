@@ -11,6 +11,7 @@ import './styles/weathermap.css'
 import './styles/animations.css'
 import './styles/account.css'
 import './styles/feedback.css'
+import './styles/festive.css'
 
 // Android app: back button, outside links, Spotify login return (never loaded on the website).
 if (isNative) import('./nativeSetup.js').then((m) => m.setupNative())

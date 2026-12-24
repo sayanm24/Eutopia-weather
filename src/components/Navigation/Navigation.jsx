@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Home, CalendarDays, Map, Music2, Settings } from 'lucide-react'
+import FestiveLogo from '../Festive/FestiveLogo.jsx'
+import { isFestive } from '../../festive.js'
 
 export const VIEWS = [
   { id: 'home', label: 'Home', icon: Home },
@@ -14,7 +16,7 @@ export function Logo() {
   return (
     <span className="logo" aria-label="EUTOPIA">
       {/* Same artwork as the Android app icon (resources/app-icon-source.png) */}
-      <img src="/logo-96.png" width="26" height="26" alt="" aria-hidden="true" />
+      {isFestive() ? <FestiveLogo /> : <img src="/logo-96.png" width="26" height="26" alt="" aria-hidden="true" />}
       <span>EUTOPIA</span>
     </span>
   )
