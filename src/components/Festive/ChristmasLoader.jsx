@@ -6,7 +6,7 @@ import { PLATES } from './plates.js'
 /**
  * Christmas splash, full screen (website only). The picture is a real night photograph (CC0) with a real moon
  * and ray-traced snowmen; public/xmas has a wide and a tall version. The canvas on top adds what moves: falling
- * snow, the snowball fight, Santa crossing the moon and the twinkling tree lights.
+ * snow, the snowball fight, Santa flying across the sky with his banner and the twinkling tree lights.
  */
 const pick = () => (window.innerWidth / window.innerHeight < 0.9 ? 'p' : 'l')
 const load = (src) => { const i = new Image(); i.src = src; return i }
@@ -23,7 +23,7 @@ const rand = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 
 const LOOP = 3.4 // seconds: one throw from each side
 const RELEASE = 0.52
-const SHOW = 6.8 // seconds: Santa's whole way across the moon, with a throw every 1.7 s
+const SHOW = 8.5 // seconds: Santa's whole way across the sky, with a throw every 1.7 s
 
 /** Arm swing in radians, positive = towards the opponent. The sprite is drawn half raised. */
 function swing(t) {
@@ -45,48 +45,174 @@ function softDot(size, core) {
   return c
 }
 
-const DEER = new Path2D('M-9-1L-15-12L-10-13L-3-4ZM11 0A11 5 0 1 1-11 0A11 5 0 1 1 11 0ZM-10.8-13.5A5 2.8-18 1 1-20.2-10.5A5 2.8-18 1 1-10.8-13.5Z')
-const DEER_LINES = new Path2D('M-12-14Q-6-17-7-24M-9-19L-4-20M-13-15L-14-22L-18-24')
-const SLED = new Path2D('M16-3C16 9 24 12 40 12C50 12 55 4 54-11C50-1 45-1 38-1Q26 1 16-3ZM54.5-8A7.5 7.5 0 1 1 39.5-8A7.5 7.5 0 1 1 54.5-8ZM28 0Q29-10 36-10Q43-9 42 1ZM38-13A4 4 0 1 1 30-13A4 4 0 1 1 38-13ZM31-15Q35-24 43-19L38-15ZM45-19A2 2 0 1 1 41-19A2 2 0 1 1 45-19Z')
-const SLED_LINES = new Path2D('M14 17H48C57 17 58 10 53 9M24 11V17M42 11V17')
-const REINS = new Path2D('M-54-13Q-20 8 30-5')
+// Santa's team, facing left. Drawn in moonlit colours on the sky and again as a shadow inside the moon.
+const DEER = new Path2D('M-27.5-13.2C-27-15-23-17.6-20-19.4C-18.5-20.6-16.6-20-15.6-18.4C-13.5-14-12-10.2-7-9.2C-1-8.2 4-10 9-9.4C12-9 14-7.6 14.4-5L16.6-6.4C16.8-4 15.6-2.8 14-2C13.6 1 11 3 8 2.6C4 1.4 0 2.6-4 3.8C-8 4.8-11 3-12-0.4C-13-4-15-7.6-17.6-10.6C-20-10.6-23-10.8-25.4-10.8C-27-10.8-28-12-27.5-13.2ZM-17-19L-12.2-21.4L-15-17.4Z')
+const ANTLERS = new Path2D('M-18-19.6C-17-25-12-27-11-34M-16.6-25.4C-18-28-20-29-20.6-32M-13.4-28C-11-29.5-8-29.6-6.6-32M-17.6-22C-20-23-22.5-24-23.6-26.4')
+const HARNESS = new Path2D('M-13.6-14.6L-17-10.4M-7-9.2Q-9-3-6 4M-24-16.4L-23-10.9')
+const SLEIGH = new Path2D('M15-6C14 4 20 12 32 12H45C54 12 59 3 58-13C55-6 50-3 42-3H27C22-3 20-9 15-6Z')
+const TRIM = new Path2D('M15-6C20-9 22-3 27-3H42C50-3 55-6 58-13')
+const RUNNERS = new Path2D('M10 10C9 16 13 17.5 18 17.5H56M25 11.6V17.5M45 11.6V17.5')
+const SACK = new Path2D('M42-3C39-11 42-19 47-20L46-23H51L50-20C57-17 58-8 55-4Z')
+const COAT = new Path2D('M26-2C25-9 28-14.5 33-14.5C39-14.5 42-9 41-2Z')
+const SLEEVE = new Path2D('M34-11Q29-6 24.5-7')
+const HAT = new Path2D('M28.6-19.4C30-25.5 36-27 42.5-21.5C39.5-21.6 37.8-20.5 37-18.4Z')
+const BEARD = new Path2D('M28-16.6C27-12.5 28.5-9.6 31-8.8C34-9.8 36-13 35.6-16.4Z')
+const TEAM = [[-88, 0], [-38, 1.9]] // x and gallop phase of each pair
+const NOSE = 117 // units from the origin to the leading nose
+const TAIL = 60 // units from the origin to the back of the sleigh
 
-function drawSanta(x, [mx, my, mr], t) {
-  const s = (mr / 68) * 0.66
-  const p = (t % SHOW) / SHOW
-  x.save()
-  x.beginPath()
-  x.arc(mx, my, mr - 1, 0, 7)
-  x.clip()
-  x.translate(mx + mr * (1.75 - 3.5 * p), my + mr * (0.2 - 0.36 * p))
-  x.rotate(0.09)
-  x.scale(s, s)
-  x.fillStyle = x.strokeStyle = 'rgba(16,18,30,0.94)'
+function drawTeam(x, t, shadow) {
+  const ink = (c) => { x.fillStyle = x.strokeStyle = shadow ? 'rgba(15,17,28,0.95)' : c }
+  const fur = x.createLinearGradient(0, -20, 0, 5)
+  fur.addColorStop(0, '#cbb5a4')
+  fur.addColorStop(0.45, '#8d7265')
+  fur.addColorStop(1, '#4a3f48')
+  const red = x.createLinearGradient(0, -26, 0, 13)
+  red.addColorStop(0, '#c8464c')
+  red.addColorStop(1, '#571a2b')
   x.lineCap = x.lineJoin = 'round'
-  for (const [dx, dy, ph] of [[-42, -4, 0], [-10, 0, 1.6]]) {
-    const g = Math.sin(t * 7 + ph)
-    x.save()
-    x.translate(dx, dy + g * 0.8)
-    x.fill(DEER)
-    x.lineWidth = 1.1
-    x.stroke(DEER_LINES)
-    x.lineWidth = 1.7
-    x.beginPath() // galloping legs
-    for (const [hx, dir, k] of [[-7, -1, 1], [-4, -1, -0.6], [6, 1, 1], [9, 1, -0.6]]) {
-      const a = dir * 0.55 + g * 0.45 * k
-      x.moveTo(hx, 3)
-      x.lineTo(hx + Math.sin(a) * 7, 3 + Math.cos(a) * 6)
-      x.lineTo(hx + Math.sin(a) * 7 + Math.sin(a - 0.7) * 6, 3 + Math.cos(a) * 6 + Math.cos(a - 0.7) * 5)
+  for (const [dx, ph] of TEAM) {
+    for (const far of [true, false]) {
+      const q = t * 6.5 + ph + (far ? 0.9 : 0)
+      const g = Math.sin(q)
+      x.save()
+      x.translate(dx + (far ? -5 : 0), (far ? -3.5 : 0) + Math.sin(q + 0.8) * 0.9)
+      x.rotate(Math.cos(q) * 0.035)
+      const coat = far ? '#5d4f52' : fur
+      for (const [hx, hy, base, k, bend] of [[-8.5, 1, -0.75, 0.5, 1.15], [-6, 1.5, -0.45, -0.45, 1.1], [11, -1, 0.55, 0.5, 0.3], [8.5, 0, 0.3, -0.45, 0.45]]) {
+        const a = base + g * k
+        const b = a + bend * (1 - 0.35 * g * Math.sign(k))
+        const kx = hx + Math.sin(a) * 8
+        const ky = hy + Math.cos(a) * 8
+        ink(far ? '#4b4148' : '#6e5a56')
+        x.lineWidth = 3.1
+        x.beginPath(); x.moveTo(hx, hy); x.lineTo(kx, ky); x.stroke()
+        x.lineWidth = 1.5
+        x.beginPath(); x.moveTo(kx, ky); x.lineTo(kx + Math.sin(b) * 8.5, ky + Math.cos(b) * 8.5); x.stroke()
+      }
+      ink(coat)
+      x.fill(DEER)
+      ink(far ? '#8f8077' : '#d8c6b0')
+      x.lineWidth = 1.05
+      x.stroke(ANTLERS)
+      if (!far) { ink('#a8323a'); x.lineWidth = 1.2; x.stroke(HARNESS) }
+      x.restore()
     }
-    x.stroke()
+  }
+  ink('#8d6a45')
+  x.lineWidth = 0.6
+  x.beginPath() // reins
+  x.moveTo(24.5, -7); x.quadraticCurveTo(-10, 0, -45, -9); x.quadraticCurveTo(-70, 0, -95, -9)
+  x.moveTo(16, 4); x.quadraticCurveTo(-8, 5, -44, 0)
+  x.stroke()
+  ink('#6f5847'); x.fill(SACK)
+  ink(red); x.fill(COAT)
+  ink('#d9deea'); x.fill(BEARD)
+  ink('#b98672'); x.beginPath(); x.ellipse(30.2, -17.2, 2.6, 1.7, 0, 0, 7); x.fill()
+  ink(red); x.fill(HAT)
+  ink('#e4e9f4'); x.lineWidth = 2.2
+  x.beginPath(); x.moveTo(28.6, -19.3); x.lineTo(37, -18); x.stroke()
+  x.beginPath(); x.arc(43, -20.8, 1.8, 0, 7); x.fill()
+  ink('#8f2c38'); x.lineWidth = 4; x.stroke(SLEEVE)
+  ink('#e4e9f4'); x.beginPath(); x.arc(25, -7, 1.7, 0, 7); x.fill()
+  ink(red); x.fill(SLEIGH)
+  ink('#d0a85e'); x.lineWidth = 1.3; x.stroke(TRIM)
+  x.lineWidth = 1.5; x.stroke(RUNNERS)
+}
+
+/** The flat cloth, twice as sharp as the picture. It is waved column by column in drawBanner. */
+function makeBanner(height) {
+  const H = Math.round(height * 2)
+  const size = H * 0.6
+  const font = `800 ${size}px Sora, "Arial Black", Arial, sans-serif`
+  const cv = document.createElement('canvas')
+  let x = cv.getContext('2d')
+  x.font = font
+  const gap = size * 0.07
+  const widths = [...'MERRY CHRISTMAS'].map((c) => [c, (c === ' ' ? size * 0.42 : x.measureText(c).width) + gap])
+  const pad = H * 0.42
+  cv.width = Math.ceil(widths.reduce((n, [, v]) => n + v, 0) + pad * 2 + H * 0.45)
+  cv.height = H
+  x = cv.getContext('2d')
+  const W = cv.width
+  const cloth = x.createLinearGradient(0, 0, 0, H)
+  cloth.addColorStop(0, '#b32b36')
+  cloth.addColorStop(1, '#7d1a29')
+  x.fillStyle = cloth
+  x.beginPath() // swallow-tailed end
+  x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W - H * 0.4, H / 2); x.lineTo(W, H); x.lineTo(0, H)
+  x.fill()
+  x.globalCompositeOperation = 'source-atop'
+  x.fillStyle = '#cfa65c'
+  x.fillRect(0, H * 0.07, W, H * 0.035)
+  x.fillRect(0, H * 0.895, W, H * 0.035)
+  x.font = font
+  x.textBaseline = 'alphabetic'
+  x.fillStyle = '#f3ecdf'
+  let at = pad
+  for (const [c, v] of widths) { x.fillText(c, at, H / 2 + size * 0.36); at += v }
+  const wave = document.createElement('canvas')
+  wave.width = W
+  wave.height = Math.round(H * 1.7)
+  return { cv, wave, W, H }
+}
+
+/** Draws the cloth with its front edge at 0,0. Wind waves grow towards the loose end. */
+function drawBanner(x, B, t) {
+  const c = B.wave.getContext('2d')
+  const top = (B.wave.height - B.H) / 2
+  c.globalCompositeOperation = 'source-over'
+  c.clearRect(0, 0, B.wave.width, B.wave.height)
+  for (let i = 0; i < B.W; i += 2) {
+    const u = i / B.W
+    const amp = B.H * (0.03 + 0.12 * u)
+    const q = (i / B.H) * 1.9 - t * 6
+    c.drawImage(B.cv, i, 0, 2, B.H, i, top + amp * (Math.sin(q) + 0.35 * Math.sin(q * 1.7 + 1)), 2, B.H)
+  }
+  c.globalCompositeOperation = 'source-atop' // folds: light where the cloth turns to the moon
+  for (let i = 0; i < B.W; i += 2) {
+    const q = (i / B.H) * 1.9 - t * 6
+    const f = (Math.cos(q) + 0.5 * Math.cos(q * 1.7 + 1)) * (0.45 + 0.55 * (i / B.W))
+    c.fillStyle = f > 0 ? `rgba(8,10,34,${f * 0.36})` : `rgba(205,220,255,${-f * 0.13})`
+    c.fillRect(i, 0, 2, B.wave.height)
+  }
+  x.drawImage(B.wave, 0, -B.wave.height / 4, B.W / 2, B.wave.height / 2)
+}
+
+/** The whole flight, from beyond the right edge of the visible sky to beyond the left one. `v` = [left, right, top]. */
+function drawSanta(x, P, B, t, [left, right, top]) {
+  const [mx, my, mr] = P.moon
+  const s = P.team
+  const rope = 34 * s
+  const p = (t % SHOW) / SHOW
+  const ox = right + NOSE * s - (right - left + (NOSE + TAIL) * s + rope + B.W / 2) * p
+  const line = Math.max(my - 16 * s, top + 44 * s) // stays in view where a wide window cuts the top of the sky
+  const oy = line + (ox - mx) * 0.014 + Math.sin(t * 1.5) * 4 * s
+  const bx = ox + TAIL * s + rope
+  const by = line + (bx - mx) * 0.014 + Math.sin(t * 1.5 - 0.7) * 4 * s
+  const half = B.H / 4
+  x.strokeStyle = 'rgba(178,160,132,0.9)'
+  x.lineWidth = 0.8 * s
+  x.beginPath()
+  x.moveTo(bx, by - half); x.lineTo(ox + 55 * s, oy + 2 * s); x.lineTo(bx, by + half)
+  x.stroke()
+  x.save()
+  x.translate(bx, by)
+  drawBanner(x, B, t)
+  x.restore()
+  x.strokeStyle = '#9a7a52'
+  x.lineWidth = 2.2 * s
+  x.lineCap = 'round'
+  x.beginPath(); x.moveTo(bx, by - half - 2 * s); x.lineTo(bx, by + half + 2 * s); x.stroke()
+  for (const shadow of [false, true]) {
+    x.save()
+    if (shadow) { x.beginPath(); x.arc(mx, my, mr - 1, 0, 7); x.clip() }
+    x.translate(ox, oy)
+    x.rotate(0.03 + Math.sin(t * 1.5 + 1) * 0.015)
+    x.scale(s, s)
+    drawTeam(x, t, shadow)
     x.restore()
   }
-  x.fill(SLED)
-  x.lineWidth = 1.6
-  x.stroke(SLED_LINES)
-  x.lineWidth = 0.7
-  x.stroke(REINS)
-  x.restore()
 }
 
 /** One side's throw at time t of its own loop: arm, ball in the hand, flight with loose powder, burst on impact. */
@@ -181,7 +307,7 @@ function drawSnow(x, w, h, t, dots) {
   x.globalAlpha = 1
 }
 
-/** `onShown` is called once, when Santa has crossed the moon (or the picture can't be loaded). `hint` replaces "Loading". */
+/** `onShown` is called once, when Santa has crossed the sky (or the picture can't be loaded). `hint` replaces "Loading". */
 export default function ChristmasLoader({ onShown, hint }) {
   const shownCb = useRef(onShown)
   shownCb.current = onShown
@@ -202,6 +328,9 @@ export default function ChristmasLoader({ onShown, hint }) {
     const P = PLATES[k]
     const { bg, arms } = assets(k)
     const dots = { flake: softDot(32, 0.35), blur: softDot(96, 0.6) }
+    let banner = makeBanner(P.banner)
+    let live = true
+    document.fonts?.load('800 40px Sora').then(() => { if (live) banner = makeBanner(P.banner) }).catch(() => {})
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const mounted = performance.now()
     const end = () => { shownCb.current?.(); shownCb.current = null }
@@ -213,17 +342,19 @@ export default function ChristmasLoader({ onShown, hint }) {
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
       if (start.current === null && ready(bg)) start.current = now
       const run = start.current === null ? 0 : (now - start.current) / 1000
-      const t = still ? 3 : run
+      const t = still ? 5 : run
       if (run >= (still ? 3 : SHOW) || (start.current === null && now - mounted > 6000)) end()
       x.setTransform(dpr, 0, 0, dpr, 0, 0)
       x.clearRect(0, 0, w, h)
       if (ready(bg)) {
         setShown(true)
-        // Same maths as `object-fit: cover; object-position: 50% 62%` on the picture underneath.
+        // Same maths as `object-fit: cover; object-position: 50% 42%` on the picture underneath.
         const s = Math.max(w / P.w, h / P.h)
-        x.translate((w - P.w * s) / 2, (h - P.h * s) * 0.62)
+        const left = (w - P.w * s) / 2
+        const top = (h - P.h * s) * 0.42
+        x.translate(left, top)
         x.scale(s, s)
-        drawSanta(x, P.moon, t)
+        drawSanta(x, P, banner, t, [-left / s, (w - left) / s, -top / s])
         x.globalCompositeOperation = 'lighter'
         P.lights.forEach(([lx, ly, red], n) => {
           x.globalAlpha = Math.max(0, Math.sin(t * (1.4 + rand(n) * 1.8) + n * 2.1)) * 0.6
@@ -244,7 +375,7 @@ export default function ChristmasLoader({ onShown, hint }) {
       id = requestAnimationFrame(frame)
     }
     id = requestAnimationFrame(frame)
-    return () => cancelAnimationFrame(id)
+    return () => { live = false; cancelAnimationFrame(id) }
   }, [k])
 
   return (
