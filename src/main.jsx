@@ -5,6 +5,7 @@ import { PlayerProvider } from './hooks/usePlayer.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
 import { CALLBACK_PATH, completeSpotifyLogin } from './services/spotify.js'
 import { isNative } from './native.js'
+import { isFestive } from './festive.js'
 import './styles/global.css'
 import './styles/forecast.css'
 import './styles/weathermap.css'
@@ -12,6 +13,12 @@ import './styles/animations.css'
 import './styles/account.css'
 import './styles/feedback.css'
 import './styles/festive.css'
+
+// Christmas icon on the browser tab (website only; the normal icon is back after 6 Jan).
+if (isFestive()) {
+  const icon = document.querySelector('link[rel="icon"]')
+  if (icon) { icon.sizes = '96x96'; icon.href = '/xmas/tab-icon.png' }
+}
 
 // Android app: back button, outside links, Spotify login return (never loaded on the website).
 if (isNative) import('./nativeSetup.js').then((m) => m.setupNative())
