@@ -68,8 +68,14 @@ function lights(s, frame, aspect) {
   const moonlight = smooth(-5, -10, s.sunAlt) * smooth(0, 10, s.moonAlt) * (0.15 + 0.85 * s.moonLit)
   const bySun = s.sunAlt > -5
   const k = bySun ? day * (1.5 + 1.1 * smooth(0, 16, s.sunAlt)) * (1 - 0.45 * s.haze) : 0
+  // An afternoon sun lights clouds cream and peach, not khaki: the air's yellow is softened by light scattered back
+  // off the whole sky. Near sunset the full orange returns.
+  const soft = 0.42 * smooth(3, 11, s.sunAlt)
+  const mid = sc[0] * 0.97
+  const lit = [mix(sc[0], mid, soft), mix(sc[1], mid * 0.9, soft), mix(sc[2], mid * 0.8, soft)]
+  const boost = 1 + 0.55 * smooth(2, 9, s.sunAlt) * (1 - smooth(22, 42, s.sunAlt))
   const lcol = bySun
-    ? [sc[0] * k * mix(1, 1.25, 1 - smooth(0, 8, s.sunAlt)), sc[1] * k, sc[2] * k * 0.96]
+    ? [lit[0] * k * boost * mix(1, 1.25, 1 - smooth(0, 8, s.sunAlt)), lit[1] * k * boost, lit[2] * k * boost * 0.96]
     : [0.115, 0.15, 0.235].map((c) => c * moonlight)
   const low = 1 - smooth(1, 24, s.sunAlt)
   return {

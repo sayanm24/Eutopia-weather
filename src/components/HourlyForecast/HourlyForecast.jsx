@@ -15,7 +15,7 @@ export default function HourlyForecast({ hourly, nowTemp, tzOffset, units, h12, 
       {slots.length === 0 ? (
         <p className="empty">Hourly forecast is unavailable right now.</p>
       ) : (
-        <ul className="hourly" tabIndex={0}>
+        <ul className="hourly" tabIndex={0} role={onOpen ? 'group' : undefined} aria-label="Next hours">
           {slots.map((s, i) => {
             const c = classifyForecast(s)
             const isNow = s.dt <= nowSec

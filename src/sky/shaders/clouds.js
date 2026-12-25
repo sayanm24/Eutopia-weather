@@ -33,13 +33,15 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;
  vec3 aT=textureLod(uLut,vec2(uv.x,.97),0.).rgb,aH=textureLod(uLut,vec2(uv.x,uHz+.06),0.).rgb;
  vec3 aTop=aT*.72+aH*.13,aBot=aH*.17+aT*.12;
  float grey=mix(1.,.42,uDense);
+ // a low sun reaches deep into fair-weather clouds from the side, so they glow even away from it
+ float lowSun=1.+1.1*(1.-smoothstep(.12,.5,uL.y))*(1.-uDense)*(1.-uNight);
  float tr=1.;
  for(int i=0;i<STEPS;i++){if(tr<.02)break;vec3 p=v*t;p.y=y*t;float far=t/70.;float lod=clamp(t*.05,0.,2.);
   float d=dens(p,lod,true);
   if(d>.002){float od=0.,lt=.12;vec3 q=p;for(int k=0;k<LSTEPS;k++){q+=uL*lt;od+=dens(q,lod+1.,k<2)*lt;lt*=1.75;}
    float h=sat((p.y-H0)/(H1-H0));
    // three scattering orders, each softer and dimmer: bright rims, shaded cores, no black undersides
-   float b=exp(-od*.95)*ph*2.2+exp(-od*.36)*.062+exp(-od*.12)*.024;
+   float b=exp(-od*.95)*ph*2.2+(exp(-od*.36)*.062+exp(-od*.12)*.024)*lowSun;
    float pw=1.-exp(-d*1.6);
    vec3 li=uLCol*b*mix(1.,pw*1.6,.45)*.92;
    li+=mix(aBot,aTop,h*.8+.2)*mix(.92,.62,d*.06)*grey;
