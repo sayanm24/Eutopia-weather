@@ -9,7 +9,10 @@
 import { clearAll, load, onSaved, save } from '../utils/storage.js'
 import { likedSongs, mergeLikes, mergeTaste, resetTaste, tasteForSync } from '../utils/musicTaste.js'
 
-const KEYS = ['settings', 'favourites', 'musicLangs', 'musicService']
+const KEYS = ['settings', 'favourites', 'musicLangs', 'musicService', 'wallPrefs', 'walls']
+// Fields added after the first release. If the published rules don't list them yet, the newest are left out first and
+// everything else keeps syncing.
+const NEWER = [['wallPrefs', 'walls'], ['taste']]
 const DELAY = 1500
 
 const providerOf = (u) => (u.providerData.some((p) => p.providerId === 'google.com') ? 'google' : 'password')
@@ -30,7 +33,7 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
   let timer = null
   let lastLiked = ''
   let lastTaste = ''
-  let tasteAllowed = true // false if the published Firestore rules don't list 'taste' yet
+  const refused = new Set()
 
   const flush = async () => {
     timer = null
@@ -45,11 +48,10 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
       if (!stopped) onStatus('saved')
     } catch (err) {
       if (stopped) return
-      // Older published rules refuse the 'taste' field: keep syncing everything else without it.
-      if (err?.code === 'permission-denied' && 'taste' in data && tasteAllowed) {
-        tasteAllowed = false
-        const { taste, ...rest } = data
-        pending = { ...rest, ...pending }
+      const drop = NEWER.find((g) => g.some((k) => k in data && !refused.has(k)))
+      if (err?.code === 'permission-denied' && drop) {
+        drop.forEach((k) => refused.add(k))
+        pending = { ...Object.fromEntries(Object.entries(data).filter(([k]) => !refused.has(k))), ...pending }
         timer = setTimeout(flush, 0)
         return
       }
@@ -58,7 +60,7 @@ export function startSync({ db, F }, u, onStatus = () => {}, onProfile = () => {
     }
   }
   const queue = (patch) => {
-    if (!tasteAllowed) delete patch.taste
+    refused.forEach((k) => delete patch[k])
     if (!Object.keys(patch).length) return
     Object.assign(pending, patch)
     clearTimeout(timer)

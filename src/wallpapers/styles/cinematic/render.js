@@ -13,6 +13,7 @@ export function create(canvas, { recipe, state, quality = 'high', exact = false,
   let clock = null
   return {
     engine: e,
+    get programs() { return Object.values(e.P) },
     resize: (w, h, dpr) => e.resize(w, h, dpr),
     setState: (s, o) => e.setState(s, o),
     still: () => { clock = null; return e.still(quality === 'lite' ? 14 : 26) },

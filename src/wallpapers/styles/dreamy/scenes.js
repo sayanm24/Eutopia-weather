@@ -159,8 +159,9 @@ const SCENES = {
     const hx = cx + W * 0.24
     k.fill((q) => { q.beginPath(); q.moveTo(hx - 150, sea + 6); q.bezierCurveTo(hx - 90, sea - 40, hx - 30, sea - 66, hx + 40, sea - 74); q.bezierCurveTo(hx + 160, sea - 96, W + 20, sea - 130, W + 20, sea - 120); q.lineTo(W + 20, sea + 10); q.closePath() }, '#5f9a72', { haze: 0.4 })
     k.dabs(hx - 120, sea - 110, W, sea, 160, ['#7fb87c', '#4a8068'], 24, 5, 0.4)
-    k.fill([[hx + 6, sea - 72], [hx + 12, sea - 178], [hx + 34, sea - 178], [hx + 42, sea - 74]], '#f7f3ea', { haze: 0.3 })
-    for (const y of [sea - 100, sea - 140]) k.rect(hx + 8, y, 33, 13, '#d9615c', { haze: 0.3 })
+    k.fill([[hx + 6, sea - 72], [hx + 12, sea - 178], [hx + 34, sea - 178], [hx + 42, sea - 74]], '#ded6d4', { haze: 0.12 })
+    k.fill([[hx + 25, sea - 73], [hx + 25, sea - 178], [hx + 34, sea - 178], [hx + 42, sea - 74]], '#a99fb4', { haze: 0.12 })
+    for (const y of [sea - 100, sea - 140]) k.rect(hx + 8, y, 33, 13, '#cf4f4c', { haze: 0.1 })
     k.rect(hx + 11, sea - 197, 25, 20, '#ffe9a6', { glow: 1, haze: 0.2 }); k.fill([[hx + 7, sea - 197], [hx + 40, sea - 197], [hx + 23, sea - 216]], '#c4524f', { haze: 0.3 }); k.pool(hx + 23, sea - 187, 120, 90, 0.7)
     // the road curves along the sea wall
     k.fill((q) => { q.beginPath(); q.moveTo(-10, 850); q.bezierCurveTo(W * 0.35, 838, W * 0.75, 800, W + 10, 742); q.lineTo(W + 10, 1010); q.lineTo(-10, 1010); q.closePath() }, '#cfc6bd')

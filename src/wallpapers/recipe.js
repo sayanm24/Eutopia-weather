@@ -35,7 +35,7 @@ export function makeRecipe(patch) {
 /** Stable id of the picture itself (not of its live settings): used for caching and for spotting duplicates. */
 export function recipeKey(r) {
   const m = r.moment || {}
-  const s = JSON.stringify([r.v, r.style, r.comp, r.seed, r.palette, r.festival || 0, r.mood || 0, m.sec, m.lat, m.lon, m.w, r.two ? [r.two.moment?.sec, r.two.moment?.lat, r.two.moment?.lon, r.two.moment?.w] : 0, r.view || 0])
+  const s = JSON.stringify([r.v, r.style, r.comp, r.seed, r.palette, r.festival || 0, r.mood || 0, m.sec, m.lat, m.lon, m.w, r.two ? [r.two.moment?.sec, r.two.moment?.lat, r.two.moment?.lon, r.two.moment?.w] : 0, r.view || 0, r.photo || 0, r.rev || 0])
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
   return (h >>> 0).toString(36)

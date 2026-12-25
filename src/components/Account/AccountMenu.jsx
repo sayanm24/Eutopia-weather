@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CloudOff, KeyRound, Loader2, LogOut, ShieldCheck, Trash2 } from 'lucide-react'
+import { CloudOff, KeyRound, Loader2, LogOut, Settings, ShieldCheck, Trash2 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { Link } from '../../utils/route.jsx'
 import { PasswordPair, passwordProblem } from './AuthForm.jsx'
@@ -18,7 +18,7 @@ function Avatar({ user, size = 32 }) {
 }
 
 /** Top-bar account control: "Sign in" when signed out, the user's avatar with a menu when signed in. */
-export default function AccountMenu() {
+export default function AccountMenu({ onSettings }) {
   const { enabled, ready, user, sync, isAdmin, signOut, deleteAccount, setPassword } = useAuth()
   const [open, setOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -66,6 +66,8 @@ export default function AccountMenu() {
                 <span>{user.email}</span>
               </div>
             </div>
+
+            {onSettings && <button className="account-item" onClick={() => { setOpen(false); onSettings() }}><Settings size={15} aria-hidden="true" /> Settings</button>}
 
             {/* Accounts made with Google: add an email + password sign-in (verified accounts only reach here). */}
             {!user.withPassword && (pwOpen ? (

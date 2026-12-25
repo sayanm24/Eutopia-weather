@@ -8,6 +8,8 @@
 // Spotify and YouTube searches and describe the moment; results are then ranked by relevance, the
 // listener's on-device history (utils/musicTaste.js) and variety rules (services/musicApi.js).
 
+import { musicFestivals } from './festivals.js'
+
 const BASE = { // energy, valence, acoustic
   sunny: [0.62, 0.74, 0.5], golden: [0.45, 0.68, 0.65], 'partly-cloudy': [0.56, 0.66, 0.55], cloudy: [0.48, 0.55, 0.55],
   overcast: [0.38, 0.4, 0.6], 'light-rain': [0.36, 0.42, 0.7], 'heavy-rain': [0.32, 0.34, 0.5], 'thunder-rain': [0.6, 0.3, 0.3],
@@ -106,6 +108,7 @@ const INDIAN_MIX = { name: 'Indian Instrumental', tags: ['world', 'indian'], q: 
 const MONSOON_MIX = { name: 'Monsoon Ragas', tags: ['world', 'indian'], q: 'monsoon raga' }
 const GHAZAL_MIX = { name: 'Ghazal & Sufi', tags: ['world', 'indian'], q: 'sufi ghazal instrumental' }
 
+// Festival weeks: the shared date table is in festivals.js.
 export const LANGUAGES = [
   { id: 'hi', label: 'Hindi', yt: 'bollywood hindi' },
   { id: 'en', label: 'English', yt: 'english' },
@@ -118,40 +121,9 @@ export function cleanLangs(list) {
   return ids.length ? ids : null
 }
 const INDIC = new Set(['hi', 'bn'])
+const festivalsOn = (local, india, languages) => musicFestivals(local, india, languages)
 // Ghazal / Sufi is a Hindustani-Urdu tradition; English gets a soulful melody instead.
 const GHAZAL_LANGS = new Set(['hi', 'bn'])
-
-// ── Festival weeks (India + global) ──
-// Lunar festivals move every year: these are the published dates; extend the table each year.
-// `days` is the window around the date, in days. `q` is the YouTube mood; `byLang` overrides it.
-const FESTIVALS = [
-  { id: 'holi', name: 'Holi', india: true, dates: ['2025-03-14', '2026-03-04', '2027-03-22'], days: [-3, 1], q: 'holi songs' },
-  { id: 'eid', name: 'Eid', india: true, dates: ['2025-03-31', '2026-03-20', '2027-03-10'], days: [-2, 2], q: 'eid mubarak songs', byLang: { en: 'eid nasheed' } },
-  { id: 'ganesh', name: 'Ganesh Chaturthi', india: true, dates: ['2025-08-27', '2026-09-14', '2027-09-04'], days: [-1, 9], q: 'ganpati songs' },
-  { id: 'navratri', name: 'Navratri', india: true, dates: ['2025-09-22', '2026-10-11', '2027-09-30'], days: [0, 8], q: 'navratri garba songs' },
-  // Durga Puja: Shashthi to Vijaya Dashami (dates below are Dashami).
-  { id: 'durga', name: 'Durga Puja', india: true, dates: ['2025-10-02', '2026-10-20', '2027-10-09'], days: [-4, 0], q: 'durga puja songs', prefer: ['bn'] },
-  { id: 'diwali', name: 'Diwali', india: true, dates: ['2025-10-20', '2026-11-08', '2027-10-29'], days: [-3, 2], q: 'diwali songs' },
-  { id: 'lohri', name: 'Lohri & Sankranti', india: true, md: '01-13', days: [-1, 2], q: 'lohri songs',
-    byLang: { bn: 'poush sankranti songs' } },
-  { id: 'christmas', name: 'Christmas', india: false, md: '12-25', days: [-4, 1], q: 'christmas songs' },
-  { id: 'newyear', name: 'New Year', india: false, md: '12-31', days: [-1, 1], q: 'new year party songs' },
-]
-
-function festivalsOn(local, india, languages) {
-  const y = local.getUTCFullYear()
-  const today = Date.UTC(y, local.getUTCMonth(), local.getUTCDate())
-  const active = FESTIVALS.filter((f) => {
-    if (f.india && !india && !languages.some((l) => INDIC.has(l))) return false
-    const dates = f.md ? [`${y - 1}-${f.md}`, `${y}-${f.md}`] : f.dates
-    return dates.some((d) => {
-      const diff = Math.round((today - Date.parse(`${d}T00:00:00Z`)) / 86400e3)
-      return diff >= f.days[0] && diff <= f.days[1]
-    })
-  })
-  // Navratri and Durga Puja overlap: a Bengali listener gets Durga Puja first.
-  return active.sort((a, b) => (b.prefer?.some((l) => languages.includes(l)) ? 1 : 0) - (a.prefer?.some((l) => languages.includes(l)) ? 1 : 0))
-}
 
 // ── Time, season, rain ──
 const clamp = (v) => Math.max(0, Math.min(1, v))

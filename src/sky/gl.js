@@ -15,8 +15,39 @@ export function getGL(canvas, opts = {}) {
   return gl
 }
 
+/**
+ * Thumbnails draw many recipes in a row on one canvas per style: its context and compiled programs are kept between
+ * them, because compiling again costs far more than drawing. `release` ends a context unless it is kept.
+ */
+export function keepContext(canvas) { const gl = getGL(canvas, { preserveDrawingBuffer: true }); if (gl) gl.programs = new Map(); return gl }
+export function release(gl) { if (gl && !gl.programs) gl.getExtension('WEBGL_lose_context')?.loseContext() }
+
+/** 256² of smooth random values: reading it is far lighter to compile and run than hashing in the shader. */
+export function noiseTexture(gl) {
+  if (gl.noise256) return gl.noise256
+  const d = new Uint8Array(65536)
+  let a = 12345
+  for (let i = 0; i < d.length; i++) { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; d[i] = a >>> 24 }
+  const t = gl.createTexture()
+  gl.bindTexture(gl.TEXTURE_2D, t)
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, d)
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+  if (gl.programs) gl.noise256 = t
+  return t
+}
+/** tn(p): value noise from that texture, same look as vn(p). */
+export const TEXTURE_NOISE = `uniform sampler2D uNoise;
+float tn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);ivec2 a=ivec2(i)&255,b=(a+1)&255;
+ return mix(mix(texelFetch(uNoise,a,0).r,texelFetch(uNoise,ivec2(b.x,a.y),0).r,f.x),mix(texelFetch(uNoise,ivec2(a.x,b.y),0).r,texelFetch(uNoise,b,0).r,f.x),f.y);}
+`
+
 export class Prog {
   constructor(gl, frag, name = '') {
+    const kept = gl.programs?.get(frag)
+    if (kept) return kept
+    gl.programs?.set(frag, this)
     this.gl = gl
     this.name = name
     this.vs = this.shader(gl.VERTEX_SHADER, VERT)
@@ -79,7 +110,7 @@ export class Prog {
     }
     return this
   }
-  destroy() { this.gl.deleteProgram(this.p) }
+  destroy() { if (!this.gl.programs) this.gl.deleteProgram(this.p) }
 }
 
 /** A texture (or `count` of them) to draw into. */

@@ -1,7 +1,7 @@
 // SkyEngine: the WebGL2 sky shared by the home screen, weather cards, wallpapers and exports.
 // Give it a SkyState (state.js) and it eases there; it never cuts. Falls back to the Canvas 2D engine when
 // WebGL2 or half-float targets are missing (components/WeatherAnimations/Atmosphere.jsx).
-import { draw, freeTarget, getGL, Prog, target } from './gl.js'
+import { draw, freeTarget, getGL, Prog, target, release } from './gl.js'
 import { ATMOS, NOISE3D } from './shaders/common.js'
 import { CLOUDS } from './shaders/clouds.js'
 import { BAKE, SCENES, SHADOW } from './shaders/land.js'
@@ -429,6 +429,6 @@ export class SkyEngine {
     Object.values(this.R).forEach((t) => freeTarget(gl, t))
     Object.values(this.P).forEach((p) => p.destroy())
     if (this.n3) gl.deleteTexture(this.n3)
-    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    release(gl)
   }
 }

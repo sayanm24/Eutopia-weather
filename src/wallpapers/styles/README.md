@@ -31,5 +31,8 @@ export function create(canvas, { recipe, state, quality, preserve, onReady, onFp
 }
 ```
 
+Optional: `export const prepare = async (opts) => …` for slow work (use a worker); its result arrives in `create` as
+`opts.prep`. Expose compiled shaders as `programs` so the page can wait for them without freezing.
+
 Rules: take every random choice from `rng(recipe.seed)`; apply `paletteOf(recipe)`; keep the top quarter calm for the
 clock; draw original work only. `Runner` in `../runner.js` gives you the loop, easing, visibility and frame caps.

@@ -10,6 +10,7 @@ import WeatherDashboard, { DashboardSkeleton } from './components/WeatherDashboa
 import MusicView, { MiniPlayer } from './components/MusicPlayer/MusicView.jsx'
 import SettingsView from './components/Settings/SettingsView.jsx'
 import AccountMenu from './components/Account/AccountMenu.jsx'
+import { useAuth } from './hooks/useAuth.jsx'
 import { useSettings } from './hooks/useSettings.jsx'
 import { useLocation } from './hooks/useLocation.js'
 import { useWeather } from './hooks/useWeather.js'
@@ -27,6 +28,9 @@ const AdjustMap = lazy(() => import('./components/Location/AdjustMap.jsx'))
 const WeatherMap = lazy(() => import('./components/WeatherMap/WeatherMap.jsx'))
 // The interactive forecast (and its chart library) also loads on demand.
 const ForecastView = lazy(() => import('./components/WeatherDashboard/ForecastView.jsx'))
+
+const WallpapersPage = lazy(() => import('./components/Wallpapers/WallpapersPage.jsx'))
+const FirstChoice = lazy(() => import('./components/Wallpapers/FirstChoice.jsx'))
 
 function Welcome({ geo, onSearch, onLocate }) {
   const locating = geo.status === 'locating'
@@ -61,6 +65,7 @@ function ErrorState({ error, onRetry, onSearch }) {
 
 export default function App({ initialView = 'home' }) {
   const { settings, sim, setSim } = useSettings()
+  const { user, sync } = useAuth()
   const {
     location, setLocation, locate, geo, recents, favourites, isFavourite, toggleFavourite, removeFavourite,
     pinned, togglePin, adjust, suggestion, acceptSuggestion, dismissSuggestion,
@@ -69,6 +74,7 @@ export default function App({ initialView = 'home' }) {
   const weather = useWeather(location, settings.refreshMin)
   const { data } = weather
   const [view, setView] = useState(initialView)
+  const [wallFocus, setWallFocus] = useState(null) // 'form' opens the choice form
   const [searchFocus, setSearchFocus] = useState(0) // bump to focus the search bar
 
   // Re-run classification every minute so sunrise / sunset / nightfall arrive on time.
@@ -149,9 +155,15 @@ export default function App({ initialView = 'home' }) {
     )
   } else if (view === 'music') {
     content = <MusicView resolved={resolved} simulated={simulated} override={musicMood} data={data} />
+  } else if (view === 'wallpapers') {
+    content = (
+      <Suspense fallback={<div className="view walls"><div className="wall-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton wall-skel" />)}</div></div>}>
+        <WallpapersPage data={data} env={simulated ? sim.env : sky?.baseEnv} location={location} aqi={aq?.now?.usAqi} focus={wallFocus} onFocusDone={() => setWallFocus(null)} />
+      </Suspense>
+    )
   } else {
     content = (
-      <SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} />
+      <SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} onWallChoices={() => { changeView('wallpapers'); setWallFocus('form') }} />
     )
   }
 
@@ -161,7 +173,7 @@ export default function App({ initialView = 'home' }) {
     <div className="app">
       <Atmosphere scene={resolved.scene} state={skyNow} scrubbing={scrubbing} paused={view === 'map'} />
       <Navigation
-        view={view} onChange={changeView} account={<AccountMenu />}
+        view={view} onChange={changeView} account={<AccountMenu onSettings={() => changeView('settings')} />} settingsInMenu={Boolean(user)}
         search={(
           <LocationSearch
             onSelect={setLocation} onLocate={locate} geo={geo}
@@ -224,6 +236,8 @@ export default function App({ initialView = 'home' }) {
           <AdjustMap location={location} onClose={() => setAdjusting(false)} onSave={(lat, lon) => { adjust(lat, lon); setAdjusting(false) }} />
         </Suspense>
       )}
+      {/* Once, after sign-in and the welcome screen, when the account's own choices have arrived. */}
+      {user && sync === 'saved' && view === 'home' && data && !simulated && <Suspense fallback={null}><FirstChoice data={data} env={sky?.baseEnv} location={location} aqi={aq?.now?.usAqi} onDone={() => changeView('wallpapers')} /></Suspense>}
       <FeedbackDialog city={data?.location?.name || ''} />
 
       {view !== 'music' && view !== 'map' && <MiniPlayer onOpen={() => changeView('music')} />}

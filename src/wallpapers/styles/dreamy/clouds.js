@@ -2,9 +2,11 @@
 // right, blue = height within the cloud, alpha = cover. The shader mixes those into the light of any hour.
 import { rng } from '../../recipe.js'
 
-export function cloudSheet(seed, { w = 1024, h = 512, towers = 5, size = 1, flat = 0.86 }) {
+const blank = (w, h) => { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+
+export function cloudSheet(seed, { w = 1024, h = 512, towers = 5, size = 1, flat = 0.86, k: detail = 1 }) {
   const r = rng(seed)
-  const layers = ['l', 'r', 'h'].map(() => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: true }) })
+  const layers = ['l', 'r', 'h'].map(() => { return blank(w, h).getContext('2d', { willReadFrequently: true }) })
   const puff = (x, y, rad, k) => {
     for (const ox of [-w, 0, w]) { // wraps, so the strip can drift for ever
       if (x + ox < -rad || x + ox > w + rad) continue
@@ -50,7 +52,7 @@ export function cloudSheet(seed, { w = 1024, h = 512, towers = 5, size = 1, flat
     const fade = Math.max(0, Math.min(1, (base - y) / (h * 0.05)))
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4
-      const wob = 0.5 + 0.5 * Math.sin(x * 0.045 + Math.sin(x * 0.017) * 4)
+      const wob = 0.5 + 0.5 * Math.sin(x * 0.045 * detail + Math.sin(x * 0.017 * detail) * 4)
       out[i] = L[i]; out[i + 1] = R[i]; out[i + 2] = H[i]
       out[i + 3] = L[i + 3] * Math.max(0, Math.min(1, fade * (0.6 + wob * 1.4)))
     }
