@@ -76,3 +76,10 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;vec3 v=rayDir(uv);
  float gy=lum(col);col=mix(col,vec3(gy)*vec3(1.05,1.,.93),uHaze*.5*exp(-v.y*3.));
  col=mix(col,vec3(gy)*vec3(.78,.88,1.)*.55,uDense*.72);
  o=vec4(col,1.);}`
+
+export const SMOOTH = `float S(float a,float b,float t){return smoothstep(a,b,t);}
+`
+// Falling rain and snow in screen space; needs RAIN_LAYERS and uRain, uSnow, uWind.
+export const PARTICLES = `float streaks(vec2 uv,float t){float a=0.;for(int L=0;L<RAIN_LAYERS;L++){float f=float(L);float z=1.+f*.75;vec2 p=uv;p.x+=p.y*uWind*(.34-.03*f);p*=vec2(26.*z,1.65*z);float c=floor(p.x);p.y+=t*(4.6-f*.28)+h11(c+f*41.)*17.;vec2 id=vec2(c,floor(p.y)),q=fract(p);float r=h21(id+f*13.);if(r>.16+uRain*.6)continue;float x=q.x-.5-(r-.4)*.9;float len=.3+.4*r;
+  float s=S(.052+.012*f,.0,abs(x))*S(0.,len*.7,q.y)*S(len,len*.72,q.y);a+=s*(.62-.1*f);}return a;}
+float flakes(vec2 uv,float t){float a=0.;for(int L=0;L<6;L++){float f=float(L);float z=4.5+f*f*1.15+f*2.;vec2 p=uv*z;p.y+=t*(.62+.1*f);p.x+=sin(t*.35+f*1.7)*.35-uWind*t*(.55+.12*f)+p.y*uWind*.35;vec2 id=floor(p),q=fract(p)-.5;vec2 r=h22(id+f*29.);if(r.x>.25+uSnow*.62)continue;vec2 c=(h22(id+f*7.+3.)-.5)*.62+.1*vec2(sin(t*(.6+r.y)+r.x*30.),cos(t*.5+r.y*20.));float d=length(q-c);float sz=.045+.055*r.y;float blur=f<1.?.7:.32;a+=S(sz,sz*(1.-blur)*.6,d)*(f<1.?.42:.85-f*.075);}return a;}`

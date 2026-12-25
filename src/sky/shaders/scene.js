@@ -1,4 +1,4 @@
-import { HEAD } from './common.js'
+import { HEAD, PARTICLES, SMOOTH } from './common.js'
 
 // ── The picture: sky + stars + sun and moon + clouds + relit land + water + fog, in linear light ──
 export const SCENE = (q) => HEAD + `
@@ -107,10 +107,9 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;vec2 d=(uSun-uv)/28.;float j=fract(ign(
 export const FINAL = (q) => HEAD + `
 #define RAIN_LAYERS ${q.rainLayers}
 #define GLASS ${q.glass}
-uniform sampler2D uT,uBloom,uRays;uniform float uRain,uSnow,uWind,uNight,uGlass,uGrain,uBloomA,uRaysA,uLeaves,uFrame,uSat,uVig,uContrast,uBeat;uniform vec3 uTint,uLCol;uniform float uLevels;
+uniform sampler2D uT,uBloom,uRays;uniform float uRain,uSnow,uWind,uNight,uGlass,uGrain,uBloomA,uRaysA,uLeaves,uFrame,uSat,uVig,uContrast,uBeat;uniform vec3 uTint,uLCol;uniform float uLevels,uLift,uDim;
 out vec4 o;
-float S(float a,float b,float t){return smoothstep(a,b,t);}
-// beads that sit on the pane, and heavier ones that run down it leaving a trail
+${SMOOTH}// beads that sit on the pane, and heavier ones that run down it leaving a trail
 vec3 pane(vec2 uv,float t,float amt){vec2 off=vec2(0.);float clear=0.;
  {vec2 p=uv*34.;vec2 id=floor(p),f=fract(p)-.5;vec2 r=h22(id);float life=fract(t*.045+r.x);float sz=(.1+.24*r.y)*S(0.,.05,life)*(1.-S(.7,1.,life))*step(h21(id+9.),amt*.62);vec2 q=f-(r-.5)*.5;float d=length(q);float m=sz>.01?1.-S(sz*.55,sz,d):0.;off+=q*m*1.9;clear=max(clear,m);}
  for(int L=0;L<GLASS;L++){vec2 a=vec2(7.,1.15);vec2 p=uv*(1.+float(L)*.65)+float(L)*3.7;float c=floor(p.x*a.x);p.y+=t*(.05+.03*float(L))+h11(c+float(L)*9.);vec2 g=p*a;vec2 id=floor(g),f=fract(g)-vec2(.5,0.);vec3 r=vec3(h22(id),h21(id+33.));if(r.z>amt*.9)continue;
@@ -119,9 +118,7 @@ vec3 pane(vec2 uv,float t,float amt){vec2 off=vec2(0.);float clear=0.;
   float tr=S(-.01,.03,f.y-y)*(1.-S(y,1.001,f.y));float tw=(1.-S(0.,.02+.05*sqrt(tr),abs(f.x-x)))*tr;vec2 b=vec2((f.x-x)/a.x*7.,(fract(f.y*9.+r.y)-.5)*.62);float bz=.012+.065*tr;float bd=(1.-S(bz*.45,bz,length(b)))*S(-.01,.03,f.y-y)*step(.02,tr);
   off+=dp*m*3.4+b*bd*2.;clear=max(clear,max(m,max(bd,tw*.8)));}
  return vec3(off,clear);}
-float streaks(vec2 uv,float t){float a=0.;for(int L=0;L<RAIN_LAYERS;L++){float f=float(L);float z=1.+f*.75;vec2 p=uv;p.x+=p.y*uWind*(.34-.03*f);p*=vec2(26.*z,1.65*z);float c=floor(p.x);p.y+=t*(4.6-f*.28)+h11(c+f*41.)*17.;vec2 id=vec2(c,floor(p.y)),q=fract(p);float r=h21(id+f*13.);if(r>.16+uRain*.6)continue;float x=q.x-.5-(r-.4)*.9;float len=.3+.4*r;
-  float s=S(.052+.012*f,.0,abs(x))*S(0.,len*.7,q.y)*S(len,len*.72,q.y);a+=s*(.62-.1*f);}return a;}
-float flakes(vec2 uv,float t){float a=0.;for(int L=0;L<6;L++){float f=float(L);float z=4.5+f*f*1.15+f*2.;vec2 p=uv*z;p.y+=t*(.62+.1*f);p.x+=sin(t*.35+f*1.7)*.35-uWind*t*(.55+.12*f)+p.y*uWind*.35;vec2 id=floor(p),q=fract(p)-.5;vec2 r=h22(id+f*29.);if(r.x>.25+uSnow*.62)continue;vec2 c=(h22(id+f*7.+3.)-.5)*.62+.1*vec2(sin(t*(.6+r.y)+r.x*30.),cos(t*.5+r.y*20.));float d=length(q-c);float sz=.045+.055*r.y;float blur=f<1.?.7:.32;a+=S(sz,sz*(1.-blur)*.6,d)*(f<1.?.42:.85-f*.075);}return a;}
+${PARTICLES}
 vec4 leaves(vec2 uv,float t){vec4 c=vec4(0.);for(int i=0;i<14;i++){float f=float(i);vec3 r=vec3(h11(f*3.1),h11(f*7.7),h11(f*1.3));float sp=.05+.09*r.x;float dir=uWind<0.?-1.:1.;float k=fract(t*sp+r.y);vec2 p=vec2(dir>0.?k*1.3-.15:1.15-k*1.3,.95-r.z*.75-k*.35+.05*sin(k*17.+f));vec2 d=(uv-p*vec2(uAspect,1.));float a=t*(1.5+3.*r.x)+f;float cs=cos(a),sn=sin(a);d=mat2(cs,-sn,sn,cs)*d;float tilt=.35+.65*abs(sin(t*(2.+r.y*3.)+f));d.y/=tilt;float sz=.0085+.0085*r.y;float w=abs(d.y)-sz*.42*(1.-pow(abs(d.x)/sz,2.));if(w<0.&&abs(d.x)<sz){vec3 lc=mix(vec3(.55,.24,.05),vec3(.5,.42,.09),r.z);c=vec4(lc*(.6+.5*tilt)*(1.-.3*step(abs(d.y),.0008)),1.);}}return c;}
 vec3 aces(vec3 x){return sat((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));}
 void main(){vec2 uv=gl_FragCoord.xy/uRes;vec2 su=uv;vec2 q=vec2(uv.x*uAspect,uv.y);float fogp=0.;vec3 c;
@@ -136,10 +133,10 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;vec2 su=uv;vec2 q=vec2(uv.x*uAspect,uv.
  if(uSnow>.01){float s=flakes(q,uTime);c=mix(c,vec3(.93,.96,1.)*(L*1.2+.05)+uLCol*.1,sat(s*.92));}
  if(uLeaves>.01){vec4 l=leaves(q,uTime);c=mix(c,l.rgb*(L*2.+.03),l.a*uLeaves);}
  c+=texture(uBloom,su).rgb*uBloomA+texture(uRays,su).rgb*uRaysA;
- c=aces(c*.86);
+ c=aces(c*.86*uDim);
  // grade: cool shadows, warm light, gentle S-curve, a little extra colour
  float g=lum(c);c=mix(vec3(g),c,uSat);c=mix(c,c*c*(3.-2.*c),uContrast);c=mix(c*uTint,c,.5);c+=vec3(-.004,.0,.010)*(1.-g)*(1.-g);
  vec2 v=(uv-.5)*vec2(min(uAspect,1.25),1.);c*=1.-uVig*dot(v,v);
- c=pow(max(c,0.),vec3(1./2.2));
+ c=pow(max(c,0.),vec3(1./2.2));c=mix(c,vec3(1.,.97,.98),uLift*(1.-g*.6));
  float n=h21(gl_FragCoord.xy+fract(uFrame*.317)*971.),n2=h21(gl_FragCoord.yx+fract(uFrame*.731)*613.);c+=(n-.5)*uGrain*(1.-.5*g)+(n+n2-1.)/255.;
  o=vec4(c,1.);}`

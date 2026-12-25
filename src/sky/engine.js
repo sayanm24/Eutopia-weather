@@ -387,7 +387,7 @@ export class SkyEngine {
     draw(gl, P.final, null, {
       ...base, uT: R.scene, uBloom: R.b1, uRays: R.rays, uRain: s.rain, uSnow: s.snow, uGlass: q.glass ? Math.min(1, s.rain * 1.3) * opts.glass : 0,
       uGrain: g.grain ?? 0.028, uBloomA: (g.bloom ?? 0.42) * (1 + this.beat * 0.5), uRaysA: rays * 0.42, uLeaves: opts.leaves && s.gust > 0.38 && !s.rain && !s.snow ? smooth(0.38, 0.6, s.gust) : 0,
-      uSat: g.sat ?? 1.1, uVig: g.vignette ?? 0.42, uContrast: g.contrast ?? 0.24, uTint: g.tint || [1, 1, 1], uLevels: L.level,
+      uSat: g.sat ?? 1.1, uVig: g.vignette ?? 0.42, uContrast: g.contrast ?? 0.24, uTint: g.tint || [1, 1, 1], uLift: g.lift || 0, uDim: g.dim || 1, uLevels: L.level,
     })
     if (!this.ready) { this.ready = true; opts.onReady?.() }
   }
