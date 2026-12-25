@@ -10,6 +10,9 @@
 //   + everything (a little) — artist weights fade with time since they were last heard (half-life 45 days)
 //   + liked + the listener's Spotify top artists − songs heard in the last hours/days (any session).
 import { load, save } from './storage.js'
+import { contextOf, emptyModel, learnPlay, LIKE, MORE, NOT_FOR_ME, playValue, scoreSong, whySong } from '../recs/model.js'
+import { songKey } from '../recs/clean.js'
+import { engineName, patterns } from '../recs/patterns.js'
 
 const KEY = 'musicTaste'
 const LIMIT = 5
@@ -23,6 +26,12 @@ const MAX_RECENT = 80
 let state = load(KEY, { buckets: {}, liked: {} })
 if (!state.buckets) state = { buckets: {}, liked: {} }
 state.recent ||= {}
+
+/** Settings → Privacy: off means nothing is learned from listening and nothing learned is used. */
+export const personal = () => load('settings', null)?.personal !== false
+let festival = null
+export const setTasteFestival = (id) => { festival = id || null }
+const learn = (bucket, track, value) => { learnPlay((state.m ||= emptyModel()), track, value, contextOf(bucket, festival)) }
 
 const bump = (map, k, delta) => {
   if (!k) return
@@ -56,8 +65,42 @@ function trimWhen(entry) {
   for (const k of Object.keys(entry.when)) if (entry.artists[k] == null) delete entry.when[k]
 }
 
-export const recordSkip = (bucket, track) => apply(bucket || '*', track, -1)
-export const recordComplete = (bucket, track) => apply(bucket || '*', track, 1)
+export function recordSkip(bucket, track, secs = 15) {
+  if (!personal()) return
+  learn(bucket, track, playValue({ skip: true, secs }))
+  apply(bucket || '*', track, secs < 10 ? -1.4 : -0.7) // in the first seconds it's a clear no; later a mild one
+}
+export function recordComplete(bucket, track) {
+  if (!personal()) return
+  learn(bucket, track, playValue({ skip: false }))
+  apply(bucket || '*', track, 1)
+}
+
+// "More like this" / "Not for me". Not for me leaves this one song out of mixes; its artist only drops a little.
+const tuneSubs = new Set()
+export function onTuned(fn) { tuneSubs.add(fn); return () => tuneSubs.delete(fn) }
+export const tuned = (track) => state.no?.[songKey(track)] ? 'no' : state.more?.[songKey(track)] ? 'more' : null
+export const isBlocked = (track) => Boolean(state.no?.[songKey(track)])
+export const blockedSongs = () => Object.entries(state.no || {}).map(([key, v]) => ({ key, ...v })).sort((a, b) => b.at - a.at)
+export function tune(bucket, track, what) {
+  const key = songKey(track)
+  const was = tuned(track)
+  state.no ||= {}; state.more ||= {}
+  delete state.no[key]; delete state.more[key]
+  if (what && what !== was) {
+    const map = what === 'no' ? state.no : state.more
+    map[key] = { t: String(track.title).slice(0, 120), a: String(track.artist || '').slice(0, 80), at: Date.now() }
+    const keys = Object.keys(map)
+    if (keys.length > 200) keys.sort((a, b) => map[a].at - map[b].at).slice(0, keys.length - 200).forEach((k) => delete map[k])
+    learn(bucket, track, what === 'no' ? NOT_FOR_ME : MORE)
+    apply(bucket || '*', track, what === 'no' ? -1 : 2)
+  } else save(KEY, state)
+  tuneSubs.forEach((fn) => { try { fn() } catch { /* keep notifying */ } })
+}
+export function unblock(key) { delete state.no?.[key]; save(KEY, state); tuneSubs.forEach((fn) => fn()) }
+
+/** One honest sentence on why a song is offered, or null. */
+export const why = (bucket, track) => (personal() ? whySong((state.m ||= emptyModel()), track, bucket, { liked: Boolean(state.liked[track.id]), patterns: patterns() }) : null)
 
 /** Everything needed to play a liked song again later (For you), not just its name. */
 const likedEntry = (t) => ({
@@ -72,7 +115,7 @@ export function toggleLike(bucket, track) {
     const ids = Object.keys(state.liked)
     if (ids.length > MAX_LIKED) ids.sort((a, b) => (state.liked[a].at || 0) - (state.liked[b].at || 0)).slice(0, ids.length - MAX_LIKED).forEach((id) => delete state.liked[id])
   } else delete state.liked[track.id]
-  apply(bucket || '*', track, liked ? 2 : -2)
+  if (personal()) { learn(bucket, track, liked ? LIKE : -1); apply(bucket || '*', track, liked ? 2 : -2) } else save(KEY, state)
   likesChanged()
   return liked
 }
@@ -109,8 +152,16 @@ const freshness = (entry, key) => {
 
 /** Learned preference for a track in a situation: roughly −4 … +4. */
 export function tasteScore(bucket, track) {
+  if (!personal()) return -recentPenalty(track.id)
   let s = 0
   const key = artistKey(track)
+  // The new engine ranks only once it has won the test on hidden plays (recs/patterns.js); until then the current one.
+  if (engineName() === 'new') {
+    s = scoreSong((state.m ||= emptyModel()), track, contextOf(bucket, festival), patterns())
+    if (state.liked[track.id]) s += 1
+    if (external.size && (track.artist || '').split(/,|&/).some((a) => external.has(a.trim().toLowerCase()))) s += 0.6
+    return s - recentPenalty(track.id)
+  }
   for (const [b, w] of [[bucket, 1], ...neighbours(bucket), ['*', 0.4]]) {
     const e = state.buckets[b]
     if (!e) continue
@@ -155,11 +206,11 @@ export function mixScore(bucket, mixName) {
 }
 
 /** Songs played through (or liked) in a situation. */
-export const playsIn = (bucket) => state.buckets[bucket]?.plays || 0
+export const playsIn = (bucket) => (!personal() ? 0 : state.buckets[bucket]?.plays || 0)
 
 /** Best-liked artists in a situation, strongest first: [{ name, score }]. Only clearly positive ones. */
 export function topArtists(bucket, k = 3, min = 1.5) {
-  const e = state.buckets[bucket]
+  const e = personal() && state.buckets[bucket]
   if (!e) return []
   return Object.entries(e.artists).map(([key, v]) => [key, v * freshness(e, key)]).filter(([, v]) => v >= min * 0.7)
     .sort((a, b) => b[1] - a[1]).slice(0, k)
@@ -171,7 +222,7 @@ export function likedForNow(bucket, k = 3) {
   return Object.entries(state.liked).filter(([id, l]) => l.source && (l.source !== 'spotify' || l.uri) && id)
     .map(([id, l]) => likedAsTrack(id, l))
     .map((t) => ({ t, s: tasteScore(bucket, t) + (t.bucket === bucket ? 1 : 0) }))
-    .filter((x) => recentPenalty(x.t.id) < 1)
+    .filter((x) => recentPenalty(x.t.id) < 1 && !isBlocked(x.t))
     .sort((a, b) => b.s - a.s).slice(0, k).map((x) => x.t)
 }
 
@@ -212,7 +263,7 @@ export function mergeLikes(cloud) {
 export const likedSongs = () => state.liked
 
 /** What the account keeps of the learned taste (likes are synced separately). */
-export const tasteForSync = () => ({ buckets: state.buckets, names: state.names || {}, recent: state.recent })
+export const tasteForSync = () => ({ buckets: state.buckets, names: state.names || {}, recent: state.recent, m: state.m || null, no: state.no || {}, more: state.more || {} })
 
 /**
  * Taste from the listener's account merged with this device's, so every device ranks songs the same way.
@@ -226,7 +277,9 @@ export function mergeTaste(cloud) {
   }
   const recent = { ...(cloud.recent || {}) }
   for (const [id, at] of Object.entries(state.recent)) recent[id] = Math.max(at, recent[id] || 0)
-  state = { ...state, buckets, names: { ...(cloud.names || {}), ...(state.names || {}) }, recent }
+  // The newer engine's memory: the copy that has heard more. Not for me / More like this: both devices' choices.
+  const m = (cloud.m?.n || 0) > (state.m?.n || 0) ? cloud.m : state.m
+  state = { ...state, m, no: { ...(cloud.no || {}), ...(state.no || {}) }, more: { ...(cloud.more || {}), ...(state.more || {}) }, buckets, names: { ...(cloud.names || {}), ...(state.names || {}) }, recent }
   save(KEY, state, { from: 'cloud' })
 }
 

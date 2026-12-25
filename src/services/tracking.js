@@ -1,8 +1,10 @@
 // Activity record for signed-in users (stated in the Privacy Policy, section "What we record").
 // One Firestore document per user per day: users/{uid}/days/{yyyy-mm-dd}
-//   { date, appSeconds, musicSeconds, musicByHour: { '0'..'23': seconds }, plays: [{ t, a, s, skip, src, at }], updatedAt }
+//   { date, appSeconds, musicSeconds, musicByHour: { '0'..'23': seconds }, plays: [{ t, a, s, skip, src, at, w, l, d, o, x }], updatedAt }
 // Time is counted on a 15 s tick: app time only while the tab is visible, music time while a song is playing.
 // Everything is buffered in memory and written about once a minute, and when the page is hidden or closed.
+import { load } from '../utils/storage.js'
+
 const TICK = 15000
 const FLUSH = 60000
 const MAX_GAP = 20 // seconds; a longer gap means the device slept, which isn't time spent
@@ -93,7 +95,10 @@ export function setMusicPlaying(on) {
 }
 
 /** One song finished, skipped or replaced: title, artist, seconds actually played. */
-export function recordPlay(track, seconds, skipped) {
+// w = weather and time of day ("rain:evening"), l = song language, d = song length, o = where it was started from,
+// x = personalisation is off, so the play is never used for recommendations (scripts/export-listening.mjs skips it).
+const FROM = ['mix', 'search', 'playlist', 'liked']
+export function recordPlay(track, seconds, skipped, { bucket: moment, duration, from } = {}) {
   if (!session || !track) return
   bucket().plays.push({
     t: String(track.title || '').slice(0, 200),
@@ -102,5 +107,10 @@ export function recordPlay(track, seconds, skipped) {
     skip: Boolean(skipped),
     src: track.source === 'spotify' ? 'spotify' : 'youtube',
     at: Date.now(),
+    ...(/^[a-z]+:[a-z]+$/.test(moment || '') ? { w: moment } : {}),
+    ...(track.lang ? { l: String(track.lang).slice(0, 5) } : {}),
+    ...(duration > 0 ? { d: Math.round(duration) } : {}),
+    ...(FROM.includes(from) ? { o: from } : {}),
+    ...(load('settings', null)?.personal === false ? { x: 1 } : {}),
   })
 }

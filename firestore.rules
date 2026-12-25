@@ -105,6 +105,20 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Searches that found nothing, counted only with consent. No user, date or place: just the words and a count that
+    // goes up by one. Admins read them.
+    match /searchMisses/{id} {
+      allow read: if isAdmin();
+      allow create: if signedIn() && id.matches('^[a-z0-9]{4,20}$')
+        && request.resource.data.keys().hasOnly(['q', 'lang', 'service', 'n']) && request.resource.data.keys().hasAll(['q', 'n'])
+        && request.resource.data.q is string && request.resource.data.q.size() >= 2 && request.resource.data.q.size() <= 60
+        && request.resource.data.lang in ['hi', 'en', 'bn', 'mixed'] && request.resource.data.service in ['youtube', 'spotify']
+        && request.resource.data.n == 1;
+      allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n'])
+        && request.resource.data.n == resource.data.n + 1;
+      allow delete: if isAdmin();
+    }
+
     match /admins/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;

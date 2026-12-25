@@ -75,6 +75,7 @@ export function PlayerProvider({ children }) {
   const playingRef = useRef(playing)
   playingRef.current = playing
   const bucketRef = useRef('*')
+  const fromRef = useRef(null) // where the list was started: 'mix' | 'search' | 'playlist' | 'liked'
   const listenRef = useRef(null) // { track, max, duration, done }
   const volumeRef = useRef(volume)
   volumeRef.current = volume
@@ -160,15 +161,15 @@ export function PlayerProvider({ children }) {
     listenRef.current = null
     if (!L || L.done || L.failed) return
     const skipped = L.max < 30 && (!L.duration || L.max < L.duration * 0.5)
-    recordPlay(L.track, L.max, skipped)
-    if (skipped) recordSkip(bucketRef.current, L.track)
+    recordPlay(L.track, L.max, skipped, { bucket: bucketRef.current, duration: L.duration, from: fromRef.current })
+    if (skipped) recordSkip(bucketRef.current, L.track, L.max)
     else if (L.duration && L.max >= L.duration * 0.7) recordComplete(bucketRef.current, L.track)
   }, [])
   // A song that played to its end.
   const finishListen = (L) => {
     L.done = true
     recordComplete(bucketRef.current, L.track)
-    recordPlay(L.track, Math.max(L.max, L.duration || 0), false)
+    recordPlay(L.track, Math.max(L.max, L.duration || 0), false, { bucket: bucketRef.current, duration: L.duration, from: fromRef.current })
   }
   const beginListen = (t) => {
     listenRef.current = { track: t, max: 0, duration: t.duration || 0, done: false, failed: false }
@@ -369,8 +370,9 @@ export function PlayerProvider({ children }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ensureYouTube, startSpotify, settleListen])
 
-  const playTrack = useCallback((t, list, { bucket } = {}) => {
+  const playTrack = useCallback((t, list, { bucket, from } = {}) => {
     const q = list || [t]
+    fromRef.current = from || null
     if (bucket) bucketRef.current = bucket
     setCtx(null)
     setQueue(q)
@@ -384,6 +386,7 @@ export function PlayerProvider({ children }) {
    * begin with; mode 'context' plays the whole playlist through Spotify, 'list' plays our list (shuffle).
    */
   const playPlaylist = useCallback(({ playlist, tracks = [], start = null, mode = 'context', bucket }) => {
+    fromRef.current = 'playlist'
     if (bucket) bucketRef.current = bucket
     setCtx({ id: playlist.id, uri: playlist.uri, name: playlist.name, image: playlist.image || '', mode })
     const q = tracks.length ? tracks : [{

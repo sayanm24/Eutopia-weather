@@ -7,6 +7,7 @@ import { useSettings } from '../../hooks/useSettings.jsx'
 import { ENVIRONMENTS, THEMES } from '../../engines/weatherThemeEngine.js'
 import { playThunder, unlockThunder } from '../../audio/thunder.js'
 import { clearAll } from '../../utils/storage.js'
+import { blockedSongs, unblock } from '../../utils/musicTaste.js'
 import { LEVELS, LEVEL_INFO } from '../../sky/quality.js'
 import { prefs as wallStore, usePrefs } from '../../wallpapers/store.js'
 import { openFeedback } from '../Feedback/FeedbackDialog.jsx'
@@ -14,6 +15,25 @@ import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { placeName } from '../../utils/format.js'
 import pkg from '../../../package.json'
 import AccountSettings from '../Account/AccountSettings.jsx'
+
+/** Songs marked "Not for me", with a way back. */
+function BlockedSongs({ Row }) {
+  const [list, setList] = useState(blockedSongs)
+  const [open, setOpen] = useState(false)
+  if (!list.length) return null
+  return (
+    <>
+      <Row title="Songs marked Not for me" hint={`${list.length} ${list.length === 1 ? 'song is' : 'songs are'} left out of your mixes.`}>
+        <button className="btn btn-ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
+      </Row>
+      {open && (
+        <ul className="blocked-list">
+          {list.map((s) => <li key={s.key}><span>{s.t}{s.a ? `, ${s.a}` : ''}</span><button className="btn btn-ghost" onClick={() => { unblock(s.key); setList(blockedSongs()) }}>Bring back</button></li>)}
+        </ul>
+      )}
+    </>
+  )
+}
 
 const SECTIONS = [
   { id: 'set-general', label: 'General', icon: SlidersHorizontal },
@@ -293,6 +313,13 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
 
           <Section id="set-privacy" icon={ShieldCheck} title="Privacy & data" desc="Everything EUTOPIA remembers stays in this browser.">
             <Row title="Device location" hint="Used only to look up the weather where you are. Your places and preferences are saved in this browser, not in an account." />
+            <Row title="Learn from my listening" hint="Songs you finish, skip and like shape your picks. Off means nothing is learned and no For you mix is made.">
+              <Switch on={settings.personal} label="Learn from my listening" onChange={() => update({ personal: !settings.personal })} />
+            </Row>
+            <Row title="Count searches that find nothing" hint="Only the words are counted, never who searched. It shows us which songs are missing.">
+              <Switch on={settings.countMisses} label="Count searches that find nothing" onChange={() => update({ countMisses: !settings.countMisses })} />
+            </Row>
+            <BlockedSongs Row={Row} />
             <Row title="Saved data" hint="Your location, recent searches, favourites and preferences.">
               {confirmClear ? (
                 <>

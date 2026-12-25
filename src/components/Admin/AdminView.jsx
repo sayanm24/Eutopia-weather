@@ -9,6 +9,7 @@ import SpotifyRequestsAdmin from './SpotifyRequestsAdmin.jsx'
 import { dayKey } from '../../services/tracking.js'
 import {
   EMPTY_USER, daily, fmtDate, fmtDateTime, fmtMinutes, hours, loadOverview, loadUserDays, perUser, shortDay, songs, userLabel } from './adminData.js'
+import { topMisses } from '../../services/searchMisses.js'
 
 // /admin — only for accounts with an admins/{uid} document (role "admin"). Firestore rules enforce it;
 // this screen only hides itself from everyone else.
@@ -299,9 +300,19 @@ function Music({ data, range, source, setSource }) {
         <Panel title="Top artists"><SongList rows={m.artists} metric={(r) => `${r.plays}× · ${r.listeners} ${r.listeners === 1 ? 'person' : 'people'}`} limit={15} /></Panel>
         <Panel title="Most skipped"><SongList rows={m.skipped} metric={(r) => `${r.skips} skips`} limit={15} /></Panel>
         <Panel title="Listening by hour" note={source ? 'all users · both services' : 'all users'}><HourChart data={h} /></Panel>
+        <Panel title="Searches that found nothing" note="only from people who agreed · missed twice or more"><Misses /></Panel>
       </div>
     </>
   )
+}
+
+function Misses() {
+  const [s, set] = useState({ status: 'loading', list: [] })
+  useEffect(() => { let on = true; topMisses().then((list) => on && set({ status: 'ready', list }), () => on && set({ status: 'error', list: [] })); return () => { on = false } }, [])
+  if (s.status === 'loading') return <p className="adm-empty">Loading…</p>
+  if (s.status === 'error') return <p className="adm-empty">Can’t read these yet. Publish the newest firestore.rules first.</p>
+  if (!s.list.length) return <p className="adm-empty">None yet.</p>
+  return <SongList rows={s.list.map((m) => ({ title: m.q, artist: `${m.lang} · ${m.service}`, n: m.n }))} metric={(r) => `${r.n}×`} limit={15} />
 }
 
 function Time({ data, range }) {

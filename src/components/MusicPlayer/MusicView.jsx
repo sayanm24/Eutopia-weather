@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SpotifyAccessRequest from './SpotifyAccessRequest.jsx'
 import {
-  Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle, Repeat, Repeat1,
+  Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle, Repeat, Repeat1, SlidersHorizontal,
 } from 'lucide-react'
 import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
 import { browserPlaybackSupported, connectSpotify, disconnectSpotify, saveToSpotifyLibrary, spotifyHold, spotifyTopArtists } from '../../services/spotify.js'
-import { mixScore, recordMixUse, setExternalArtists } from '../../utils/musicTaste.js'
+import { mixScore, recordMixUse, setExternalArtists, setTasteFestival } from '../../utils/musicTaste.js'
 import { useMusicService } from '../../hooks/useMusicService.js'
 import { buildMusicProfile, cleanLangs, LANGUAGES } from '../../engines/musicMood.js'
-import { isLiked, likedTracks, onLikesChanged, toggleLike } from '../../utils/musicTaste.js'
+import { isLiked, likedTracks, onLikesChanged, toggleLike, tuned } from '../../utils/musicTaste.js'
 import { load, onSaved, save } from '../../utils/storage.js'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
 import { Meteo } from '../WeatherCards/meteoIcons.jsx'
@@ -20,6 +20,9 @@ import YouTubePlaylists, { useYouTubePlaylist } from './YouTubePlaylists.jsx'
 import { onBeat } from '../../music/beatClock.js'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import SearchSuggest from './SearchSuggest.jsx'
+import { Dropped, TuneRow, useTuning, Why } from './Tune.jsx'
+import { countMiss } from '../../services/searchMisses.js'
+import { missText } from '../../recs/clean.js'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 /** " in about N minutes" until Spotify's hold ends ("" when under a minute). */
@@ -99,14 +102,19 @@ export function LikeButton({ track, bucket, size = 18, className = '' }) {
   )
 }
 
-export function TrackList({ tracks, onPlay, bucket }) {
+/** `tune`: the list is picks, so each song says why it's here and can be tuned (not for playlists or liked songs). */
+export function TrackList({ tracks, onPlay, bucket, tune = false }) {
   const { track: current, playing, bucket: playerBucket } = usePlayer()
+  const [open, setOpen] = useState(null)
+  useTuning()
+  const moment = bucket || playerBucket
   return (
-    <ol className="tracks">
+    <ol className={`tracks${tune ? ' picks' : ''}`}>
       {tracks.map((t) => {
         const isCurrent = current?.id === t.id
+        if (tune && !isCurrent && tuned(t) === 'no') return <li key={t.id}><Dropped track={t} bucket={moment} /></li>
         return (
-          <li key={t.id} className={isCurrent ? 'current' : ''}>
+          <li key={t.id} className={`${isCurrent ? 'current' : ''}${open === t.id ? ' tuning' : ''}`}>
             <button className="track" onClick={() => onPlay(t, tracks)} aria-label={`${isCurrent && playing ? 'Pause' : 'Play'} ${t.title} by ${t.artist}`}>
               <span className={`track-art${t.source === 'youtube' ? ' wide' : ''}`}>
                 {t.artworkSmall ? <img src={t.artworkSmall} alt="" loading="lazy" /> : <ListMusic size={18} aria-hidden="true" />}
@@ -115,15 +123,35 @@ export function TrackList({ tracks, onPlay, bucket }) {
               <span className="track-text">
                 <strong>{t.title}</strong>
                 <small>{t.artist}</small>
+                {tune && <Why track={t} bucket={moment} />}
               </span>
               {t.discovery && <span className="src-badge discovery" title="Something new that fits this weather">New</span>}
               <SourceBadge source={t.source} />
             </button>
-            <LikeButton track={t} bucket={bucket || playerBucket} size={16} className="row-like" />
+            <LikeButton track={t} bucket={moment} size={16} className="row-like" />
+            {tune && (
+              <button type="button" className="icon-btn tune-btn" aria-expanded={open === t.id} aria-controls={`tune-${t.id}`} aria-label={`Tune picks with ${t.title}`} title="More or less like this" onClick={() => setOpen(open === t.id ? null : t.id)}>
+                <SlidersHorizontal size={16} aria-hidden="true" />
+              </button>
+            )}
+            {tune && open === t.id && (tuned(t) === 'no' ? <Dropped track={t} bucket={moment} /> : <TuneRow track={t} bucket={moment} id={`tune-${t.id}`} />)}
           </li>
         )
       })}
     </ol>
+  )
+}
+
+/** After a search that found nothing: may we count it, without who searched? Asked once, off until agreed. */
+function MissNote({ term, languages, service }) {
+  const { settings, keep } = useSettings()
+  if (!missText(term)) return null
+  if (settings.countMisses) return <p className="miss-note">Counted anonymously, so we know what’s missing.</p>
+  return (
+    <div className="miss-note">
+      <span>May we count searches that find nothing? Only the words are kept, never who searched.</span>
+      <button type="button" className="btn btn-ghost" onClick={() => { keep({ countMisses: true }); countMiss(term, languages, service) }}>Yes, count them</button>
+    </div>
   )
 }
 
@@ -238,6 +266,8 @@ export default function MusicView({ resolved, simulated, override = null, data =
   const mix = cards.find((m) => m.id === mixId) || mixes[0] || likedCard
   const showLiked = Boolean(mix?.liked)
 
+  useEffect(() => { setTasteFestival(profile.festival); return () => setTasteFestival(null) }, [profile.festival])
+
   // A Spotify playlist opened from "Your Spotify playlists" (shown in the track panel instead of a mix).
   const [plSel, setPlSel] = useState(null)
   const openPl = service === 'spotify' && spotifyConnected ? plSel : null
@@ -271,7 +301,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
     const job = term ? searchMusic(term, profile, { signal: ctrl.signal, languages, service })
       : fetchMix(mix, profile, { signal: ctrl.signal, shuffle: refreshes })
     job
-      .then((tracks) => setState({ status: 'ready', tracks, error: '' }))
+      .then((tracks) => { setState({ status: 'ready', tracks, error: '' }); if (term && !tracks.length) countMiss(term, languages, service) })
       .catch((err) => {
         if (err.kind === 'aborted' || err.name === 'AbortError') return
         setState({ status: 'error', tracks: [], error: err.message || 'Music search failed.' })
@@ -296,13 +326,13 @@ export default function MusicView({ resolved, simulated, override = null, data =
     if (current?.id === t.id) toggle()
     else {
       if (!term && mix && !mix.forYou && !mix.liked) recordMixUse(profile.bucket, mix.name)
-      playTrack(t, list, { bucket: profile.bucket })
+      playTrack(t, list, { bucket: profile.bucket, from: term ? 'search' : mix?.liked ? 'liked' : 'mix' })
     }
   }, [current, toggle, playTrack, profile.bucket, term, mix])
   const playLiked = (shuffled) => {
     if (!liked.length) return
     const list = shuffled ? shuffle(liked) : liked
-    playTrack(list[0], list, { bucket: profile.bucket })
+    playTrack(list[0], list, { bucket: profile.bucket, from: 'liked' })
   }
   const listLiked = !term && !openPl && !openYt && showLiked
 
@@ -322,7 +352,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
     const list = shuffled ? shuffle(pl.tracks) : pl.tracks
     playPlaylist({ playlist: openPl, tracks: list, start: list[0], mode: shuffled ? 'list' : playlistMode(openPl), bucket: profile.bucket })
   }
-  const playYt = (list, start = list[0]) => { setYtPlaying({ id: openYt.id, queue: list }); playTrack(start, list, { bucket: profile.bucket }) }
+  const playYt = (list, start = list[0]) => { setYtPlaying({ id: openYt.id, queue: list }); playTrack(start, list, { bucket: profile.bucket, from: 'playlist' }) }
   const openPlaylist = (p) => { clearSearch(); setPlSel(p) }
 
   const toggleLang = (id) => {
@@ -556,8 +586,8 @@ export default function MusicView({ resolved, simulated, override = null, data =
             </div>
           )}
           {!listLiked && !openPl && !openYt && state.status === 'ready' && (
-            state.tracks.length ? <TrackList tracks={state.tracks} onPlay={onPlay} bucket={profile.bucket} />
-              : <p className="empty">{term ? 'Nothing found. Try another spelling.' : 'No playable songs for this mix right now. Try another mix or a search.'}</p>
+            state.tracks.length ? <TrackList tracks={state.tracks} onPlay={onPlay} bucket={profile.bucket} tune={!term} />
+              : <div className="empty"><p>{term ? 'Nothing found. Try another spelling.' : 'No playable songs for this mix right now. Try another mix or a search.'}</p>{term && <MissNote term={term} languages={languages} service={service} />}</div>
           )}
         </section>
       )}

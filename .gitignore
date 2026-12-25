@@ -6,3 +6,8 @@ dist
 *.log
 .DS_Store
 PROJECT_BRIEF.md
+
+# Exported listening data and keys never belong in the repo
+listening-data/
+*service-account*.json
+*serviceAccount*.json

@@ -118,7 +118,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
 
   const festivalName = profile.festival ? (profile.title || '').replace(/ week$/, '') : null
   const { line, because } = personalLine({ profile, feels, festivalName, spotifyArtists: spArtists })
-  const onPlay = (t, list) => (current?.id === t.id ? toggle() : playTrack(t, list, { bucket: profile.bucket }))
+  const onPlay = (t, list) => (current?.id === t.id ? toggle() : playTrack(t, list, { bucket: profile.bucket, from: 'mix' }))
 
   return (
     <section className="panel glass mood" aria-label="Music for this weather">

@@ -7,7 +7,8 @@
 // for the weather query, the listener's on-device taste, and variety rules.
 import { ApiError } from './http.js'
 import { apiUrl } from '../native.js'
-import { externalArtists, isUnheard, likedForNow, likedTracks, mainArtist, playedThisSession, playsIn, tasteScore, topArtists } from '../utils/musicTaste.js'
+import { songKey } from '../recs/clean.js'
+import { externalArtists, isBlocked as notForMe, isUnheard, personal, likedForNow, likedTracks, mainArtist, playedThisSession, playsIn, tasteScore, topArtists } from '../utils/musicTaste.js'
 import { isBlocked, loadSharedBlocked } from '../utils/ytBlocked.js'
 import { savedSpotifySongs, searchSpotify, spotifyHold, untilAbort } from './spotify.js'
 
@@ -77,6 +78,11 @@ function score(track, i, n, mix, profile, rnd) {
  */
 function rank(tracks, mix, profile, limit = 20) {
   const rnd = seeded(`${mix?.id}|${mix?.q || mix?.queries?.[0] || ''}|${Math.floor(Date.now() / 1800e3)}|${mix?.shuffle || 0}`)
+  // Mixes: one copy of each song, and never one marked "Not for me" (a typed search still finds everything).
+  if (mix) {
+    const keys = new Set()
+    tracks = tracks.filter((t) => { const k = songKey(t); return !notForMe(t) && !keys.has(k) && keys.add(k) })
+  }
   const scored = tracks.map((t, i) => ({ t, s: score(t, i, tracks.length, mix, profile, rnd) })).sort((a, b) => b.s - a.s)
   const fresh = scored.filter((x) => !playedThisSession(x.t.id))
   const pool = fresh.length >= 5 ? fresh : [...fresh, ...scored.filter((x) => playedThisSession(x.t.id))]
@@ -219,6 +225,7 @@ export function forYouArtists(profile) {
 
 /** A "For you" mix entry for the current service, or null when there's nothing personal to go on yet. */
 export function forYouMix(profile, service) {
+  if (!personal()) return null // Settings → Privacy: no picks from listening history
   const artists = forYouArtists(profile)
   const liked = likedForNow(profile.bucket, 3).filter((t) => t.source === service)
   if (!artists.length && !liked.length) return null
@@ -335,6 +342,11 @@ async function forYouTracks(mix, profile, signal, by) {
     // Nearly nothing came back: the listener's own songs on this service fill it (bug #47).
     blended = lastResort(blended, mix, profile)
   }
+  // The halves come from different searches, so the same song can be in two of them under another spelling.
+  const keys = new Set()
+  const standIn = blended.standIn
+  blended = blended.filter((t) => { const k = songKey(t); return !keys.has(k) && keys.add(k) })
+  if (standIn) blended.standIn = true
   if (!blended.length) throw mix.kind === 'spotify' ? spotifyEmpty() : ytNoSongs('YouTube found no songs right now. Try another mix or a search.')
   if (!partial) forYouCache.set(key, blended)
   return blended

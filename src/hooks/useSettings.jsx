@@ -12,6 +12,8 @@ const DEFAULTS = {
   motion: 'auto', // auto | reduced
   tilt: false, // phone tilt moves the sky (asks for permission on iPhone)
   pulse: true, // the page breathes softly with the music
+  personal: true, // learn from listening history and use it for picks
+  countMisses: false, // count searches that found nothing, without identity (asked first)
 }
 
 // Saved before the four levels existed: Low / High.
@@ -49,6 +51,11 @@ export function SettingsProvider({ children }) {
   const update = useCallback((patch) => setSettings((s) => ({ ...s, ...patch })), [])
   const dirty = Object.keys(DEFAULTS).some((k) => settings[k] !== saved[k])
   const saveSettings = useCallback(() => { save('settings', settings); setSaved(settings) }, [settings])
+  /** Change and keep at once: for choices made outside the Settings page. */
+  const keep = useCallback((patch) => {
+    const next = { ...modern(load('settings', {})), ...patch }
+    save('settings', next); setSaved(next); setSettings((s) => ({ ...s, ...patch }))
+  }, [])
   const discardSettings = useCallback(() => setSettings(saved), [saved])
   const resetSettings = useCallback(() => setSettings({ ...DEFAULTS }), [])
 
@@ -75,8 +82,8 @@ export function SettingsProvider({ children }) {
   const reducedMotion = settings.motion === 'reduced' || prefersReduced
 
   const value = useMemo(
-    () => ({ settings, update, dirty, saveSettings, discardSettings, resetSettings, sim, setSim, lowPower, level, reportFps, reducedMotion, prefersReduced }),
-    [settings, update, dirty, saveSettings, discardSettings, resetSettings, sim, lowPower, level, reportFps, reducedMotion, prefersReduced],
+    () => ({ settings, update, keep, dirty, saveSettings, discardSettings, resetSettings, sim, setSim, lowPower, level, reportFps, reducedMotion, prefersReduced }),
+    [settings, update, keep, dirty, saveSettings, discardSettings, resetSettings, sim, lowPower, level, reportFps, reducedMotion, prefersReduced],
   )
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }
