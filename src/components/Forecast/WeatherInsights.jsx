@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Maximize2 } from 'lucide-react'
 import MetricSummary from './MetricSummary.jsx'
 import { CHART_COMPONENTS } from './Charts/WeatherCharts.jsx'
@@ -75,21 +75,19 @@ export default function WeatherInsights() {
       </header>
 
       <article id="insights-focus" role="tabpanel" className="panel glass insights-focus" aria-label={`${meta.label} chart`}>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={`${metric}-${range}`}
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
-          >
-            <header className="panel-head">
-              <h3 className="focus-title"><meta.icon size={16} aria-hidden="true" />{meta.label} · {range === 'week' ? `${days.length}-day overview` : dayName}</h3>
-              <span className="panel-note">{range === 'week' ? 'Select a day to open it' : 'Select a point to inspect that hour'}</span>
-            </header>
-            {range === 'week' && <p className="summary-for">Figures below are for the selected day · {dayName}</p>}
-            <MetricSummary metric={metric} />
-            <Focus mode={range} />
-            <DataTable metric={metric} mode={range} />
-          </motion.div>
-        </AnimatePresence>
+        <motion.div
+          key={`${metric}-${range}`}
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}
+        >
+          <header className="panel-head">
+            <h3 className="focus-title"><meta.icon size={16} aria-hidden="true" />{meta.label} · {range === 'week' ? `${days.length}-day overview` : dayName}</h3>
+            <span className="panel-note">{range === 'week' ? 'Select a day to open it' : 'Select a point to inspect that hour'}</span>
+          </header>
+          {range === 'week' && <p className="summary-for">Figures below are for the selected day · {dayName}</p>}
+          <MetricSummary metric={metric} />
+          <Focus mode={range} />
+          <DataTable metric={metric} mode={range} />
+        </motion.div>
       </article>
 
       <div className="insights-grid">

@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import { FlaskConical, WifiOff, TriangleAlert, RotateCw, Search, LocateFixed, Loader2, CloudOff } from 'lucide-react'
 import Atmosphere from './components/WeatherAnimations/Atmosphere.jsx'
 import Navigation, { Logo } from './components/Navigation/Navigation.jsx'
@@ -223,15 +222,8 @@ export default function App({ initialView = 'home' }) {
           <FavouritesBar favourites={favourites} current={data?.location || location} onSelect={setLocation} onRemove={removeFavourite} />
         )}
 
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={view}
-            initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.28, ease: 'easeOut' }}
-          >
-            {content}
-          </motion.div>
-        </AnimatePresence>
+        {/* The new page never waits for the old one to leave: that wait could get stuck and show nothing (#83). */}
+        <div key={view} className="page-in">{content}</div>
         {view === 'home' && <FeaturedFeedback />}
         {view !== 'map' && <SiteFooter onNavigate={changeView} />}
       </main>

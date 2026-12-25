@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import WindCompass from './Charts/WindCompass.jsx'
 import { classifyForecast } from '../../engines/weatherClassifier.js'
@@ -38,28 +38,26 @@ export default function HourlyDetailPanel() {
   ]
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.article
-        key={h.dt} className="hour-detail" aria-live="polite"
-        initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}
-      >
-        <header className="hour-detail-head">
-          <WeatherGlyph env={c.env} isNight={c.isNight} size={32} animated />
-          <div>
-            <h3>{fmt.time(h.dt, tz, h12)} · {fmt.dateLong(h.dt, tz)}</h3>
-            <p>{c.label || 'Conditions unavailable'}{h.isDay != null ? ` · ${h.isDay ? 'Daylight' : 'Night'}` : ''}</p>
-          </div>
-        </header>
-        <div className="hour-detail-body">
-          <dl className="hour-detail-grid">
-            {rows.map(([label, value]) => (
-              <div key={label} className={value === NA ? 'na' : ''}><dt>{label}</dt><dd>{value}</dd></div>
-            ))}
-          </dl>
-          <WindCompass deg={h.windDeg} speed={w.value} unit={w.unit} size={132} />
+    <motion.article
+      key={h.dt} className="hour-detail" aria-live="polite"
+      initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}
+    >
+      <header className="hour-detail-head">
+        <WeatherGlyph env={c.env} isNight={c.isNight} size={32} animated />
+        <div>
+          <h3>{fmt.time(h.dt, tz, h12)} · {fmt.dateLong(h.dt, tz)}</h3>
+          <p>{c.label || 'Conditions unavailable'}{h.isDay != null ? ` · ${h.isDay ? 'Daylight' : 'Night'}` : ''}</p>
         </div>
-        <p className="fineprint">Hourly forecast from {data.sources.week || data.sources.forecast}. “Not available” means the source does not supply that field.</p>
-      </motion.article>
-    </AnimatePresence>
+      </header>
+      <div className="hour-detail-body">
+        <dl className="hour-detail-grid">
+          {rows.map(([label, value]) => (
+            <div key={label} className={value === NA ? 'na' : ''}><dt>{label}</dt><dd>{value}</dd></div>
+          ))}
+        </dl>
+        <WindCompass deg={h.windDeg} speed={w.value} unit={w.unit} size={132} />
+      </div>
+      <p className="fineprint">Hourly forecast from {data.sources.week || data.sources.forecast}. “Not available” means the source does not supply that field.</p>
+    </motion.article>
   )
 }

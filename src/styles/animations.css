@@ -22,3 +22,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Page change. No fill mode, so nothing stays behind that could hide the page or trap fixed panels. */
+.page-in { animation: page-in 0.28s ease-out; }
+@keyframes page-in { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .page-in { animation: none; } }

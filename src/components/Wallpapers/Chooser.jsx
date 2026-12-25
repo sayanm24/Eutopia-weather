@@ -1,6 +1,6 @@
 // The picture form: five quick steps, a live preview that answers every tap, then three wallpapers made for you.
 import { useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Check, ChevronLeft, CloudRain, Clock3, Image, Music2, PartyPopper, Play, Smartphone, Sparkles } from 'lucide-react'
 import { useDialog } from '../../hooks/useDialog.js'
 import { STYLES, compOf } from '../../wallpapers/styles/index.js'
@@ -76,31 +76,29 @@ export default function Chooser({ ctx, mood, festival, onClose, onOpen }) {
         {step < 5 ? <button className="text-btn" onClick={skip}>Skip</button> : <span />}
       </header>
       <div className="chooser-body">
-        <AnimatePresence mode="wait" custom={dir}>
-          <motion.section key={step} initial={{ opacity: 0, x: 36 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 * dir }} transition={{ duration: 0.26, ease: 'easeOut' }}>
-            <h2 id="chooser-title">{step < 5 ? STEPS[step] : 'Made for you'}</h2>
-            <p className="chooser-hint">{step < 5 ? HINT[step] : 'Three to start with. Tap one to see it on a phone.'}</p>
-            {step === 0 && <div className="picks picks-3">{tiles.styles.map(([s, r]) => <Tile key={s.id} on={p.styles.includes(s.id)} onClick={() => patch({ styles: flip(p.styles, s.id) })} recipe={r} title={s.name} sub={s.blurb} />)}</div>}
-            {step === 1 && <div className="picks picks-5">{tiles.colours.map(([c, r]) => <Tile key={c} on={p.colours.includes(c)} onClick={() => patch({ colours: flip(p.colours, c) })} recipe={r} title={PALETTES[c].label} />)}</div>}
-            {step === 2 && <div className="picks picks-6">{tiles.moods.map(([m, label, r]) => <Tile key={m} on={p.moods.includes(m)} onClick={() => patch({ moods: flip(p.moods, m) })} recipe={r} title={label} />)}</div>}
-            {step === 3 && (
-              <div className="follows">{FOLLOWS.map(([k, label, sub, Icon]) => (
-                <button type="button" key={k} className={`follow${p.follow[k] ? ' is-on' : ''}`} role="switch" aria-checked={p.follow[k]} onClick={() => patch({ follow: { ...p.follow, [k]: !p.follow[k] } })}>
-                  <Icon size={26} strokeWidth={1.5} aria-hidden="true" /><span><strong>{label}</strong><small>{sub}</small></span><i aria-hidden="true" />
-                </button>
-              ))}</div>
-            )}
-            {step === 4 && (
-              <div className="chooser-live">
-                <div className="mini-phones" aria-hidden="true">{[['lock', 'Lock'], ['home', 'Home']].map(([k, l]) => <div key={k} className={`mini-phone is-${k}`}>{now && <WallThumb recipe={now.recipe} eager />}<em>{p.screens[k] === 'live' ? <><Play size={11} fill="currentColor" /> Live</> : p.screens[k] === 'normal' ? <><Image size={11} /> Still</> : <><Smartphone size={11} /> Yours</>}</em><b>{l}</b></div>)}</div>
-                <ScreenPicker value={p.screens} onChange={(screens) => patch({ screens })} />
-              </div>
-            )}
-            {step === 5 && <div className="picks picks-3 is-final">{picks.map((x) => (
-              <button type="button" key={x.recipe.seed + x.recipe.comp} className="pick" onClick={() => onOpen(x.recipe)}><WallThumb recipe={x.recipe} eager /><span className="pick-cap"><strong>{x.name}</strong><small>{x.why}</small></span></button>
-            ))}</div>}
-          </motion.section>
-        </AnimatePresence>
+        <motion.section key={step} initial={{ opacity: 0, x: 36 * dir }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.26, ease: 'easeOut' }}>
+          <h2 id="chooser-title">{step < 5 ? STEPS[step] : 'Made for you'}</h2>
+          <p className="chooser-hint">{step < 5 ? HINT[step] : 'Three to start with. Tap one to see it on a phone.'}</p>
+          {step === 0 && <div className="picks picks-3">{tiles.styles.map(([s, r]) => <Tile key={s.id} on={p.styles.includes(s.id)} onClick={() => patch({ styles: flip(p.styles, s.id) })} recipe={r} title={s.name} sub={s.blurb} />)}</div>}
+          {step === 1 && <div className="picks picks-5">{tiles.colours.map(([c, r]) => <Tile key={c} on={p.colours.includes(c)} onClick={() => patch({ colours: flip(p.colours, c) })} recipe={r} title={PALETTES[c].label} />)}</div>}
+          {step === 2 && <div className="picks picks-6">{tiles.moods.map(([m, label, r]) => <Tile key={m} on={p.moods.includes(m)} onClick={() => patch({ moods: flip(p.moods, m) })} recipe={r} title={label} />)}</div>}
+          {step === 3 && (
+            <div className="follows">{FOLLOWS.map(([k, label, sub, Icon]) => (
+              <button type="button" key={k} className={`follow${p.follow[k] ? ' is-on' : ''}`} role="switch" aria-checked={p.follow[k]} onClick={() => patch({ follow: { ...p.follow, [k]: !p.follow[k] } })}>
+                <Icon size={26} strokeWidth={1.5} aria-hidden="true" /><span><strong>{label}</strong><small>{sub}</small></span><i aria-hidden="true" />
+              </button>
+            ))}</div>
+          )}
+          {step === 4 && (
+            <div className="chooser-live">
+              <div className="mini-phones" aria-hidden="true">{[['lock', 'Lock'], ['home', 'Home']].map(([k, l]) => <div key={k} className={`mini-phone is-${k}`}>{now && <WallThumb recipe={now.recipe} eager />}<em>{p.screens[k] === 'live' ? <><Play size={11} fill="currentColor" /> Live</> : p.screens[k] === 'normal' ? <><Image size={11} /> Still</> : <><Smartphone size={11} /> Yours</>}</em><b>{l}</b></div>)}</div>
+              <ScreenPicker value={p.screens} onChange={(screens) => patch({ screens })} />
+            </div>
+          )}
+          {step === 5 && <div className="picks picks-3 is-final">{picks.map((x) => (
+            <button type="button" key={x.recipe.seed + x.recipe.comp} className="pick" onClick={() => onOpen(x.recipe)}><WallThumb recipe={x.recipe} eager /><span className="pick-cap"><strong>{x.name}</strong><small>{x.why}</small></span></button>
+          ))}</div>}
+        </motion.section>
       </div>
       <footer>
         {step > 0 && step < 4 && now && <div className="chooser-peek" aria-live="polite"><WallThumb recipe={now.recipe} eager /><span><small>Your sky so far</small>{compOf(now.recipe).name}</span></div>}
