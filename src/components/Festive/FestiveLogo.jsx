@@ -80,10 +80,17 @@ export function WordmarkSnow() {
         setFit({ left: b.x, right: b.x + b.width, letters })
       } catch { /* not laid out yet */ }
     }
-    measure()
-    document.fonts?.ready.then(measure)
-    document.fonts?.addEventListener?.('loadingdone', measure)
-    return () => document.fonts?.removeEventListener?.('loadingdone', measure)
+    // Measuring lays out the whole page, so it waits until the footer is nearly in view.
+    const svg = ref.current?.ownerSVGElement
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      io.disconnect()
+      measure()
+      document.fonts?.ready.then(measure)
+      document.fonts?.addEventListener?.('loadingdone', measure)
+    }, { rootMargin: '600px' })
+    if (svg) io.observe(svg)
+    return () => { io.disconnect(); document.fonts?.removeEventListener?.('loadingdone', measure) }
   }, [])
   const first = fit?.letters[0]
   return (

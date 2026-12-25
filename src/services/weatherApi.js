@@ -140,13 +140,18 @@ async function fetchFromProviders(location) {
   return viaOpenWeather(location)
 }
 
+const NAME_GRACE = 700
 export async function fetchWeather(location) {
   // A bare point (GPS fix, map tap, typed coordinates) is named after the nearest OSM village / town /
   // neighbourhood, looked up in parallel with the weather so it adds no wait.
   const naming = location.name ? null : places.reversePlace(location.lat, location.lon, { cityOnly: Boolean(location.approx) }).catch(() => null)
   const result = await fetchFromProviders(location)
-  const place = naming && await naming
-  if (place) result.location = { ...result.location, name: place.name, admin: place.admin, country: place.country || place.countryName }
+  const named = (place) => ({ ...result.location, name: place.name, admin: place.admin, country: place.country || place.countryName })
+  // The name gets a moment more than the weather, never longer: slow place services must not hold back the
+  // temperature. A late name is handed over in `naming` and put in place by useWeather.
+  const place = naming && await Promise.race([naming, new Promise((r) => { setTimeout(r, NAME_GRACE, undefined) })])
+  if (place === undefined) result.naming = naming.then((p) => p && named(p))
+  if (place) result.location = named(place)
   // #75: never fall back to the weather provider's station name — OpenWeather calls most of Kolkata
   // "Bara Bazar". An honest "Current location" beats a wrong neighbourhood.
   else if (naming) result.location = { ...result.location, name: fallbackName(location), admin: null }

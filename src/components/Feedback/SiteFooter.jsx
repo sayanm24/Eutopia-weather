@@ -28,10 +28,16 @@ export default function SiteFooter({ onNavigate }) {
         if (b.width > 0) t.ownerSVGElement.setAttribute('viewBox', `${b.x} ${b.y} ${b.width} ${b.height}`)
       } catch { /* not laid out yet */ }
     }
-    fit()
-    document.fonts?.ready.then(fit)
-    document.fonts?.addEventListener?.('loadingdone', fit)
-    return () => document.fonts?.removeEventListener?.('loadingdone', fit)
+    // Reading the size lays out the whole page, so it waits until the footer is nearly in view.
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      io.disconnect()
+      fit()
+      document.fonts?.ready.then(fit)
+      document.fonts?.addEventListener?.('loadingdone', fit)
+    }, { rootMargin: '600px' })
+    io.observe(t.ownerSVGElement)
+    return () => { io.disconnect(); document.fonts?.removeEventListener?.('loadingdone', fit) }
   }, [])
   return (
     <footer className="site-footer">

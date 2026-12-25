@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { isFestive } from '../../festive.js'
 import { PLATES } from './plates.js'
+import { autoLevel } from '../../sky/quality.js'
+import { load as saved } from '../../utils/storage.js'
 
 /**
  * Christmas splash, full screen (website only). The picture is a real night photograph (CC0) with a real moon
@@ -23,6 +25,7 @@ const rand = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 
 const LOOP = 3.4 // seconds: one throw from each side
 const RELEASE = 0.52
+const isLite = () => { const q = saved('settings', null)?.quality; return q === 'lite' || ((!q || q === 'auto') && autoLevel() === 'lite') }
 const SHOW = 8.5 // seconds: Santa's whole way across the sky, with a throw every 1.7 s
 
 /** Arm swing in radians, positive = towards the opponent. The sprite is drawn half raised. */
@@ -331,11 +334,17 @@ export default function ChristmasLoader({ onShown, hint }) {
     let banner = makeBanner(P.banner)
     let live = true
     document.fonts?.load('800 40px Sora').then(() => { if (live) banner = makeBanner(P.banner) }).catch(() => {})
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Weak devices get the picture with falling snow and a short stay, so the weather isn't kept waiting.
+    const lite = isLite()
+    const still = lite || window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const mounted = performance.now()
     const end = () => { shownCb.current?.(); shownCb.current = null }
     let id = 0
+    let drawn = 0
+    let baked = null // Lite: the still scene is drawn once and reused
     const frame = (now) => {
+      if (lite && now - drawn < 80) { id = requestAnimationFrame(frame); return }
+      drawn = now
       const w = cv.clientWidth
       const h = cv.clientHeight
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75)
@@ -343,10 +352,14 @@ export default function ChristmasLoader({ onShown, hint }) {
       if (start.current === null && ready(bg)) start.current = now
       const run = start.current === null ? 0 : (now - start.current) / 1000
       const t = still ? 5 : run
-      if (run >= (still ? 3 : SHOW) || (start.current === null && now - mounted > 6000)) end()
+      if (run >= (lite ? 1.2 : still ? 3 : SHOW) || (start.current === null && now - mounted > 6000)) end()
       x.setTransform(dpr, 0, 0, dpr, 0, 0)
       x.clearRect(0, 0, w, h)
-      if (ready(bg)) {
+      if (baked && baked.width === cv.width && baked.height === cv.height) {
+        x.setTransform(1, 0, 0, 1, 0, 0)
+        x.drawImage(baked, 0, 0)
+        x.setTransform(dpr, 0, 0, dpr, 0, 0)
+      } else if (ready(bg)) {
         setShown(true)
         // Same maths as `object-fit: cover; object-position: 50% 42%` on the picture underneath.
         const s = Math.max(w / P.w, h / P.h)
@@ -370,6 +383,12 @@ export default function ChristmasLoader({ onShown, hint }) {
         drawThrow(x, P, 0, arms[0], t % LOOP, dots.flake)
         drawThrow(x, P, 1, arms[1], t < LOOP / 2 ? LOOP - 0.01 : (t - LOOP / 2) % LOOP, dots.flake) // answers the first throw
         x.setTransform(dpr, 0, 0, dpr, 0, 0)
+        if (lite && arms.every(ready)) {
+          baked = document.createElement('canvas')
+          baked.width = cv.width
+          baked.height = cv.height
+          baked.getContext('2d').drawImage(cv, 0, 0)
+        }
       }
       drawSnow(x, w, h, t + 40, dots)
       id = requestAnimationFrame(frame)

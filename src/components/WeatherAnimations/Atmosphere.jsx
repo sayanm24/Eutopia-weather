@@ -11,14 +11,14 @@ const loadClassic = () => import('../../engines/animationEngine.js')
  * fails. Lite and reduced motion show a finished still that is renewed once a minute.
  * A CSS gradient in the colours of the moment is visible until the first frame is ready, so nothing pops in.
  */
-export default function Atmosphere({ state, scene, paused = false, scrubbing = false }) {
+export default function Atmosphere({ state, scene, waiting = false, paused = false, scrubbing = false }) {
   const box = useRef(null)
   const engine = useRef(null)
   const { settings, level, reducedMotion, reportFps } = useSettings()
   const [classic, setClassic] = useState(false)
   const [ready, setReady] = useState(false)
   const now = useRef({})
-  now.current = { settings, state, scene, paused }
+  now.current = { settings, state, scene, paused, waiting }
   const still = level === 'lite' || reducedMotion
 
   useEffect(() => {
@@ -38,6 +38,8 @@ export default function Atmosphere({ state, scene, paused = false, scrubbing = f
     }
     setReady(false)
     const start = async () => {
+      // A weak phone shows the weather first; the sky is painted once the numbers are on screen.
+      if (level === 'lite') { const t0 = Date.now(); while (!gone && now.current.waiting && Date.now() - t0 < 8000) await new Promise((r) => { setTimeout(r, 120) }); await new Promise((r) => { setTimeout(r, 350) }); if (gone) return }
       if (classic) {
         const { AtmosphereEngine } = await loadClassic()
         if (gone) return

@@ -73,6 +73,11 @@ function lights(s, frame, aspect) {
   const soft = 0.42 * smooth(3, 11, s.sunAlt)
   const mid = sc[0] * 0.97
   const lit = [mix(sc[0], mid, soft), mix(sc[1], mid * 0.9, soft), mix(sc[2], mid * 0.8, soft)]
+  // In the last minutes the straight sunlight is blood red, but clouds also catch the pink and violet of the sky
+  // around them: coral and rose, never dark red.
+  const rose = 1 - smooth(1.5, 6, s.sunAlt)
+  lit[1] += rose * Math.max(0, lit[0] * 0.56 - lit[1])
+  lit[2] += rose * Math.max(0, lit[0] * 0.47 - lit[2])
   const boost = 1 + 0.55 * smooth(2, 9, s.sunAlt) * (1 - smooth(22, 42, s.sunAlt))
   const lcol = bySun
     ? [lit[0] * k * boost * mix(1, 1.25, 1 - smooth(0, 8, s.sunAlt)), lit[1] * k * boost, lit[2] * k * boost * 0.96]

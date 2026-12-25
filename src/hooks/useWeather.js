@@ -30,7 +30,14 @@ export function useWeather(location, refreshMin) {
     try {
       const data = await fetchWeather(loc)
       if (id !== req.current) return
-      setState({ data, status: 'ready', error: null, refreshing: false })
+      const { naming, ...shownData } = data
+      setState((s) => {
+        // The name we already had for this very spot beats "Current location" while the new one is looked up.
+        const old = s.data?.location
+        const keep = naming && old && metresBetween(old, loc) < 150 ? { ...shownData.location, name: old.name, admin: old.admin, country: old.country } : shownData.location
+        return { data: { ...shownData, location: keep }, status: 'ready', error: null, refreshing: false }
+      })
+      naming?.then((place) => { if (place && id === req.current) setState((s) => (s.data ? { ...s, data: { ...s.data, location: place } } : s)) })
     } catch (error) {
       if (id !== req.current) return
       setState((s) => (silent && s.data

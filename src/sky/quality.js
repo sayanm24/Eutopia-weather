@@ -39,8 +39,10 @@ export function guessLevel({ gl2, name = '', memory = 0, cores = 0, phone = fals
 
 let device = null
 export function deviceInfo() {
+  const memory = navigator.deviceMemory || 0
+  // 2 GB or less is Lite whatever the graphics chip is, so those phones skip the slow test.
   device ||= {
-    ...probe(), memory: navigator.deviceMemory || 0, cores: navigator.hardwareConcurrency || 0,
+    ...(memory && memory <= 2 ? { gl2: true, name: '' } : probe()), memory, cores: navigator.hardwareConcurrency || 0,
     phone: window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent),
   }
   return device
