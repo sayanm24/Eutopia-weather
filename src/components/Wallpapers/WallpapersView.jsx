@@ -119,7 +119,7 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
   const extras = useCallback((recipe, setRecipe) => {
     if (recipe.kind === 'auto') {
       const a = autoSky({ style: recipe.style, comp: recipe.comp, seed: recipe.seed, palette: recipe.palette, prefs, ctx })
-      return <div className="strip" role="group" aria-label="Auto Sky through the day">{[...a.times, ...a.weathers].map((x) => <button key={x.id} onClick={() => setRecipe((r) => ({ ...r, moment: x.recipe.moment }))}><WallThumb recipe={x.recipe} eager /><small>{x.label}</small></button>)}</div>
+      return <div className="strip" role="group" aria-label="Auto Sky through the day">{[...a.times, ...a.weathers].map((x) => <button key={x.id} onClick={() => setRecipe((r) => ({ ...r, moment: x.recipe.moment }))}><WallThumb recipe={x.recipe} eager first /><small>{x.label}</small></button>)}</div>
     }
     if (recipe.kind === 'festival') return <div className="chips" role="group" aria-label="Festival">{FESTIVALS.filter((f) => FESTIVE_IDS.includes(f.id)).map((f) => <button key={f.id} className={recipe.festival === f.id ? 'is-on' : ''} aria-pressed={recipe.festival === f.id} onClick={() => setRecipe((r) => ({ ...festivalRecipe({ festival: f, styles: STYLES, prefs, ctx, seed: r.seed }), screens: r.screens }))}>{f.name}</button>)}</div>
     if (recipe.kind === 'song') return <p className="opt-note">{player.track ? `From “${player.track.title}”. ` : ''}About {recipe.mood.bpm} beats a minute, estimated from the title and the mix it came from.</p>

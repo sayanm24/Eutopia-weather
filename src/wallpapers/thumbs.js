@@ -24,7 +24,7 @@ let busy = false
 export const thumbNow = (recipe) => ready.get(recipeKey(recipe))
 
 /** → { url, check } or null. `cancel()` drops it again if it hasn't started (scrolled away). */
-export function thumb(recipe) {
+export function thumb(recipe, first = false) {
   const key = recipeKey(recipe)
   if (ready.has(key)) return { promise: Promise.resolve(ready.get(key)), cancel() {} }
   let job = waiting.get(key)
@@ -33,6 +33,8 @@ export function thumb(recipe) {
     job.promise = new Promise((res) => { job.done = res })
     waiting.set(key, job); queue.push(job); next()
   }
+  // Pictures inside an open preview go before the cards hidden behind it.
+  if (first && !job.first) { job.first = true; if (queue.includes(job)) { queue = queue.filter((j) => j !== job); const at = queue.findIndex((j) => !j.first); queue.splice(at < 0 ? queue.length : at, 0, job) } }
   job.users++
   let gone = false
   return { promise: job.promise, cancel() { if (gone) return; gone = true; if (--job.users <= 0 && queue.includes(job)) { queue = queue.filter((j) => j !== job); waiting.delete(key); job.done(undefined) } } }

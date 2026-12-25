@@ -1,4 +1,5 @@
 // Full-screen preview: the real wallpaper, moving, with a sample clock, notifications and icons in front.
+import { thumb, thumbNow } from '../../wallpapers/thumbs.js'
 import { onBeat } from '../../music/beatClock.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -21,6 +22,14 @@ export function WallCanvas({ recipe, moving, onCheck, beat }) {
   const host = useRef(null)
   const wall = useRef(null)
   const [state, setState] = useState('loading') // loading | ready | unsupported
+  const [stand, setStand] = useState(() => thumbNow({ ...recipe, view: undefined }) || thumbNow(recipe)) // the card's picture, shown while the live one is prepared
+  useEffect(() => {
+    if (stand) return undefined
+    let on = true
+    const job = thumb(recipe, true) // small and quick: its shaders are usually warm from the cards
+    job.promise.then((p) => on && p && setStand(p))
+    return () => { on = false; job.cancel() }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const { level, reducedMotion } = useSettings()
   const key = recipeKey({ ...recipe, view: 0 })
   const run = moving && !reducedMotion
@@ -61,6 +70,7 @@ export function WallCanvas({ recipe, moving, onCheck, beat }) {
   return (
     <div className="wall-stage">
       <div className="wall-canvas" ref={host} style={v ? { transform: `translate(${(v.x * (v.z - 1)) * 50}%, ${(v.y * (v.z - 1)) * 50}%) scale(${v.z})` } : undefined} />
+      {state === 'loading' && stand && <img className="wall-stand" src={stand.url} alt="" />}
       {state === 'loading' && <span className="wall-wait"><Loader2 size={22} className="spin" aria-hidden="true" /> Painting your sky…</span>}
       {state === 'unsupported' && <span className="wall-wait">This device’s browser can’t draw {styleOf(recipe.style).name}. Indian Folk Art works everywhere.</span>}
     </div>

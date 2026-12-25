@@ -5,7 +5,7 @@ import { recipeKey } from '../../wallpapers/recipe.js'
 import { styleOf } from '../../wallpapers/styles/index.js'
 
 /** The picture of a recipe, drawn when it scrolls near the screen. */
-export function WallThumb({ recipe, eager = false }) {
+export function WallThumb({ recipe, eager = false, first = false }) {
   const box = useRef(null)
   const key = recipeKey(recipe)
   const [pic, setPic] = useState(() => thumbNow(recipe))
@@ -15,7 +15,7 @@ export function WallThumb({ recipe, eager = false }) {
     const known = thumbNow(recipe)
     setPic((old) => known ?? (old || undefined)) // keep the last picture while a changed one is drawn
     if (known !== undefined) return undefined
-    const start = () => { job = thumb(recipe); job.promise.then((p) => { if (live && p !== undefined) setPic(p) }) }
+    const start = () => { job = thumb(recipe, first); job.promise.then((p) => { if (live && p !== undefined) setPic(p) }) }
     if (eager) { start(); return () => { live = false; job?.cancel() } }
     const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && !job) start(); else if (!e.isIntersecting && job) { job.cancel(); job = null } }, { rootMargin: '260px' })
     io.observe(box.current)

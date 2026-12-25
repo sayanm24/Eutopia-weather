@@ -14,7 +14,7 @@ import MusicScene, { seedOf } from './MusicScene.jsx'
 import QueuePanel from './QueuePanel.jsx'
 import SeekBar from './SeekBar.jsx'
 import TapSync from './TapSync.jsx'
-import { LikeButton, PlayerControls } from './MusicView.jsx'
+import { LikeButton, PlayerControls } from './parts.jsx'
 
 /** Keeps YouTube's video over `ref` while at least half of it can be seen; otherwise the video floats again. */
 function useVideoSlot(ref, active, fixed) {

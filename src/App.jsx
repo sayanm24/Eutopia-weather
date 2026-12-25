@@ -7,8 +7,7 @@ import LocationSearch from './components/LocationSearch/LocationSearch.jsx'
 import LocationStatus from './components/Location/LocationStatus.jsx'
 import FavouritesBar from './components/LocationSearch/FavouritesBar.jsx'
 import WeatherDashboard, { DashboardSkeleton } from './components/WeatherDashboard/WeatherDashboard.jsx'
-import MusicView, { MiniPlayer } from './components/MusicPlayer/MusicView.jsx'
-import SettingsView from './components/Settings/SettingsView.jsx'
+import { MiniPlayer } from './components/MusicPlayer/parts.jsx'
 import AccountMenu from './components/Account/AccountMenu.jsx'
 import { useAuth } from './hooks/useAuth.jsx'
 import { useSettings } from './hooks/useSettings.jsx'
@@ -30,6 +29,8 @@ const WeatherMap = lazy(() => import('./components/WeatherMap/WeatherMap.jsx'))
 const ForecastView = lazy(() => import('./components/WeatherDashboard/ForecastView.jsx'))
 
 const WallpapersPage = lazy(() => import('./components/Wallpapers/WallpapersPage.jsx'))
+const MusicView = lazy(() => import('./components/MusicPlayer/MusicView.jsx'))
+const SettingsView = lazy(() => import('./components/Settings/SettingsView.jsx'))
 const FirstChoice = lazy(() => import('./components/Wallpapers/FirstChoice.jsx'))
 
 function Welcome({ geo, onSearch, onLocate }) {
@@ -157,7 +158,7 @@ export default function App({ initialView = 'home' }) {
       </Suspense>
     )
   } else if (view === 'music') {
-    content = <MusicView resolved={resolved} simulated={simulated} override={musicMood} data={data} />
+    content = <Suspense fallback={<div className="view"><div className="skeleton" style={{ height: 380, borderRadius: 26 }} /></div>}><MusicView resolved={resolved} simulated={simulated} override={musicMood} data={data} /></Suspense>
   } else if (view === 'wallpapers') {
     content = (
       <Suspense fallback={<div className="view walls"><div className="wall-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton wall-skel" />)}</div></div>}>
@@ -166,7 +167,7 @@ export default function App({ initialView = 'home' }) {
     )
   } else {
     content = (
-      <SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} onWallChoices={() => { changeView('wallpapers'); setWallFocus('form') }} focus={settingsFocus} onFocused={() => setSettingsFocus(null)} />
+      <Suspense fallback={<div className="view"><div className="skeleton" style={{ height: 380, borderRadius: 26 }} /></div>}><SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} onWallChoices={() => { changeView('wallpapers'); setWallFocus('form') }} focus={settingsFocus} onFocused={() => setSettingsFocus(null)} /></Suspense>
     )
   }
 
