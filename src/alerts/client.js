@@ -1,0 +1,114 @@
+// Turning weather alerts on and off in this browser. Permission is asked only from a tap on "Turn on alerts".
+import { getFirebase } from '../services/firebase.js'
+import { isNative } from '../native.js'
+import { load, onSaved, save } from '../utils/storage.js'
+import { DEFAULTS } from './decide.js'
+
+const KEY = 'alerts' // { on, id, lang, tone, rain, extras, morning, serious, seriousNight, lat, lon, place, at }
+export const alertPrefs = () => ({ ...DEFAULTS, on: false, ...load(KEY, {}) })
+export const onAlertPrefs = (fn) => onSaved((k) => { if (k === KEY) fn(alertPrefs()) })
+
+const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
+
+let status = null
+const server = () => (status ||= fetch('/api/alerts/status').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((s) => { if (!s) status = null; return s }))
+
+/** 'app' | 'iphone' (needs the Home Screen first) | 'unsupported' | 'later' (not set up) | 'signin' | 'denied' | 'ready' */
+export async function alertsState(signedIn) {
+  if (isNative) return 'app'
+  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return isIos() && !isInstalled() ? 'iphone' : 'unsupported'
+  const s = await server()
+  if (!s?.ready) return 'later'
+  if (!signedIn) return 'signin'
+  return Notification.permission === 'denied' ? 'denied' : 'ready'
+}
+
+const area = (v) => Math.round(v * 10) / 10 // about 11 km: enough for weather, not an address
+async function hash(text) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(b)].slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join('')
+}
+
+async function pushToken(vapidKey) {
+  const reg = (await navigator.serviceWorker.getRegistration('/')) || await navigator.serviceWorker.register('/sw.js')
+  await navigator.serviceWorker.ready
+  const [{ getApp }, { getMessaging, getToken }] = await Promise.all([import('firebase/app'), import('firebase/messaging')])
+  await getFirebase() // makes the app
+  return getToken(getMessaging(getApp()), { vapidKey, serviceWorkerRegistration: reg })
+}
+
+/** Saves the choices for this browser. The place is rounded before it leaves the device. */
+async function store(p) {
+  const { auth, db, F } = await getFirebase()
+  const u = auth.currentUser
+  if (!u) throw new Error('Sign in to get alerts.')
+  const s = await server()
+  if (!s?.ready) throw new Error('Alerts aren’t available yet.')
+  const token = await pushToken(s.vapidKey)
+  if (!token) throw new Error('This browser didn’t give a push address. Try again.')
+  const id = await hash(`${token}|${u.uid}`)
+  if (p.id && p.id !== id) await F.deleteDoc(F.doc(db, 'push', p.id)).catch(() => {}) // the browser changed its address
+  const lat = area(p.lat); const lon = area(p.lon)
+  await F.setDoc(F.doc(db, 'push', id), {
+    uid: u.uid, token, lat, lon, area: `${lat},${lon}`, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
+    lang: p.lang, tone: p.tone, units: load('settings', null)?.units === 'imperial' ? 'imperial' : 'metric',
+    rain: p.rain, extras: p.extras, morning: p.morning, serious: p.serious, seriousNight: p.seriousNight, due: 0, updatedAt: F.serverTimestamp(),
+  }, { merge: true })
+  return id
+}
+
+/** Call straight from the tap: the browser only shows its question then. */
+export async function turnOn(place) {
+  if ((await Notification.requestPermission()) !== 'granted') throw new Error(Notification.permission === 'denied' ? 'blocked' : 'Alerts stay off. You can turn them on any time.')
+  const p = { ...alertPrefs(), ...place, on: true }
+  p.id = await store(p)
+  p.at = Date.now()
+  save(KEY, p)
+  return p
+}
+
+let timer = 0
+/** Change choices; the server copy follows a moment later. onError tells the screen if that fails. */
+export function change(patch, onError) {
+  const p = { ...alertPrefs(), ...patch }
+  save(KEY, p)
+  clearTimeout(timer)
+  if (p.on) timer = setTimeout(() => { store(p).then((id) => save(KEY, { ...alertPrefs(), id, at: Date.now() }), (e) => onError?.(e.message)) }, 700)
+  return p
+}
+
+export async function turnOff() {
+  clearTimeout(timer)
+  const p = alertPrefs()
+  save(KEY, { ...p, on: false, id: null })
+  if (!p.id) return
+  try {
+    const { db, F } = await getFirebase()
+    await F.deleteDoc(F.doc(db, 'push', p.id))
+  } finally {
+    const [{ getApp }, { getMessaging, deleteToken }] = await Promise.all([import('firebase/app'), import('firebase/messaging')])
+    await deleteToken(getMessaging(getApp())).catch(() => {})
+  }
+}
+
+/** Once a day when the site opens: keeps the push address fresh, and turns off quietly if permission was taken back. */
+export async function refreshAlerts() {
+  const p = alertPrefs()
+  if (!p.on || isNative || !('Notification' in window)) return
+  if (Notification.permission !== 'granted') { await turnOff().catch(() => {}); return }
+  if (Date.now() - (p.at || 0) < 20 * 3600e3) return
+  try { const id = await store(p); save(KEY, { ...alertPrefs(), id, at: Date.now() }) } catch { /* next time */ }
+}
+
+/** One example on this device, so people know what they'll get. */
+export async function showExample(title, body) {
+  const reg = await navigator.serviceWorker.getRegistration('/')
+  await reg?.showNotification(title, { body, icon: '/icon-192.png', badge: '/badge-96.png', tag: 'sky-example' })
+}
+
+/** Account deletion: every browser's subscription of this account. */
+export async function forgetAll({ db, F }, uid) {
+  const snap = await F.getDocs(F.query(F.collection(db, 'push'), F.where('uid', '==', uid)))
+  await Promise.all(snap.docs.map((d) => F.deleteDoc(d.ref)))
+}

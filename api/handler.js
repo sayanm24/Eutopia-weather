@@ -5,10 +5,12 @@
 import { applyCors, proxyRoutes } from '../server/routes.js'
 import { createGridHandler } from '../server/gridCache.js'
 import { createMusicHandler } from '../server/music.js'
+import { createAlertsHandler } from '../server/alerts.js'
 
 const routes = proxyRoutes(process.env)
 const grid = createGridHandler(process.env)
 const music = createMusicHandler(process.env)
+const alerts = createAlertsHandler(process.env)
 
 export default async function handler(req, res) {
   // vercel.json sends /api/<path>?<query> here as /api/handler?__p=<path>&<query>: restore the original URL.
@@ -23,6 +25,7 @@ export default async function handler(req, res) {
   try {
     if (await grid(req, res)) return
     if (await music(req, res)) return
+    if (await alerts(req, res)) return
     const route = routes.find((r) => req.url.startsWith(r.prefix + '/'))
     if (!route) { res.writeHead(404, { 'content-type': 'application/json' }).end('{"message":"Unknown API route"}'); return }
     if (req.method !== 'GET') { res.writeHead(405).end(); return }

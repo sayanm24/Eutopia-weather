@@ -42,3 +42,22 @@ self.addEventListener('fetch', (e) => {
     )
   }
 })
+
+// Weather alerts. The server sends only { title, body, kind, serious, expires }.
+self.addEventListener('push', (e) => {
+  let d = {}
+  try { d = e.data.json().data || {} } catch { /* not ours */ }
+  if (!d.title || !d.body) return
+  if (Number(d.expires) && Date.now() > Number(d.expires)) return // the rain has come and gone
+  e.waitUntil(self.registration.showNotification(d.title, {
+    body: d.body, icon: '/icon-192.png', badge: '/badge-96.png', tag: `sky-${d.kind}`, renotify: true,
+    requireInteraction: Boolean(d.serious), data: { url: '/' },
+  }))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => new URL(c.url).origin === self.location.origin)
+    return open ? open.focus() : self.clients.openWindow('/')
+  }))
+})

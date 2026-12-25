@@ -40,6 +40,8 @@ const MESSAGES = {
 }
 const SILENT = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'])
 
+const alertsOn = () => Boolean(load('alerts', null)?.id)
+
 export class AuthError extends Error {}
 const friendly = (err) => {
   if (err instanceof AuthError) return err // already readable
@@ -85,6 +87,7 @@ export function AuthProvider({ children }) {
       setTerms(accepted === TERMS_VERSION ? 'ok' : 'needed')
     })
     stopTrack.current = startTracking(f, u.uid)
+    if (alertsOn()) import('../alerts/client.js').then((m) => m.refreshAlerts()).catch(() => {})
     // Opened offline → the check can't run yet: ask again once back online (or every 30 s).
     const ask = () => checkAdmin(f, u.uid).then((yes) => {
       if (started.current !== u.uid) return
@@ -246,6 +249,7 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(() => run(async (f) => {
     await stopTrack.current() // write what's left while still signed in
     stopTrack.current = async () => {}
+    if (alertsOn()) await import('../alerts/client.js').then((m) => m.turnOff()).catch(() => {}) // this device stops getting the account's alerts
     await f.A.signOut(f.auth)
     // Android app: also forget the phone's Google choice, so the next sign-in can pick another account.
     if (isNative) import('@capacitor-firebase/authentication').then((m) => m.FirebaseAuthentication.signOut()).catch(() => {})
@@ -282,6 +286,7 @@ export function AuthProvider({ children }) {
     stopSync.current() // no late settings save after the data is anonymised
     stopSync.current = () => {}
     await anonymizeFeedback(f, u.uid).catch(() => {}) // feedback: name + city removed, featured copy taken down
+    await import('../alerts/client.js').then((m) => m.forgetAll(f, u.uid)).catch(() => {}) // alerts on every device
     await deleteMySpotifyRequest(f, u.uid) // Spotify access request (has an email address)
     await anonymizeUserData(f, u.uid)
     await f.A.deleteUser(u)

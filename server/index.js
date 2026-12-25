@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { applyCors, proxyRoutes } from './routes.js'
 import { createGridHandler } from './gridCache.js'
 import { createMusicHandler } from './music.js'
+import { createAlertsHandler } from './alerts.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
@@ -25,6 +26,7 @@ if (fs.existsSync(envFile)) {
 const routes = proxyRoutes(process.env)
 const grid = createGridHandler(process.env)
 const music = createMusicHandler(process.env)
+const alerts = createAlertsHandler(process.env)
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -36,6 +38,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (await grid(req, res)) return
     if (await music(req, res)) return
+    if (await alerts(req, res)) return
     const route = routes.find((r) => req.url.startsWith(r.prefix + '/'))
     if (route) {
       if (req.method !== 'GET') { res.writeHead(405).end(); return }

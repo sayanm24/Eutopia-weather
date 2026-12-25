@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   SlidersHorizontal, MonitorSmartphone, Volume2, Clapperboard, ShieldCheck, Info, UserRound,
-  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw, Save, Check, Image as ImageIcon,
+  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw, Save, Check, Image as ImageIcon, Bell,
 } from 'lucide-react'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { ENVIRONMENTS, THEMES } from '../../engines/weatherThemeEngine.js'
@@ -15,6 +15,8 @@ import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { placeName } from '../../utils/format.js'
 import pkg from '../../../package.json'
 import AccountSettings from '../Account/AccountSettings.jsx'
+
+const AlertsSettings = lazy(() => import('./AlertsSettings.jsx'))
 
 /** Songs marked "Not for me", with a way back. */
 function BlockedSongs({ Row }) {
@@ -39,6 +41,7 @@ const SECTIONS = [
   { id: 'set-general', label: 'General', icon: SlidersHorizontal },
   { id: 'set-display', label: 'Display & motion', icon: MonitorSmartphone },
   { id: 'set-walls', label: 'Wallpapers', icon: ImageIcon },
+  { id: 'set-alerts', label: 'Alerts', icon: Bell },
   { id: 'set-sound', label: 'Sound', icon: Volume2 },
   { id: 'set-preview', label: 'Scene preview', icon: Clapperboard },
   { id: 'set-account', label: 'Account', icon: UserRound },
@@ -164,12 +167,13 @@ function useActiveSection(navRef) {
   return [active, select]
 }
 
-export default function SettingsView({ data, liveLabel, location, geo, onLocate, onSearch, onWallChoices }) {
+export default function SettingsView({ data, liveLabel, location, geo, onLocate, onSearch, onWallChoices, focus = null, onFocused }) {
   const { settings, update, sim, setSim, prefersReduced, level } = useSettings()
   const wallPrefs = usePrefs()
   const navRef = useRef(null)
   const [active, go] = useActiveSection(navRef)
   const [confirmClear, setConfirmClear] = useState(false)
+  useEffect(() => { if (focus) { go(focus); onFocused?.() } }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleThunder = () => {
     const on = !settings.thunderSound
@@ -259,6 +263,10 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
             {[['weather', 'Follow the weather'], ['time', 'Follow the time of day'], ['music', 'Follow your music'], ['festival', 'Festival wallpapers']].map(([k, title]) => (
               <Row key={k} title={title}><Switch on={Boolean(wallPrefs.follow?.[k])} label={title} onChange={() => wallStore.set({ ...wallPrefs, follow: { ...wallPrefs.follow, [k]: !wallPrefs.follow?.[k] } })} /></Row>
             ))}
+          </Section>
+
+          <Section id="set-alerts" icon={Bell} title="Alerts" desc="Rain, storms, heat and air, before they reach you.">
+            <Suspense fallback={<div className="alert-intro" style={{ minHeight: 320 }} />}><AlertsSettings Row={Row} Switch={Switch} Segmented={Segmented} location={location} /></Suspense>
           </Section>
 
           <Section id="set-sound" icon={Volume2} title="Sound" desc="Ambient audio that follows the weather.">

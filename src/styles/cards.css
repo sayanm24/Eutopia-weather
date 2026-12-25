@@ -215,3 +215,14 @@ html:has(.sky-arc.is-on) .wc:not(.wc-arc), html:has(.sky-arc.is-on) .view.home >
 .moment.is-wait { height: 188px; }
 .wc-wait .wc-pane { animation: wc-wait 1.8s ease-in-out infinite; animation-play-state: running; }
 @keyframes wc-wait { 50% { opacity: 0.55; } }
+
+/* Alerts */
+.alert-nudge { justify-self: start; display: inline-flex; align-items: center; gap: 10px; padding: 2px 4px 2px 16px; border-radius: 999px; background: rgba(8, 16, 46, 0.55); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 14.5px; }
+.alert-nudge > svg { color: var(--accent); } .alert-nudge .link-btn { min-height: 44px; color: #fff; } .alert-nudge .icon-btn { min-width: 44px; min-height: 44px; }
+.alert-intro { display: grid; gap: 14px; justify-items: start; padding: 18px 0 20px; }
+.alert-intro > p { font-size: 14.5px; line-height: 1.55; color: var(--text-2); max-width: 62ch; }
+.alert-phone { display: grid; grid-template-columns: 38px 1fr; gap: 12px; width: min(100%, 440px); min-height: 92px; padding: 14px 16px; border-radius: 20px; background: rgba(250, 250, 255, 0.94); color: #131a33; box-shadow: 0 14px 34px rgba(0, 0, 25, 0.32); }
+.alert-phone img { border-radius: 10px; } .alert-phone strong { font-size: 15px; } .alert-phone p { font-size: 14.5px; line-height: 1.45; margin-top: 2px; color: #2c3557; }
+.alert-ios { padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); width: min(100%, 520px); } .alert-ios h3 { font-size: 15.5px; } .alert-ios p { font-size: 14px; margin-top: 4px; color: var(--text-2); }
+.alert-ios ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; font-size: 14.5px; } .alert-ios li, .alert-actions p { display: flex; align-items: center; gap: 10px; }
+.alert-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .alert-on { min-height: 48px; padding-inline: 22px; } .alert-intro .alert-msg { color: #ffc988; }

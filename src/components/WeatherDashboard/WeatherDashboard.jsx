@@ -14,6 +14,7 @@ import HourlyForecast from '../HourlyForecast/HourlyForecast.jsx'
 import WeeklyForecast from '../WeeklyForecast/WeeklyForecast.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import Notices from './Notices.jsx'
+import AlertNudge from './AlertNudge.jsx'
 import { notices, usefulLine } from '../../engines/dailyLife.js'
 import { classifyForecast } from '../../engines/weatherClassifier.js'
 import * as fmt from '../../utils/format.js'
@@ -157,7 +158,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
 }
 const homeCache = new Map()
 
-export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite, locationStatus, aq, sky, onOpenWalls }) {
+export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite, locationStatus, aq, sky, onOpenWalls, onOpenAlerts }) {
   const { current, location, tzOffset, hourly, daily } = data
   const today = daily.find((d) => fmt.sameLocalDay(d.dt, Date.now() / 1000, tzOffset))
   const tempValue = fmt.temp(current.temp, units)
@@ -217,6 +218,7 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
       </section>
 
       <Notices list={list} time={(s) => fmt.time(s, tzOffset, h12)} />
+      <AlertNudge onOpen={onOpenAlerts} />
       <Suspense fallback={<div className="moment is-wait" />}><MomentWall data={data} env={live.baseEnv} aqi={aq?.now?.usAqi} onOpen={onOpenWalls} /></Suspense>
       <Suspense fallback={<BoardSkeleton />}>
         <CardBoard data={data} aq={aq} isNight={live.isNight} units={units} h12={h12} sky={sky} onForecast={onOpenForecast} />

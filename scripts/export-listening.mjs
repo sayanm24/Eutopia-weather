@@ -7,10 +7,10 @@
 //
 // The file is a service-account key kept OUTSIDE this folder. Give that account only the role "Cloud Datastore Viewer".
 // Options: --tz Asia/Kolkata (used only to work out morning/evening), --out <folder inside listening-data/>.
-import { createSign } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { accessToken, plain } from '../server/google.js'
 import { anonymise } from './lib/listening.mjs'
 import { sampleDocs } from './lib/sample.mjs'
 
@@ -29,29 +29,8 @@ function serviceAccount() {
   return key
 }
 
-async function accessToken(key) {
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
-  const now = Math.floor(Date.now() / 1000)
-  const body = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: key.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 900 })}`
-  const assertion = `${body}.${createSign('RSA-SHA256').update(body).sign(key.private_key, 'base64url')}`
-  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) })
-  if (!r.ok) stop(`Google refused the key (${r.status}). Check that the service account still exists.`)
-  return (await r.json()).access_token
-}
-
-const plain = (v) => {
-  if (!v) return null
-  if ('stringValue' in v) return v.stringValue
-  if ('integerValue' in v) return Number(v.integerValue)
-  if ('doubleValue' in v) return v.doubleValue
-  if ('booleanValue' in v) return v.booleanValue
-  if ('arrayValue' in v) return (v.arrayValue.values || []).map(plain)
-  if ('mapValue' in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, plain(x)]))
-  return null
-}
-
 async function* dayDocs(key) {
-  const token = await accessToken(key)
+  const token = await accessToken(key, 'https://www.googleapis.com/auth/datastore').catch((e) => stop(e.message))
   const url = `https://firestore.googleapis.com/v1/projects/${key.project_id}/databases/(default)/documents:runQuery`
   let after = null
   for (;;) {

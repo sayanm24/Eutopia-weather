@@ -4,7 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/handler.js": { "maxDuration": 60, "includeFiles": "server/**" }
+    "api/handler.js": { "maxDuration": 60, "includeFiles": "{server,src/alerts,src/utils}/**" }
   },
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/handler?__p=:path*" },

@@ -74,6 +74,7 @@ export default function App({ initialView = 'home' }) {
   const weather = useWeather(location, settings.refreshMin)
   const { data } = weather
   const [view, setView] = useState(initialView)
+  const [settingsFocus, setSettingsFocus] = useState(null)
   const [wallFocus, setWallFocus] = useState(null) // 'form' opens the choice form
   const [searchFocus, setSearchFocus] = useState(0) // bump to focus the search bar
 
@@ -129,6 +130,7 @@ export default function App({ initialView = 'home' }) {
   if (view === 'home') {
     content = weatherView(() => (
       <WeatherDashboard
+        onOpenAlerts={() => { changeView('settings'); setSettingsFocus('set-alerts') }}
         data={data} live={live} resolved={resolved} simulated={simulated}
         units={settings.units} h12={settings.h12}
         refreshing={weather.refreshing} onRefresh={weather.refresh} onOpenMusic={() => changeView('music')} onOpenForecast={openForecast}
@@ -164,7 +166,7 @@ export default function App({ initialView = 'home' }) {
     )
   } else {
     content = (
-      <SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} onWallChoices={() => { changeView('wallpapers'); setWallFocus('form') }} />
+      <SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} onWallChoices={() => { changeView('wallpapers'); setWallFocus('form') }} focus={settingsFocus} onFocused={() => setSettingsFocus(null)} />
     )
   }
 

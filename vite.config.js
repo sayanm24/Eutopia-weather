@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { proxyRoutes } from './server/routes.js'
 import { createGridHandler } from './server/gridCache.js'
 import { createMusicHandler } from './server/music.js'
+import { createAlertsHandler } from './server/alerts.js'
 
 export default defineConfig(({ mode }) => {
   // Load every variable (no prefix filter) for the proxy only. Nothing here is exposed to client code.
@@ -16,10 +17,11 @@ export default defineConfig(({ mode }) => {
   const grid = createGridHandler(env)
   // Music (/api/music/*): YouTube search (key server-side) + Spotify status. Spotify itself runs in the browser.
   const music = createMusicHandler(env)
+  const alerts = createAlertsHandler(env) // /api/alerts/*: push alerts, run by an outside scheduler
   const gridCache = {
     name: 'eutopia-grid-cache',
-    configureServer: (server) => { server.middlewares.use(grid); server.middlewares.use(music) },
-    configurePreviewServer: (server) => { server.middlewares.use(grid); server.middlewares.use(music) },
+    configureServer: (server) => { server.middlewares.use(grid); server.middlewares.use(music); server.middlewares.use(alerts) },
+    configurePreviewServer: (server) => { server.middlewares.use(grid); server.middlewares.use(music); server.middlewares.use(alerts) },
   }
   return {
     plugins: [react(), gridCache],

@@ -105,6 +105,25 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Weather alerts: one document per browser that turned them on (id = hash of its push address). The place is
+    // rounded to about 11 km. `state` (what was sent, so nothing repeats) is written only by the server.
+    match /push/{id} {
+      function validPush() {
+        let d = request.resource.data;
+        return d.uid == request.auth.uid && d.token is string && d.token.size() > 20 && d.token.size() < 600
+          && d.lat is number && d.lat >= -90 && d.lat <= 90 && d.lon is number && d.lon >= -180 && d.lon <= 180
+          && d.area is string && d.area.size() <= 16 && d.tz is string && d.tz.size() <= 60 && d.due == 0
+          && d.lang in ['hinglish', 'english', 'hindi'] && d.tone in ['funny', 'flirty', 'simple'] && d.units in ['metric', 'imperial']
+          && d.rain is bool && d.extras is bool && d.morning is bool && d.serious is bool && d.seriousNight is bool
+          && d.updatedAt == request.time;
+      }
+      function own() { return ['uid', 'token', 'area', 'lat', 'lon', 'tz', 'lang', 'tone', 'units', 'rain', 'extras', 'morning', 'serious', 'seriousNight', 'due', 'updatedAt']; }
+      allow read, delete: if isOwner(resource.data.uid); // a list must ask for the owner's own (where uid == …)
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(own()) && validPush();
+      allow update: if isOwner(resource.data.uid) && validPush()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(own());
+    }
+
     // Searches that found nothing, counted only with consent. No user, date or place: just the words and a count that
     // goes up by one. Admins read them.
     match /searchMisses/{id} {
