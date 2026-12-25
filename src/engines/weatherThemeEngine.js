@@ -40,7 +40,7 @@ export const ENVIRONMENTS = [
 
 const BASE_SCENE = {
   sun: 0, sunX: 0.8, sunY: 0.2, sunColor: [255, 238, 200],
-  moon: 0, stars: 0, cloud: 0, shade: 0, rain: 0, snow: 0, fog: 0,
+  moon: 0, moonX: 0.8, moonY: 0.2, moonPhase: 0.5, stars: 0, cloud: 0, shade: 0, rain: 0, snow: 0, fog: 0,
   lightning: 0, motes: 0, rays: 0, wet: 0, wind: 0.1, snowGround: 0, night: 0,
 }
 

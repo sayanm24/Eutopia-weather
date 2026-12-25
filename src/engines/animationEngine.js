@@ -10,7 +10,7 @@ import { FogLayer } from './layers/fog.js'
 import { LightningLayer } from './layers/lightning.js'
 import { LandscapeLayer } from './layers/landscape.js'
 
-const NUMERIC = ['sun', 'sunX', 'sunY', 'moon', 'stars', 'cloud', 'shade', 'rain', 'snow', 'fog',
+const NUMERIC = ['sun', 'sunX', 'sunY', 'moon', 'moonX', 'moonY', 'moonPhase', 'stars', 'cloud', 'shade', 'rain', 'snow', 'fog',
   'lightning', 'motes', 'rays', 'wet', 'wind', 'snowGround', 'night']
 const COLORS = ['skyTop', 'skyMid', 'skyBot', 'sunColor']
 const TRANSITION_TAU = 1.5 // seconds; ~95% of a transition completes in 3τ

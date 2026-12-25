@@ -82,16 +82,28 @@ export class SkyLayer {
     }
 
     if (p.moon > 0.01) {
+      const mx = p.moonX * w
+      const my = p.moonY * h
+      const r = m * 0.036
       const R = m * 0.26
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, R)
-      glow.addColorStop(0, `rgba(200,215,255,${0.3 * p.moon})`)
+      const lit = (1 - Math.cos(p.moonPhase * 2 * Math.PI)) / 2
+      const glow = ctx.createRadialGradient(mx, my, 0, mx, my, R)
+      glow.addColorStop(0, `rgba(200,215,255,${0.3 * p.moon * lit})`)
       glow.addColorStop(1, 'rgba(200,215,255,0)')
       ctx.fillStyle = glow
-      ctx.fillRect(x - R, y - R, R * 2, R * 2)
+      ctx.fillRect(mx - R, my - R, R * 2, R * 2)
+      // The lit part: half a disc plus (or minus) the ellipse of the terminator.
+      const k = Math.cos(p.moonPhase * 2 * Math.PI)
+      ctx.save()
+      ctx.translate(mx, my)
+      ctx.rotate(-0.4)
+      if (p.moonPhase > 0.5) ctx.scale(-1, 1)
       ctx.fillStyle = `rgba(236,240,252,${p.moon})`
       ctx.beginPath()
-      ctx.arc(x, y, m * 0.032, 0, Math.PI * 2)
+      ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2)
+      ctx.ellipse(0, 0, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0)
       ctx.fill()
+      ctx.restore()
     }
   }
 

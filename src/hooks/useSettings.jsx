@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { load, onSaved, save } from '../utils/storage.js'
+import { autoLevel, LEVELS, QualityWatch } from '../sky/quality.js'
 
 const DEFAULTS = {
   units: 'metric', // metric | imperial
@@ -7,9 +8,14 @@ const DEFAULTS = {
   refreshMin: 10,
   thunderSound: false,
   thunderVolume: 0.5,
-  quality: 'auto', // auto | low | high
+  quality: 'auto', // auto | lite | medium | high | ultra
   motion: 'auto', // auto | reduced
+  tilt: false, // phone tilt moves the sky (asks for permission on iPhone)
+  pulse: true, // the page breathes softly with the music
 }
+
+// Saved before the four levels existed: Low / High.
+const modern = (s) => ({ ...DEFAULTS, ...s, quality: s?.quality === 'low' ? 'medium' : s?.quality || 'auto' })
 
 const SettingsContext = createContext(null)
 
@@ -27,7 +33,7 @@ function useMediaQuery(query) {
 export function SettingsProvider({ children }) {
   // `saved` is what's stored on this device; `settings` is what's applied now. Changes apply at once (live
   // preview) but are only kept after saveSettings(); discardSettings() goes back to the saved values.
-  const [saved, setSaved] = useState(() => ({ ...DEFAULTS, ...load('settings', {}) }))
+  const [saved, setSaved] = useState(() => modern(load('settings', {})))
   const [settings, setSettings] = useState(saved)
   // Simulation is deliberately NOT persisted: a reload always returns to live weather.
   const [sim, setSim] = useState({ env: null, time: 'day' })
@@ -35,7 +41,7 @@ export function SettingsProvider({ children }) {
   // Settings saved from another device arrive through the account sync.
   useEffect(() => onSaved((key, value, from) => {
     if (key !== 'settings' || from !== 'cloud') return
-    const next = { ...DEFAULTS, ...value }
+    const next = modern(value)
     setSaved(next)
     setSettings(next)
   }), [])
@@ -56,12 +62,21 @@ export function SettingsProvider({ children }) {
 
   const smallScreen = useMediaQuery('(max-width: 820px), (pointer: coarse)')
   const prefersReduced = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const lowPower = settings.quality === 'low' || (settings.quality === 'auto' && smallScreen)
+  // Auto: a guess at the start of the visit that live frame times can only lower (sky/quality.js).
+  const [auto, setAuto] = useState(autoLevel)
+  const level = LEVELS.includes(settings.quality) ? settings.quality : auto
+  const watch = useRef(null)
+  if (!watch.current || watch.current.level !== level || watch.current.auto !== (settings.quality === 'auto')) {
+    watch.current = new QualityWatch(level, setAuto, settings.quality === 'auto')
+  }
+  const reportFps = useCallback((fps) => watch.current.report(fps), [])
+  useEffect(() => { document.documentElement.dataset.level = level }, [level])
+  const lowPower = level === 'lite' || level === 'medium' || (settings.quality === 'auto' && smallScreen)
   const reducedMotion = settings.motion === 'reduced' || prefersReduced
 
   const value = useMemo(
-    () => ({ settings, update, dirty, saveSettings, discardSettings, resetSettings, sim, setSim, lowPower, reducedMotion, prefersReduced }),
-    [settings, update, dirty, saveSettings, discardSettings, resetSettings, sim, lowPower, reducedMotion, prefersReduced],
+    () => ({ settings, update, dirty, saveSettings, discardSettings, resetSettings, sim, setSim, lowPower, level, reportFps, reducedMotion, prefersReduced }),
+    [settings, update, dirty, saveSettings, discardSettings, resetSettings, sim, lowPower, level, reportFps, reducedMotion, prefersReduced],
   )
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }

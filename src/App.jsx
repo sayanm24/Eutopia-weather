@@ -13,6 +13,7 @@ import AccountMenu from './components/Account/AccountMenu.jsx'
 import { useSettings } from './hooks/useSettings.jsx'
 import { useLocation } from './hooks/useLocation.js'
 import { useWeather } from './hooks/useWeather.js'
+import { useSky } from './sky/useSky.js'
 import { classifyCurrent } from './engines/weatherClassifier.js'
 import { resolveTheme, applyPalette } from './engines/weatherThemeEngine.js'
 import * as fmt from './utils/format.js'
@@ -92,6 +93,8 @@ export default function App({ initialView = 'home' }) {
   const resolved = useMemo(() => resolveTheme(envId, isNight), [envId, isNight])
   useEffect(() => { applyPalette(resolved) }, [resolved])
 
+  const { state: skyNow, aq, scrubbing } = useSky({ data, env: simulated ? sim.env : sky?.baseEnv || 'idle', sim: simulated ? sim : null, location })
+
   // A forecast day's music mood, when the user opens Music from the Forecast page; null follows the live sky.
   const [musicMood, setMusicMood] = useState(null)
   const changeView = (v) => { setView(v); setMusicMood(null); window.scrollTo({ top: 0 }) }
@@ -156,7 +159,7 @@ export default function App({ initialView = 'home' }) {
 
   return (
     <div className="app">
-      <Atmosphere scene={resolved.scene} paused={view === 'map'} />
+      <Atmosphere scene={resolved.scene} state={skyNow} scrubbing={scrubbing} paused={view === 'map'} />
       <Navigation
         view={view} onChange={changeView} account={<AccountMenu />}
         search={(
