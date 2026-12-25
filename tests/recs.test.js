@@ -49,7 +49,8 @@ test('the export holds nothing that points to a person', () => {
   const [p, ...more] = anonymise(docs)
   assert.equal(more.length, 0) // personalisation off: left out
   assert.deepEqual(Object.keys(p).sort(), ['artist', 'block', 'day', 'finished', 'lang', 'n', 'secs', 'skip', 'src', 'title', 'u', 'w'])
-  assert.ok(!JSON.stringify(p).match(/SECRET|2026|a@b|13|37/))
+  assert.ok(!JSON.stringify(p).match(/SECRET|a@b/))
+  assert.ok(!JSON.stringify({ ...p, u: '' }).match(/2026|13|37/)) // the random listener id may hold any digits
   assert.equal(p.block, 'evening'); assert.equal(p.day, 'weekend')
   assert.notEqual(anonymise(docs)[0].u, p.u)
 })

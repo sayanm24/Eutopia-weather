@@ -95,8 +95,8 @@ main {
 /* No hard edge under the bar: the glass fades out over a few pixels instead of ending in a line. */
 .topbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 16px; pointer-events: none; opacity: 0; transition: opacity 0.3s var(--ease); background: linear-gradient(180deg, rgba(var(--glass-rgb), 0.55), rgba(var(--glass-rgb), 0)); }
 .topbar.is-scrolled::after { opacity: 1; }
-.logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 400; letter-spacing: 0.34em; font-size: 15px; }
-.logo img { display: block; flex: none; border-radius: 7px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); }
+.logo { position: relative; display: inline-block; line-height: 0; }
+.logo img { display: block; width: auto; height: 30px; filter: drop-shadow(0 1px 3px rgba(6, 12, 30, 0.45)); }
 .logo-btn { justify-self: start; }
 .nav-desktop { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(var(--glass-rgb), 0.3); border: 1px solid var(--line); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .nav-desktop button { position: relative; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; color: var(--text-2); transition: color 0.2s; white-space: nowrap; }
@@ -560,7 +560,7 @@ html:has(.view.music) .yt-dock { bottom: 24px; }
   main { padding-left: 16px; padding-right: 16px; }
   .topbar { padding: 0 16px; }
   .topbar { gap: 12px; }
-  .logo > span { display: none; }
+  .logo img { height: 23px; }
   .topbar-search { width: 100%; }
   .loc-dropdown { position: fixed; top: calc(var(--nav-h) + 2px); left: 12px; right: 12px; width: auto; max-width: none; }
   .loc-field input { font-size: 16px; } /* prevents iOS zoom on focus */
@@ -731,3 +731,6 @@ html.native .topbar { padding-top: var(--sat); }
 .mode-btn.on { opacity: 1; color: var(--accent); }
 .mode-btn.on::after { content: ''; position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
 .controls.compact { gap: 6px; }
+
+/* Very narrow phones: a smaller logo leaves room for the place name in the search box. */
+@media (max-width: 360px) { .topbar { gap: 8px; padding: 0 12px; } .logo img { height: 18px; } }

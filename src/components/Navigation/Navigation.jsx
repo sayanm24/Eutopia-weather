@@ -15,9 +15,8 @@ export const VIEWS = [
 export function Logo() {
   return (
     <span className="logo" aria-label="SkyHaze">
-      {/* Same artwork as the Android app icon (resources/app-icon-source.png) */}
-      {isFestive() ? <FestiveLogo /> : <img src="/logo-96.png" width="26" height="26" alt="" aria-hidden="true" />}
-      <span>SKYHAZE</span>
+      <img src="/wordmark-480.webp" width="144" height="30" alt="" aria-hidden="true" />
+      {isFestive() && <FestiveLogo />}
     </span>
   )
 }

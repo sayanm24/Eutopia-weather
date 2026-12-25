@@ -118,8 +118,9 @@ export async function shareImage(recipe, opts) {
     const o = canvas(w, h); const c = o.getContext('2d')
     drawView(c, src, w, h, recipe.view)
     const g = c.createLinearGradient(0, h - 190, 0, h); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.42)'); c.fillStyle = g; c.fillRect(0, h - 190, w, 190)
-    try { const img = new Image(); img.src = '/logo-96.png'; await img.decode(); c.drawImage(img, 44, h - 92, 44, 44) } catch { /* the name alone will do */ }
-    c.fillStyle = 'rgba(255,255,255,0.94)'; c.font = '700 33px Sora, Inter, sans-serif'; c.textBaseline = 'middle'; c.fillText('SkyHaze', 102, h - 69)
+    try { const img = new Image(); img.src = '/wordmark-480.webp'; await img.decode(); c.drawImage(img, 44, h - 96, 240, 50) } catch {
+      c.fillStyle = 'rgba(255,255,255,0.94)'; c.font = '700 33px Sora, Inter, sans-serif'; c.textBaseline = 'middle'; c.fillText('SkyHaze', 44, h - 69)
+    }
     return await new Promise((r) => o.toBlob(r, 'image/jpeg', 0.92))
   } finally { wall.destroy() }
 }

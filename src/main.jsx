@@ -21,7 +21,7 @@ import './styles/music.css'
 // Christmas icon on the browser tab (website only; the normal icon is back after 6 Jan).
 if (isFestive()) {
   const icon = document.querySelector('link[rel="icon"]')
-  if (icon) { icon.sizes = '96x96'; icon.href = '/xmas/tab-icon.png' }
+  if (icon) { icon.href = '/xmas/tab-icon.png?v=2' }
 }
 
 // Android app: back button, outside links, Spotify login return (never loaded on the website).
