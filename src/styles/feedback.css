@@ -114,3 +114,8 @@
   .sf-app p { justify-content: center; }
   .sf-app-btn { padding: 12px 18px; }
 }
+
+/* The footer sits on the living landscape: a soft dusk behind it keeps every line readable */
+.site-footer { position: relative; isolation: isolate; }
+.site-footer::before { content: ''; position: absolute; z-index: -1; inset: -40px calc(50% - 50vw) calc(-1 * var(--dock-space, 120px)); background: linear-gradient(180deg, transparent, rgba(5, 10, 34, 0.72) 90px); }
+@media (max-width: 720px) { .sf-name svg { width: 88%; margin-inline: 6%; } }

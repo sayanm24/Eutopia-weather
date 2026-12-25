@@ -146,7 +146,7 @@ function ytResetTime() {
   const next = new Date(la); next.setHours(24, 0, 0, 0)
   return new Date(now.getTime() + (next - la)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
-export const ytQuotaError = () => new ApiError('rate-limit', `YouTube's daily song limit for EUTOPIA is used up. New songs come back after it resets, around ${ytResetTime()}. Your liked songs still play.`)
+export const ytQuotaError = () => new ApiError('rate-limit', `YouTube's daily song limit for SkyHaze is used up. New songs come back after it resets, around ${ytResetTime()}. Your liked songs still play.`)
 const ytNoSongs = (msg) => (ytQuotaOut() ? ytQuotaError() : new ApiError('unavailable', msg))
 
 // Songs the embedded player refused before (here or for any user) are left out (bug #60).
@@ -295,7 +295,7 @@ function lastResort(list, mix, profile, max = 20) {
 const merge = (a, b) => { const seen = new Set(a.map((t) => t.id)); return [...a, ...b.filter((t) => !seen.has(t.id))] }
 /** A Spotify card with nothing at all to show: why, in Spotify's own terms (bug #48). */
 const spotifyEmpty = (refused) => (spotifyHold()?.quota
-  ? new ApiError('rate-limit', 'Spotify has paused song searches for EUTOPIA for a while (its limit for apps in Development Mode). Your picks come back by themselves.')
+  ? new ApiError('rate-limit', 'Spotify has paused song searches for SkyHaze for a while (its limit for apps in Development Mode). Your picks come back by themselves.')
   : refused || new ApiError('rate-limit', 'Spotify is busy. Try again in a moment.'))
 
 const forYouCache = new Map()

@@ -101,7 +101,7 @@ export default function FeedbackDialog({ city = '' }) {
         ) : (
           <form onSubmit={submit}>
             <h2 id="fb-title">Send feedback</h2>
-            <p className="auth-sub">How is EUTOPIA working for you?</p>
+            <p className="auth-sub">How is SkyHaze working for you?</p>
 
             <fieldset className="fb-rating">
               <legend className="fb-rate-head"><span>Your rating</span><span className="fb-word" aria-live="polite">{shown ? RATINGS[shown - 1].word : 'Tap a star'}</span></legend>
@@ -137,7 +137,7 @@ export default function FeedbackDialog({ city = '' }) {
 
             <label className="fb-consent">
               <input type="checkbox" checked={allowShow} onChange={(e) => setAllowShow(e.target.checked)} />
-              <span>EUTOPIA may show this feedback in the app with my first name and city.</span>
+              <span>SkyHaze may show this feedback in the app with my first name and city.</span>
             </label>
 
             {error && <p className="fb-error" role="alert">{error}</p>}

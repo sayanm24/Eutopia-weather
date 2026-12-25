@@ -62,7 +62,7 @@ export default function SpotifyRequestsAdmin({ firebase }) {
               <button type="button" className="icon-btn" onClick={() => copy(r.spotifyName)} aria-label="Copy Spotify name" title="Copy name"><Copy size={13} /></button>
             </p>
             <footer>
-              <small>EUTOPIA account: {r.name || '—'} · {r.email || '—'} · asked {when(r.createdAt)}{r.decidedAt ? ` · decided ${when(r.decidedAt)}` : ''}</small>
+              <small>SkyHaze account: {r.name || '—'} · {r.email || '—'} · asked {when(r.createdAt)}{r.decidedAt ? ` · decided ${when(r.decidedAt)}` : ''}</small>
               <div className="fba-actions">
                 {busy === r.id && <Loader2 size={14} className="spin" aria-hidden="true" />}
                 {r.status !== 'approved' && <button className="btn btn-accent" disabled={!!busy || full} title={full ? 'All Spotify places are used' : ''} onClick={() => decide(r, 'approved')}>Approve</button>}

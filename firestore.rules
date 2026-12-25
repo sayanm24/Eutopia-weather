@@ -113,7 +113,7 @@ service cloud.firestore {
         return d.uid == request.auth.uid && d.token is string && d.token.size() > 20 && d.token.size() < 600
           && d.lat is number && d.lat >= -90 && d.lat <= 90 && d.lon is number && d.lon >= -180 && d.lon <= 180
           && d.area is string && d.area.size() <= 16 && d.tz is string && d.tz.size() <= 60 && d.due == 0
-          && d.lang in ['hinglish', 'english', 'hindi'] && d.tone in ['funny', 'flirty', 'simple'] && d.units in ['metric', 'imperial']
+          && (d.lang in ['hinglish', 'english', 'hindi']) && (d.tone in ['funny', 'flirty', 'simple']) && (d.units in ['metric', 'imperial'])
           && d.rain is bool && d.extras is bool && d.morning is bool && d.serious is bool && d.seriousNight is bool
           && d.updatedAt == request.time;
       }
@@ -129,9 +129,9 @@ service cloud.firestore {
     match /searchMisses/{id} {
       allow read: if isAdmin();
       allow create: if signedIn() && id.matches('^[a-z0-9]{4,20}$')
-        && request.resource.data.keys().hasOnly(['q', 'lang', 'service', 'n']) && request.resource.data.keys().hasAll(['q', 'n'])
+        && request.resource.data.keys().hasOnly(['q', 'lang', 'source', 'n']) && request.resource.data.keys().hasAll(['q', 'n'])
         && request.resource.data.q is string && request.resource.data.q.size() >= 2 && request.resource.data.q.size() <= 60
-        && request.resource.data.lang in ['hi', 'en', 'bn', 'mixed'] && request.resource.data.service in ['youtube', 'spotify']
+        && (request.resource.data.lang in ['hi', 'en', 'bn', 'mixed']) && (request.resource.data.source in ['youtube', 'spotify'])
         && request.resource.data.n == 1;
       allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n'])
         && request.resource.data.n == resource.data.n + 1;

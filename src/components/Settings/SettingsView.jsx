@@ -188,7 +188,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
     <div className="view settings">
       <header className="view-head">
         <h1>Settings</h1>
-        <p>Choose how EUTOPIA measures, looks, sounds and updates.</p>
+        <p>Choose how SkyHaze measures, looks, sounds and updates.</p>
       </header>
 
       <div className="set-layout">
@@ -228,7 +228,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
               <Segmented label="Time format" value={settings.h12} onChange={(h12) => update({ h12 })}
                 options={[{ value: false, label: '24-hour' }, { value: true, label: '12-hour' }]} />
             </Row>
-            <Row title="Auto-refresh" hint="How often the weather updates while EUTOPIA is open.">
+            <Row title="Auto-refresh" hint="How often the weather updates while SkyHaze is open.">
               <Segmented label="Auto-refresh interval" value={settings.refreshMin} onChange={(refreshMin) => update({ refreshMin })}
                 options={[5, 10, 15, 30, 60].map((m) => ({ value: m, label: `${m} min` }))} />
             </Row>
@@ -288,7 +288,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
           </Section>
 
           <Section id="set-preview" icon={Clapperboard} title="Scene preview"
-            desc="See how EUTOPIA looks in other weather. Only the scenery changes; every reading stays live.">
+            desc="See how SkyHaze looks in other weather. Only the scenery changes; every reading stays live.">
             <div className="set-row stack">
               <div className="set-label">
                 <h3>Scene</h3>
@@ -319,8 +319,8 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
             <AccountSettings Row={Row} />
           </Section>
 
-          <Section id="set-privacy" icon={ShieldCheck} title="Privacy & data" desc="Everything EUTOPIA remembers stays in this browser.">
-            <Row title="Device location" hint="Used only to look up the weather where you are. Your places and preferences are saved in this browser, not in an account." />
+          <Section id="set-privacy" icon={ShieldCheck} title="Privacy & data" desc="What SkyHaze remembers, and how to change it.">
+            <Row title="Device location" hint="Used only to look up the weather where you are. Your position is never saved in your account." />
             <Row title="Learn from my listening" hint="Songs you finish, skip and like shape your picks. Off means nothing is learned and no For you mix is made.">
               <Switch on={settings.personal} label="Learn from my listening" onChange={() => update({ personal: !settings.personal })} />
             </Row>
@@ -344,7 +344,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
           </Section>
 
           <Section id="set-about" icon={Info} title="About">
-            <Row title="EUTOPIA" hint="Experience the weather, don’t just forecast it.">
+            <Row title="SkyHaze" hint="Experience the weather, don’t just forecast it.">
               <span className="set-version">Version {pkg.version}</span>
             </Row>
             <Row title="Feedback" hint="Tell us what you like and what should be better.">
@@ -377,7 +377,7 @@ function SaveBar() {
         {dirty ? 'You have unsaved changes.' : justSaved ? <><Check size={15} aria-hidden="true" /> Settings saved.</> : 'All changes saved.'}
       </p>
       <div className="set-savebar-actions">
-        <button type="button" className="btn btn-ghost" onClick={resetSettings} title="Back to EUTOPIA’s default settings (press Save to keep)">
+        <button type="button" className="btn btn-ghost" onClick={resetSettings} title="Back to SkyHaze’s default settings (press Save to keep)">
           <RotateCcw size={14} aria-hidden="true" /> Defaults
         </button>
         <button type="button" className="btn btn-ghost" onClick={discardSettings} disabled={!dirty}>Discard</button>

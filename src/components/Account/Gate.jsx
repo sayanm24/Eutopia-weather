@@ -124,7 +124,7 @@ export function WelcomeTerms() {
       <motion.div className="gate-col" {...enter}>
         <Logo />
         <div className="auth-dialog glass-strong welcome">
-          <h2>{first ? `Welcome, ${first}` : 'Welcome to EUTOPIA'}</h2>
+          <h2>{first ? `Welcome, ${first}` : 'Welcome to SkyHaze'}</h2>
           <label className="welcome-check">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
             <span>

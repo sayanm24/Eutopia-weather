@@ -312,7 +312,7 @@ function Misses() {
   if (s.status === 'loading') return <p className="adm-empty">Loading…</p>
   if (s.status === 'error') return <p className="adm-empty">Can’t read these yet. Publish the newest firestore.rules first.</p>
   if (!s.list.length) return <p className="adm-empty">None yet.</p>
-  return <SongList rows={s.list.map((m) => ({ title: m.q, artist: `${m.lang} · ${m.service}`, n: m.n }))} metric={(r) => `${r.n}×`} limit={15} />
+  return <SongList rows={s.list.map((m) => ({ title: m.q, artist: `${m.lang} · ${m.source}`, n: m.n }))} metric={(r) => `${r.n}×`} limit={15} />
 }
 
 function Time({ data, range }) {
@@ -392,7 +392,7 @@ export default function AdminView() {
           <ShieldAlert size={26} aria-hidden="true" />
           <h2>Admins only</h2>
           <p className="auth-sub">This account doesn’t have access to the admin panel.</p>
-          <Link to="/" className="btn btn-accent">Back to EUTOPIA</Link>
+          <Link to="/" className="btn btn-accent">Back to SkyHaze</Link>
         </div>
       </div>
     )

@@ -17,7 +17,7 @@ export default function CookieNotice() {
     <section className="cookie-notice glass-strong" role="region" aria-label="Cookies">
       <Cookie size={20} className="cookie-icon" aria-hidden="true" />
       <p>
-        EUTOPIA sets no cookies of its own and shows no ads. It keeps your sign-in and settings in this browser,
+        SkyHaze sets no cookies of its own and shows no ads. It keeps your sign-in and settings in this browser,
         and YouTube, Google and Spotify may set their own cookies when you play music or sign in.{' '}
         <Link to="/cookies">Cookie Policy</Link>
       </p>

@@ -7,7 +7,7 @@ import { openFeedback } from './FeedbackDialog.jsx'
 import { WordmarkSnow } from '../Festive/FestiveLogo.jsx'
 import { isFestive } from '../../festive.js'
 
-const PAGES = [['home', 'Home'], ['forecast', 'Forecast'], ['map', 'Weather Map'], ['music', 'Music'], ['settings', 'Settings']]
+const PAGES = [['home', 'Home'], ['forecast', 'Forecast'], ['map', 'Weather Map'], ['music', 'Music'], ['wallpapers', 'Wallpapers'], ['settings', 'Settings']]
 
 /**
  * Site footer (bug #58): big EUTOPIA WEATHER name, page links, feedback, legal, contact, data credits.
@@ -37,8 +37,8 @@ export default function SiteFooter({ onNavigate }) {
     <footer className="site-footer">
       <div className="sf-top">
         <h2 className="sf-name">
-          <svg viewBox="0 -74 1060 76" role="img" aria-label="EUTOPIA Weather">
-            <text ref={textRef} x="0" y="0">EUTOPIA WEATHER</text>
+          <svg viewBox="0 -74 1060 76" role="img" aria-label="SkyHaze">
+            <text ref={textRef} x="0" y="0">SKYHAZE</text>
             {isFestive() && <WordmarkSnow />}
           </svg>
         </h2>
@@ -52,7 +52,7 @@ export default function SiteFooter({ onNavigate }) {
       </div>
       <div className="sf-bottom">
         <p>
-          © {new Date().getFullYear()} EUTOPIA Weather. Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>
+          © {new Date().getFullYear()} SkyHaze by Eutopia Ventures. Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>
           {' '}· Radar by <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a>
           {' '}· Maps © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>
         </p>
@@ -64,7 +64,7 @@ export default function SiteFooter({ onNavigate }) {
       {/* #72: website only: the signed release APK (public/download/EUTOPIA.apk, copied by npm run app:release). */}
       {!isNative && (
         <div className="sf-app">
-          <p><Smartphone size={18} aria-hidden="true" /> Download our app on your mobile</p>
+          <p><Smartphone size={18} aria-hidden="true" /> Download our Android app. It still carries our old name, EUTOPIA.</p>
           <a className="sf-app-btn" href="/download/EUTOPIA.apk" download="EUTOPIA.apk">
             <Download size={16} aria-hidden="true" /> Download for Android
           </a>

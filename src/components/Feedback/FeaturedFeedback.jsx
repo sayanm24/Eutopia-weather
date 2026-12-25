@@ -24,7 +24,7 @@ export default function FeaturedFeedback() {
               <span>{ratingWord(f.rating)}</span>
             </div>
             <blockquote>{f.message}</blockquote>
-            <figcaption>{[f.name || 'A EUTOPIA user', f.city].filter(Boolean).join(', ')}{f.month ? ` · ${f.month}` : ''}</figcaption>
+            <figcaption>{[f.name || 'A SkyHaze user', f.city].filter(Boolean).join(', ')}{f.month ? ` · ${f.month}` : ''}</figcaption>
           </figure>
         ))}
       </div>

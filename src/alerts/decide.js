@@ -79,7 +79,7 @@ export function decide(sub, weather, state = {}, now = Date.now(), pick) {
   if (s.serious && (s.seriousNight || !quiet(L.hour))) {
     if (ev.storm && last('storm') > 5 * HOUR) list.push({ kind: 'storm', agree: ev.storm.agree, hour: around(ev.storm.t, s.tz), expires: ev.storm.t + HOUR })
     if (ev.extreme && last('extreme') > 20 * HOUR && !quiet(L.hour)) list.push({ kind: 'extreme', temp: temp(ev.extreme.feels), hour: around(ev.extreme.t, s.tz), expires: ev.extreme.t + 2 * HOUR })
-    if (ev.air && last('air') > 20 * HOUR && !quiet(L.hour)) list.push({ kind: 'air', aqi: Math.round(ev.air), expires: now + 3 * HOUR })
+    if (ev.air && last('air') > (ev.air > 200 ? 20 : 68) * HOUR /* a grey winter isn't news every day */ && !quiet(L.hour)) list.push({ kind: 'air', aqi: Math.round(ev.air), expires: now + 3 * HOUR })
   }
   if (!quiet(L.hour)) {
     const playfulLeft = PLAYFUL_PER_DAY - (state.day === L.day ? state.playful || 0 : 0)

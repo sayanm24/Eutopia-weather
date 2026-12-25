@@ -383,7 +383,8 @@ export default function ChristmasLoader({ onShown, hint }) {
       <img className={shown ? 'is-in' : ''} src={`/xmas/xmas-${k}.webp`} alt="" aria-hidden="true" />
       <canvas ref={ref} aria-hidden="true" />
       <div className="xl-foot">
-        <p className="xl-name">EUTOPIA WEATHER</p>
+        <p className="xl-name">SKYHAZE</p>
+        <p className="xl-by">by Eutopia Ventures</p>
         {hint || <p className="xl-text" aria-hidden="true">Loading</p>}
       </div>
     </div>

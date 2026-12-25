@@ -4,7 +4,7 @@ import { useAuth } from '../../hooks/useAuth.jsx'
 import { Link } from '../../utils/route.jsx'
 
 const TITLES = {
-  signin: 'Sign in to EUTOPIA',
+  signin: 'Sign in to SkyHaze',
   signup: 'Create your account',
   reset: 'Reset your password',
 }
@@ -112,7 +112,7 @@ export default function AuthForm() {
       <p className="auth-sub">
         {mode === 'reset'
           ? 'Enter the email you signed up with and we’ll send you a link to choose a new password.'
-          : 'Sign in to open EUTOPIA. Your settings, favourite places and liked songs follow you to every device.'}
+          : 'Sign in to open SkyHaze. Your settings, favourite places and liked songs follow you to every device.'}
       </p>
 
       {mode === 'reset' && resetSent ? (
@@ -178,7 +178,7 @@ export default function AuthForm() {
 
           <p className="auth-switch">
             {mode === 'signup' && <>Already have an account? <button className="link-btn" onClick={() => setMode('signin')}>Sign in</button></>}
-            {mode === 'signin' && <>New to EUTOPIA? <button className="link-btn" onClick={() => setMode('signup')}>Create an account</button></>}
+            {mode === 'signin' && <>New to SkyHaze? <button className="link-btn" onClick={() => setMode('signup')}>Create an account</button></>}
             {mode === 'reset' && <>Remembered it? <button className="link-btn" onClick={() => setMode('signin')}>Back to sign in</button></>}
           </p>
         </>

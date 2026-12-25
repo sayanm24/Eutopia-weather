@@ -83,7 +83,7 @@ export function SpotifyPlaylistRow({ clientId, selected, playingId, onOpen }) {
     return (
       <section className="panel glass pl-reconnect" aria-label="Your Spotify playlists">
         <h2 className="section-title">Your Spotify playlists</h2>
-        <p className="muted">Play your own Spotify playlists and Liked Songs right here. Reconnect Spotify once to let EUTOPIA see them.</p>
+        <p className="muted">Play your own Spotify playlists and Liked Songs right here. Reconnect Spotify once to let SkyHaze see them.</p>
         <div>
           <button type="button" className="btn btn-accent" onClick={() => connectSpotify(clientId).catch((err) => setMsg(err.message))}>
             Reconnect Spotify

@@ -46,7 +46,7 @@ export class AuthError extends Error {}
 const friendly = (err) => {
   if (err instanceof AuthError) return err // already readable
   if (SILENT.has(err?.code)) return null
-  console.error('[EUTOPIA account]', err)
+  console.error('[SkyHaze account]', err)
   return new AuthError(MESSAGES[err?.code] || `Something went wrong (${err?.code || err?.message || 'unknown'}). Please try again.`)
 }
 

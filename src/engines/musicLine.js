@@ -113,7 +113,7 @@ export function personalLine({ profile, feels = null, festivalName = null, spoti
     because = (a) => `${a} is one of your top artists on Spotify right now`
   } else if (overall.length) {
     pool = overall
-    because = (a) => `${a} is your most-played artist on EUTOPIA`
+    because = (a) => `${a} is your most-played artist on SkyHaze`
   }
 
   const artist = pool.length ? pool[hour % pool.length].name : null

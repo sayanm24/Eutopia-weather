@@ -1,4 +1,6 @@
-# EUTOPIA
+# SkyHaze
+
+by Eutopia Ventures
 
 **Experience the weather, don't just forecast it.** A live-adaptive weather app whose whole environment —
 sky, clouds, particles, lighting, palette and music — follows the real conditions outside.

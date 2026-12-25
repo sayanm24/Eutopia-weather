@@ -1,7 +1,7 @@
 {
-  "name": "EUTOPIA — live weather",
-  "short_name": "EUTOPIA",
-  "description": "Experience the weather, don't just forecast it.",
+  "name": "SkyHaze by Eutopia Ventures",
+  "short_name": "SkyHaze",
+  "description": "Your sky, living on your phone.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

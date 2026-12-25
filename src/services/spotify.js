@@ -192,9 +192,9 @@ const MAX_WAIT = 20e3 // longer than this: say so rather than leave a spinner go
 const busyError = () => {
   const min = Math.ceil((coolUntil - Date.now()) / 60e3)
   if (quotaHit) {
-    return new SpotifyError('Spotify has paused song searches for EUTOPIA for a while (its limit for apps in Development Mode). They come back by themselves.', { status: 429, reason: 'QUOTA_EXCEEDED' })
+    return new SpotifyError('Spotify has paused song searches for SkyHaze for a while (its limit for apps in Development Mode). They come back by themselves.', { status: 429, reason: 'QUOTA_EXCEEDED' })
   }
-  return new SpotifyError(min > 1 ? `Spotify asked EUTOPIA to slow down. Try again in about ${min} minutes.` : 'Spotify is busy. Try again in a moment.', { status: 429 })
+  return new SpotifyError(min > 1 ? `Spotify asked SkyHaze to slow down. Try again in about ${min} minutes.` : 'Spotify is busy. Try again in a moment.', { status: 429 })
 }
 
 // ── Web API ──

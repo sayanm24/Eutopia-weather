@@ -69,7 +69,7 @@ export default function SpotifyAccessRequest() {
           <p className="sp-req-no"><XCircle size={16} aria-hidden="true" /> Your last request wasn’t approved. You can ask again.</p>
         )}
         <p className="muted">
-          Spotify only lets EUTOPIA play for accounts the admins add by hand. Do <strong>you</strong> have Spotify Premium? Ask for access first.
+          Spotify only lets SkyHaze play for accounts the admins add by hand. Do <strong>you</strong> have Spotify Premium? Ask for access first.
         </p>
         <div><button type="button" className="btn btn-ghost" onClick={() => setForm(true)}>Request Spotify access</button></div>
       </div>
@@ -84,11 +84,11 @@ export default function SpotifyAccessRequest() {
       <label className="auth-field">
         <span>Your Spotify account email</span>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={120} autoComplete="email" required />
-        <small>The email you log in to Spotify with. It can be different from your EUTOPIA email.</small>
+        <small>The email you log in to Spotify with. It can be different from your SkyHaze email.</small>
       </label>
       <label className="fb-consent">
         <input type="checkbox" checked={premium} onChange={(e) => setPremium(e.target.checked)} />
-        <span>I have Spotify Premium. I agree that EUTOPIA’s admins see this name and email to add my account.</span>
+        <span>I have Spotify Premium. I agree that SkyHaze’s admins see this name and email to add my account.</span>
       </label>
       {error && <p className="fb-error" role="alert">{error}</p>}
       <div className="sp-req-actions">

@@ -38,3 +38,5 @@
 .xl-intro.is-out { opacity: 0; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { .fx-logo-flake { animation: none; } }
+
+.xl-by { margin: 6px 0 0; font-size: clamp(12px, 1vw, 16px); letter-spacing: 0.06em; opacity: 0.85; }

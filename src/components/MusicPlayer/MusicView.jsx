@@ -379,7 +379,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
 
       {status === undefined && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Checking music services…</p>}
       {status === null && (
-        <p className="panel glass empty">Can’t reach the EUTOPIA music server right now. Retrying…</p>
+        <p className="panel glass empty">Can’t reach the SkyHaze music server right now. Retrying…</p>
       )}
       {status && !service && (
         <p className="panel glass empty">
@@ -410,7 +410,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
             {browserPlaybackSupported()
               ? 'Songs will play right here in your browser.'
               : 'Songs will play through your Spotify app, so they keep going with the screen off. Keep the Spotify app open in the background.'}
-            {' '}You’ll log in on Spotify’s own page; EUTOPIA never sees your password.
+            {' '}You’ll log in on Spotify’s own page; SkyHaze never sees your password.
           </p>
           <div><button type="button" className="btn btn-accent" onClick={connect}>Connect Spotify</button></div>
           <SpotifyAccessRequest />
@@ -530,7 +530,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
           </div>
           {!term && !openPl && !openYt && !listLiked && state.status === 'ready' && state.tracks.standIn && (
             <p className="standin-note" role="status">{service !== 'spotify' ? 'Some of these are from your liked songs and earlier picks.'
-              : hold?.quota ? `Spotify has paused song searches for EUTOPIA for a while (its limit for apps in Development Mode), so some of these come from your own Spotify songs. New picks load by themselves${holdIn(hold)}.`
+              : hold?.quota ? `Spotify has paused song searches for SkyHaze for a while (its limit for apps in Development Mode), so some of these come from your own Spotify songs. New picks load by themselves${holdIn(hold)}.`
                 : 'Spotify is busy right now, so some of these come from your own Spotify songs. New picks load by themselves in a minute.'}</p>
           )}
 
@@ -572,7 +572,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
                 {openPl.image ? <img src={openPl.image} alt="" /> : <ListMusic size={36} aria-hidden="true" />}
                 <p className="muted">
                   {openPl.owner ? `Made by ${openPl.owner}. ` : ''}Spotify doesn’t let apps list the songs in playlists made by
-                  other people, but EUTOPIA can still play the whole playlist here. Each song shows up below as it plays.
+                  other people, but SkyHaze can still play the whole playlist here. Each song shows up below as it plays.
                 </p>
               </div>
               {heard.length > 0 && <TrackList tracks={heard} onPlay={onPlayPl} bucket={profile.bucket} />}

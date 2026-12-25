@@ -14,10 +14,10 @@ export const VIEWS = [
 
 export function Logo() {
   return (
-    <span className="logo" aria-label="EUTOPIA">
+    <span className="logo" aria-label="SkyHaze">
       {/* Same artwork as the Android app icon (resources/app-icon-source.png) */}
       {isFestive() ? <FestiveLogo /> : <img src="/logo-96.png" width="26" height="26" alt="" aria-hidden="true" />}
-      <span>EUTOPIA</span>
+      <span>SKYHAZE</span>
     </span>
   )
 }
@@ -39,7 +39,7 @@ export default function Navigation({ view, onChange, search, account, settingsIn
   return (
     <>
       <header className={`topbar${scrolled ? ' is-scrolled' : ''}${view === 'settings' ? ' on-settings' : ''}`}>
-        <button className="logo-btn" onClick={() => onChange('home')} aria-label="EUTOPIA home"><Logo /></button>
+        <button className="logo-btn" onClick={() => onChange('home')} aria-label="SkyHaze home"><Logo /></button>
         <nav className="nav-desktop" aria-label="Main">
           {VIEWS.map((v) => (
             <button key={v.id} className={view === v.id ? 'active' : ''} onClick={() => onChange(v.id)} aria-current={view === v.id ? 'page' : undefined}>

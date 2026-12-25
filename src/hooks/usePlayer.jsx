@@ -276,7 +276,7 @@ export function PlayerProvider({ children }) {
     sp.mode = 'sdk'
     sp.ready ||= loadSpotifySdk().then((Spotify) => new Promise((resolve, reject) => {
       const player = new Spotify.Player({
-        name: 'EUTOPIA', volume: volumeRef.current,
+        name: 'SkyHaze', volume: volumeRef.current,
         getOAuthToken: (cb) => { spotifyToken().then(cb).catch(() => {}) },
       })
       const timer = setTimeout(() => reject(new Error('The Spotify player did not start.')), 12000)
@@ -662,7 +662,7 @@ export function PlayerProvider({ children }) {
     if (!ms || !track) return
     try {
       ms.metadata = new window.MediaMetadata({
-        title: track.title, artist: track.artist, album: track.album || 'EUTOPIA',
+        title: track.title, artist: track.artist, album: track.album || 'SkyHaze',
         artwork: track.artwork ? [{ src: track.artwork, sizes: '480x480' }] : [],
       })
       ms.setActionHandler('play', toggle)
