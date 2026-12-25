@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { onBeat } from '../../music/beatClock.js'
 import { playThunder } from '../../audio/thunder.js'
 import { useSettings } from '../../hooks/useSettings.jsx'
 
@@ -85,6 +86,12 @@ export default function Atmosphere({ state, scene, paused = false, scrubbing = f
   }, [state, scene, classic, still, scrubbing, paused])
 
   useEffect(() => { engine.current?.setPaused(paused) }, [paused, classic])
+
+  // The sky swells very slightly with the music, unless that is switched off.
+  useEffect(() => {
+    if (still || classic || !settings.pulse) return undefined
+    return onBeat(({ sharp }) => { const e = engine.current; if (e) e.beat = Math.max(e.beat || 0, sharp ? 0.32 : 0.16) })
+  }, [still, classic, settings.pulse])
 
   // Depth: the land moves a little more than the sky as the page scrolls or the pointer moves; tilt when allowed.
   useEffect(() => {

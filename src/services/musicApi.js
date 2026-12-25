@@ -34,6 +34,17 @@ export function musicStatus() {
   return statusPromise
 }
 
+/** A public or unlisted YouTube playlist: { playlist, tracks, skipped, more }. Kept for the visit. */
+const ytLists = new Map()
+export async function fetchYouTubePlaylist(id, { signal, region = 'IN' } = {}) {
+  const key = `${id}|${region}`
+  if (!ytLists.has(key)) {
+    const r = await api(`youtube-playlist?list=${encodeURIComponent(id)}&region=${region}`, { signal })
+    ytLists.set(key, { ...r, tracks: r.tracks.filter((t) => !isBlocked(t.videoId)) })
+  }
+  return ytLists.get(key)
+}
+
 export const SOURCE_LABEL = { spotify: 'Spotify', youtube: 'YouTube' }
 
 const qs = (o) => Object.entries(o).filter(([, v]) => v != null && v !== '')

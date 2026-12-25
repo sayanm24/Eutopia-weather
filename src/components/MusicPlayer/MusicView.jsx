@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SpotifyAccessRequest from './SpotifyAccessRequest.jsx'
 import {
   Play, Pause, SkipBack, SkipForward, Volume2, ExternalLink, ListMusic, Loader2, RotateCw, RefreshCw, X, Heart, Shuffle, Repeat, Repeat1,
@@ -15,7 +15,10 @@ import { Meteo } from '../WeatherCards/meteoIcons.jsx'
 import { mixIcon } from './mixIcon.js'
 import { ListHeart, MusicNotes } from './phosphor.jsx'
 import { SpotifyPlaylistRow, usePlaylistTracks } from './SpotifyPlaylists.jsx'
-import SeekBar from './SeekBar.jsx'
+import NowPlaying from './NowPlaying.jsx'
+import YouTubePlaylists, { useYouTubePlaylist } from './YouTubePlaylists.jsx'
+import { onBeat } from '../../music/beatClock.js'
+import { useSettings } from '../../hooks/useSettings.jsx'
 import SearchSuggest from './SearchSuggest.jsx'
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -81,7 +84,7 @@ function likeOrUnlike(bucket, track) {
   return nowLiked
 }
 
-function LikeButton({ track, bucket, size = 18, className = '' }) {
+export function LikeButton({ track, bucket, size = 18, className = '' }) {
   useLikesVersion()
   const liked = track ? isLiked(track.id) : false
   return (
@@ -93,49 +96,6 @@ function LikeButton({ track, bucket, size = 18, className = '' }) {
     >
       <Heart size={size} fill={liked ? 'currentColor' : 'none'} />
     </button>
-  )
-}
-
-function NowPlaying({ bucket }) {
-  const { track, progress, seek, volume, setVolume, volumeControl, error, notice, context } = usePlayer()
-  const pct = progress.duration ? (progress.time / progress.duration) * 100 : 0
-  const yt = track?.source === 'youtube'
-  return (
-    <section className="panel glass now-playing" aria-label="Now playing">
-      <div className="np-art">
-        {track?.artwork ? <img src={track.artwork} alt="" /> : <ListMusic size={44} strokeWidth={1.2} aria-hidden="true" />}
-      </div>
-      <div className="np-body">
-        <p className="eyebrow">
-          {!track ? 'Nothing playing yet' : yt ? 'Now playing · YouTube (video in the floating player)'
-            : `Now playing · Spotify${context ? ` · from ${context.name}` : ''}${browserPlaybackSupported() ? '' : ' (on your Spotify app)'}`}
-        </p>
-        <h2>{track ? track.title : 'Pick a mix or search any song'}</h2>
-        <p className="np-artist">{track ? `${track.artist}${track.album ? ` — ${track.album}` : ''}` : 'Picks follow the weather, the time of day and what you like.'}</p>
-
-        <SeekBar time={progress.time} duration={progress.duration} onSeek={seek} disabled={!track} />
-
-        <div className="np-row">
-          <PlayerControls />
-          <LikeButton track={track?.placeholder ? null : track} bucket={bucket} />
-          {volumeControl ? (
-            <label className="volume">
-              <Volume2 size={16} aria-hidden="true" />
-              <input type="range" min="0" max="1" step="0.01" value={volume} onChange={(e) => setVolume(Number(e.target.value))} aria-label="Volume" style={{ '--fill': `${volume * 100}%` }} />
-            </label>
-          ) : (
-            <span className="volume volume-hint"><Volume2 size={16} aria-hidden="true" /> Use your phone's volume buttons</span>
-          )}
-        </div>
-        {error && <p className="np-error" role="alert">{error}</p>}
-        {!error && notice && <p className="np-notice" role="status">{notice}</p>}
-        {track?.pageUrl && (
-          <p className="np-links">
-            <a href={track.pageUrl} target="_blank" rel="noreferrer">Open on {SOURCE_LABEL[track.source]} <ExternalLink size={12} aria-hidden="true" /></a>
-          </p>
-        )}
-      </div>
-    </section>
   )
 }
 
@@ -281,7 +241,14 @@ export default function MusicView({ resolved, simulated, override = null, data =
   // A Spotify playlist opened from "Your Spotify playlists" (shown in the track panel instead of a mix).
   const [plSel, setPlSel] = useState(null)
   const openPl = service === 'spotify' && spotifyConnected ? plSel : null
-  const pl = usePlaylistTracks(openPl)
+  const plSp = usePlaylistTracks(openPl)
+  // A YouTube playlist opened by link or from the listener's Google account.
+  const [ytSel, setYtSel] = useState(null)
+  const openYt = service === 'youtube' ? ytSel : null
+  const region = data?.location?.country?.length === 2 ? data.location.country.toUpperCase() : 'IN'
+  const ytl = useYouTubePlaylist(openYt, region)
+  const [ytPlaying, setYtPlaying] = useState(null)
+  const pl = plSp
 
   const [input, setInput] = useState('')
   const [term, setTerm] = useState('') // submitted search; empty = follow the mix
@@ -298,7 +265,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
   const [refreshes, setRefreshes] = useState(0)
   const mixKey = mix ? `${service}|${mix.id}|${mix.q || mix.queries?.join('|')}|${shuffleSlot}|${refreshes}` : ''
   useEffect(() => {
-    if (!ready || (!term && !mix) || (!term && (showLiked || openPl))) return
+    if (!ready || (!term && !mix) || (!term && (showLiked || openPl || openYt))) return
     const ctrl = new AbortController()
     setState((s) => ({ ...s, status: 'loading', error: '' }))
     const job = term ? searchMusic(term, profile, { signal: ctrl.signal, languages, service })
@@ -311,7 +278,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
       })
     return () => ctrl.abort()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, term, mixKey, attempt])
+  }, [ready, term, mixKey, attempt, openYt])
 
   // A list that had to be filled, or couldn't load, because Spotify refused (bugs #47/#48) tries again by itself:
   // when Spotify's hold ends (no request is spent before that), or a minute later.
@@ -323,7 +290,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
     return () => clearTimeout(id)
   }, [state, term, service])
 
-  const search = (text) => { setPlSel(null); setTerm(text.trim()) }
+  const search = (text) => { setPlSel(null); setYtSel(null); setTerm(text.trim()) }
   const clearSearch = () => { setInput(''); setTerm('') }
   const onPlay = useCallback((t, list) => {
     if (current?.id === t.id) toggle()
@@ -337,7 +304,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
     const list = shuffled ? shuffle(liked) : liked
     playTrack(list[0], list, { bucket: profile.bucket })
   }
-  const listLiked = !term && !openPl && showLiked
+  const listLiked = !term && !openPl && !openYt && showLiked
 
   // Spotify playlists play in EUTOPIA's player: in order as the whole playlist (Spotify follows it past what
   // we listed), shuffled as our own list; Spotify Liked Songs as a list (it has no playlist address).
@@ -355,6 +322,7 @@ export default function MusicView({ resolved, simulated, override = null, data =
     const list = shuffled ? shuffle(pl.tracks) : pl.tracks
     playPlaylist({ playlist: openPl, tracks: list, start: list[0], mode: shuffled ? 'list' : playlistMode(openPl), bucket: profile.bucket })
   }
+  const playYt = (list, start = list[0]) => { setYtPlaying({ id: openYt.id, queue: list }); playTrack(start, list, { bucket: profile.bucket }) }
   const openPlaylist = (p) => { clearSearch(); setPlSel(p) }
 
   const toggleLang = (id) => {
@@ -373,7 +341,11 @@ export default function MusicView({ resolved, simulated, override = null, data =
         <ul className="chips" aria-label="Why these picks">{profile.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
       </header>
 
-      <NowPlaying bucket={profile.bucket} />
+      <NowPlaying
+        bucket={profile.bucket} target={profile.targets} env={envId} current={override ? null : data?.current} isNight={Boolean(resolved.scene?.night)}
+        idleTitle="Nothing playing yet" idleText="Pick a mix below, paste a playlist, or start with what fits the sky right now."
+        onStart={ready && state.status === 'ready' && state.tracks.length ? () => onPlay(state.tracks[0], state.tracks) : null}
+      />
 
       {status === undefined && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Checking music services…</p>}
       {status === null && (
@@ -447,10 +419,10 @@ export default function MusicView({ resolved, simulated, override = null, data =
           <h2 className="section-title">Picked for right now</h2>
           <div className="mixes">
             {cards.map((m) => {
-              const active = !term && !openPl && mix?.id === m.id
+              const active = !term && !openPl && !openYt && mix?.id === m.id
               return (
                 <div key={m.id} className={`mix glass${active ? ' active' : ''}`}>
-                  <button className={`mix-main${m.forYou ? ' for-you' : ''}${m.liked ? ' liked-mix' : ''}`} onClick={() => { clearSearch(); setPlSel(null); setMixId(m.id) }} aria-pressed={active}>
+                  <button className={`mix-main${m.forYou ? ' for-you' : ''}${m.liked ? ' liked-mix' : ''}`} onClick={() => { clearSearch(); setPlSel(null); setYtSel(null); setMixId(m.id) }} aria-pressed={active}>
                     {m.liked ? <Heart size={22} fill="currentColor" aria-hidden="true" />
                       : m.forYou ? <ListHeart size={22} aria-hidden="true" /> : mixIcon(m) ? <Meteo name={mixIcon(m)} size={22} aria-hidden="true" /> : <MusicNotes size={22} aria-hidden="true" />}
                     <span>{m.name}</span>
@@ -471,6 +443,10 @@ export default function MusicView({ resolved, simulated, override = null, data =
         <SpotifyPlaylistRow clientId={status?.spotify} selected={openPl?.id} playingId={context?.id} onOpen={openPlaylist} />
       )}
 
+      {ready && service === 'youtube' && !override && (
+        <YouTubePlaylists clientId={status?.googleYouTube} region={region} selected={openYt?.id} playingId={current && queue.includes(current) && ytPlaying?.queue?.includes(current) ? ytPlaying.id : null} onOpen={(p) => { clearSearch(); setYtSel(p) }} />
+      )}
+
       {ready && (
         <section className="panel glass" aria-label="Tracks">
           <SearchSuggest
@@ -483,8 +459,14 @@ export default function MusicView({ resolved, simulated, override = null, data =
           />
           <div className="track-head-row">
             <p className="track-head">
-              {term ? `Results for “${term}” on ${SOURCE_LABEL[service]}` : openPl ? openPl.name : listLiked ? `Liked songs · ${SOURCE_LABEL[service]}` : mix?.name}
+              {term ? `Results for “${term}” on ${SOURCE_LABEL[service]}` : openYt ? openYt.title : openPl ? openPl.name : listLiked ? `Liked songs · ${SOURCE_LABEL[service]}` : mix?.name}
             </p>
+            {openYt && ytl.tracks.length > 0 && (
+              <div className="track-head-actions">
+                <button type="button" className="btn btn-ghost track-refresh" onClick={() => playYt(ytl.tracks)} aria-label={`Play ${openYt.title}`}><Play size={14} aria-hidden="true" /> Play all</button>
+                <button type="button" className="btn btn-ghost track-refresh" onClick={() => playYt(shuffle(ytl.tracks))} aria-label={`Shuffle ${openYt.title}`}><Shuffle size={14} aria-hidden="true" /> Shuffle</button>
+              </div>
+            )}
             {openPl && pl.status === 'ready' && (pl.tracks.length > 0 || !pl.readable) && (
               <div className="track-head-actions">
                 <button type="button" className="btn btn-ghost track-refresh" onClick={() => playPlAll(false)} aria-label={`Play ${openPl.name}`}>
@@ -509,14 +491,14 @@ export default function MusicView({ resolved, simulated, override = null, data =
                 )}
               </div>
             )}
-            {!term && !openPl && !listLiked && service === 'spotify' && mix && (
+            {!term && !openPl && !openYt && !listLiked && service === 'spotify' && mix && (
               <button type="button" className="btn btn-ghost track-refresh" onClick={() => setRefreshes((n) => n + 1)}
                 disabled={state.status === 'loading'} aria-label={`Reshuffle ${mix.name}`}>
                 <RefreshCw size={14} aria-hidden="true" /> Refresh
               </button>
             )}
           </div>
-          {!term && !openPl && !listLiked && state.status === 'ready' && state.tracks.standIn && (
+          {!term && !openPl && !openYt && !listLiked && state.status === 'ready' && state.tracks.standIn && (
             <p className="standin-note" role="status">{service !== 'spotify' ? 'Some of these are from your liked songs and earlier picks.'
               : hold?.quota ? `Spotify has paused song searches for EUTOPIA for a while (its limit for apps in Development Mode), so some of these come from your own Spotify songs. New picks load by themselves${holdIn(hold)}.`
                 : 'Spotify is busy right now, so some of these come from your own Spotify songs. New picks load by themselves in a minute.'}</p>
@@ -539,6 +521,10 @@ export default function MusicView({ resolved, simulated, override = null, data =
               )}
             </div>
           ))}
+          {openYt && ytl.status === 'loading' && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Loading {openYt.title}…</p>}
+          {openYt && ytl.status === 'error' && <div className="empty"><p>{ytl.error}</p><button className="btn btn-ghost" onClick={ytl.retry}><RotateCw size={14} aria-hidden="true" /> Try again</button></div>}
+          {openYt && ytl.note && <p className="standin-note" role="status">{ytl.note}</p>}
+          {openYt && ytl.status === 'ready' && (ytl.tracks.length ? <TrackList tracks={ytl.tracks} onPlay={(t) => (current?.id === t.id ? toggle() : playYt(ytl.tracks, t))} bucket={profile.bucket} /> : <p className="empty">Nothing in this playlist can play here.</p>)}
           {openPl && pl.status === 'loading' && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Loading {openPl.name}…</p>}
           {openPl && pl.status === 'error' && (
             <div className="empty">
@@ -562,14 +548,14 @@ export default function MusicView({ resolved, simulated, override = null, data =
               {heard.length > 0 && <TrackList tracks={heard} onPlay={onPlayPl} bucket={profile.bucket} />}
             </div>
           )}
-          {!listLiked && !openPl && state.status === 'loading' && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Loading tracks…</p>}
-          {!listLiked && !openPl && state.status === 'error' && (
+          {!listLiked && !openPl && !openYt && state.status === 'loading' && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Loading tracks…</p>}
+          {!listLiked && !openPl && !openYt && state.status === 'error' && (
             <div className="empty">
               <p>{state.error}</p>
               <button className="btn btn-ghost" onClick={() => setAttempt((a) => a + 1)}><RotateCw size={14} aria-hidden="true" /> Retry</button>
             </div>
           )}
-          {!listLiked && !openPl && state.status === 'ready' && (
+          {!listLiked && !openPl && !openYt && state.status === 'ready' && (
             state.tracks.length ? <TrackList tracks={state.tracks} onPlay={onPlay} bucket={profile.bucket} />
               : <p className="empty">{term ? 'Nothing found. Try another spelling.' : 'No playable songs for this mix right now. Try another mix or a search.'}</p>
           )}
@@ -588,13 +574,19 @@ export default function MusicView({ resolved, simulated, override = null, data =
 
 /** Persistent mini player shown on other views while something is loaded. */
 export function MiniPlayer({ onOpen }) {
-  const { track, progress } = usePlayer()
+  const { track, progress, playing } = usePlayer()
+  const { settings, level, reducedMotion } = useSettings()
+  const art = useRef(null)
+  useEffect(() => {
+    if (!settings.pulse || reducedMotion || level === 'lite' || !track) return undefined
+    return onBeat(({ sharp }) => art.current?.animate?.([{ boxShadow: '0 0 0 0 rgba(255,255,255,0)' }, { boxShadow: '0 0 14px 1px rgba(255,255,255,0.4)', offset: 0.25 }, { boxShadow: '0 0 0 0 rgba(255,255,255,0)' }], { duration: sharp ? 520 : 2400, easing: 'ease-in-out' }))
+  }, [settings.pulse, reducedMotion, level, track])
   if (!track) return null
   const pct = progress.duration ? (progress.time / progress.duration) * 100 : 0
   return (
-    <div className="mini-player glass-strong" role="region" aria-label="Mini player">
+    <div className={`mini-player glass-strong${playing && settings.pulse && !reducedMotion ? ' is-moving' : ''}`} role="region" aria-label="Mini player">
       <button className="mini-info" onClick={onOpen} aria-label="Open music">
-        {track.artworkSmall ? <img src={track.artworkSmall} alt="" /> : <ListMusic size={18} aria-hidden="true" />}
+        {track.artworkSmall ? <img ref={art} src={track.artworkSmall} alt="" /> : <ListMusic size={18} aria-hidden="true" />}
         <span><strong>{track.title}</strong><small>{track.artist}</small></span>
       </button>
       <PlayerControls compact />

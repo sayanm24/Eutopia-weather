@@ -16,6 +16,7 @@ import './styles/festive.css'
 import './styles/skyhaze.css'
 import './styles/wallpapers.css'
 import './styles/cards.css'
+import './styles/music.css'
 
 // Christmas icon on the browser tab (website only; the normal icon is back after 6 Jan).
 if (isFestive()) {

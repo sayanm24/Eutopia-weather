@@ -1,0 +1,96 @@
+/* The player and its light */
+.np-scene { position: relative; isolation: isolate; overflow: hidden; border-radius: 32px; min-height: 380px; display: flex; flex-direction: column; justify-content: center; padding: 38px 42px; color: #fff; box-shadow: 0 30px 60px -30px rgba(2, 5, 16, 0.85); }
+.np-scene::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1.4px 0 rgba(255, 255, 255, 0.34), inset 0 -1.4px 0 rgba(0, 0, 0, 0.35); }
+.np-light, .np-light canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.np-light canvas { transition: opacity 0.8s var(--ease); }
+.np-light::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 8, 20, 0.12), rgba(4, 8, 20, 0.36) 46%, rgba(4, 8, 20, 0.42)); }
+.np-main { display: grid; grid-template-columns: minmax(200px, 290px) minmax(0, 1fr); gap: 42px; align-items: center; }
+.np-cover { aspect-ratio: 1; border-radius: 22px; overflow: hidden; display: grid; place-items: center; background: rgba(6, 10, 24, 0.5); box-shadow: 0 34px 50px -24px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.14); will-change: transform; }
+.np-cover img { width: 100%; height: 100%; object-fit: cover; }
+.np-info { display: grid; gap: 10px; min-width: 0; text-shadow: 0 1px 10px rgba(0, 4, 18, 0.55); }
+.np-from { font-size: 14px; color: rgba(255, 255, 255, 0.86); }
+.np-info h2 { font: 400 clamp(24px, 3.2vw, 40px)/1.14 var(--display); letter-spacing: -0.022em; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 2px; }
+.np-by { font-size: 17px; color: rgba(255, 255, 255, 0.92); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-idle .np-main { grid-template-columns: 1fr; } .is-idle .np-by { white-space: normal; max-width: 46ch; } .is-idle .np-from { display: none; } .np-scene.is-idle { min-height: 270px; }
+.np-start { justify-self: start; min-height: 48px; margin-top: 8px; padding: 0 24px; }
+.np-keys { display: flex; align-items: center; gap: 14px; }
+.np-keys .icon-btn { min-width: 44px; min-height: 44px; }
+.np-keys .play-btn { width: 62px; height: 62px; }
+.np-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; font-size: 14.5px; }
+.np-tools > button, .np-tools > a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; color: #fff; text-decoration: none; }
+.np-tools > button[aria-expanded='true'] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+.np-tools > a:hover { text-decoration: underline; }
+.np-tools .volume { width: 132px; }
+.np-tools .volume-hint { font-size: 13.5px; }
+.np-expand { position: absolute; top: 14px; right: 14px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: rgba(6, 10, 24, 0.42); z-index: 2; }
+.np-est { margin-top: 18px; font-size: 13.5px; color: rgba(255, 255, 255, 0.88); text-shadow: 0 1px 6px rgba(0, 4, 18, 0.7); max-width: 70ch; }
+
+.tap-sync { margin-top: 24px; display: grid; gap: 12px; justify-items: start; padding: 16px; border-radius: 22px; background: rgba(5, 9, 22, 0.62); }
+.tap-pad { width: 100%; min-height: 104px; border-radius: 16px; display: grid; place-content: center; gap: 4px; text-align: center; background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 1.4px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.35); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.tap-pad strong { font: 500 22px var(--display); } .tap-pad span { font-size: 14px; color: rgba(255, 255, 255, 0.88); }
+.tap-sync > p:empty { display: none; } .tap-sync > p { font-size: 14px; } .tap-sync > div { display: flex; flex-wrap: wrap; gap: 8px; } .tap-sync .btn { min-height: 44px; }
+
+.queue, .tap-sync { scroll-margin: 90px 0 110px; }
+.queue { margin-top: 24px; border-radius: 22px; background: rgba(5, 9, 22, 0.66); padding: 8px; }
+.queue ol { max-height: 340px; overflow: auto; overscroll-behavior: contain; }
+.queue li { display: flex; align-items: center; border-radius: 14px; }
+.queue li.is-now { background: rgba(255, 255, 255, 0.13); } .queue li.is-drag { background: rgba(255, 255, 255, 0.24); box-shadow: 0 10px 24px -8px #000; }
+.q-grip, .q-x { flex: none; width: 44px; height: 54px; display: grid; place-items: center; color: rgba(255, 255, 255, 0.78); }
+.q-grip { cursor: grab; touch-action: none; }
+.q-song { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 4px 8px 4px 4px; text-align: left; }
+.queue li:not(:has(.q-grip)) .q-song { padding-left: 12px; }
+.q-song img, .q-blank { flex: none; width: 58px; height: 38px; border-radius: 8px; object-fit: cover; background: rgba(255, 255, 255, 0.1); }
+.q-song > span:last-child { min-width: 0; display: grid; } .q-song strong, .q-song small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .q-song strong { font-weight: 500; font-size: 14.5px; } .q-song small { font-size: 13px; color: rgba(255, 255, 255, 0.8); }
+.q-note { font-size: 14px; padding: 10px 14px; color: rgba(255, 255, 255, 0.9); }
+.np-scene > .q-note { margin-top: 18px; border-radius: 16px; background: rgba(5, 9, 22, 0.6); }
+
+/* YouTube's own video in the player's place for the cover */
+.np-cover.is-video { aspect-ratio: 16 / 9; min-height: 206px; border-radius: 18px; background: #000; }
+.is-yt .np-main { grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); }
+.yt-dock.in-slot { z-index: 10; right: auto; bottom: auto !important; padding: 0; border: 0; border-radius: 18px; transform: none; transition: none; background: #000; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.yt-dock.in-slot .yt-dock-head, .yt-dock.in-slot .seekbar { display: none; }
+.yt-dock.in-slot .yt-frame { width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; border-radius: inherit; }
+
+/* Full screen */
+.np-hold { min-height: 380px; }
+.np-full { position: fixed; inset: 0; z-index: 60; background: #060a18; overflow: auto; animation: np-in 0.35s var(--ease); }
+@keyframes np-in { from { opacity: 0; } }
+.np-scene.is-full { min-height: 100dvh; border-radius: 0; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); box-shadow: none; }
+.np-scene.is-full .np-light { position: fixed; }
+.is-full .np-main { grid-template-columns: 1fr; justify-items: center; gap: 28px; width: min(620px, 100%); margin: 0 auto; }
+.is-full .np-cover { width: min(300px, 62vw, 40dvh); } .is-full .np-info { width: 100%; justify-items: center; text-align: center; } .is-full .np-info > .seekbar { width: 100%; } .is-full .np-tools { justify-content: center; }
+.is-full .queue, .is-full .tap-sync { width: min(620px, 100%); margin-inline: auto; }
+.np-scene.is-full.has-panel .np-cover { width: min(150px, 34vw); }
+.is-full .np-cover.is-video { width: min(620px, 100%); }
+.np-scene.is-full.has-panel .np-cover.is-video { width: min(366px, 100%); }
+html:has(.np-full) .yt-dock { z-index: 65; bottom: 20px; }
+
+/* Your YouTube playlists */
+.yt-lists { display: grid; gap: 10px; justify-items: start; } .yt-lists .pl-row { width: 100%; }
+.yt-lists .muted { font-size: 13.5px; color: var(--text-2); }
+.yt-add { display: flex; gap: 10px; width: min(640px, 100%); }
+.yt-add label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 16px; min-height: 48px; border-radius: 16px; background: rgba(8, 14, 30, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
+.yt-add label:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.yt-add input { flex: 1; min-width: 0; height: 48px; border: 0; background: none; outline: none; font-size: 16px; text-overflow: ellipsis; } .yt-add input::placeholder { color: rgba(255, 255, 255, 0.72); }
+.yt-add .btn { min-height: 48px; border-radius: 16px; white-space: nowrap; }
+.yt-lists .pl-row > li { position: relative; } .pl-del { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: rgba(5, 9, 22, 0.7); opacity: 0; }
+.pl-row > li:hover .pl-del, .pl-del:focus-visible { opacity: 1; } @media (hover: none) { .pl-del { opacity: 1; } }
+.yt-google { min-height: 44px; font-size: 14px; }
+.yt-ask { display: grid; gap: 12px; width: min(640px, 100%); } .yt-ask h3 { font: 500 18px var(--display); } .yt-ask p, .yt-ask li { font-size: 15px; } .yt-ask ul { display: grid; gap: 6px; padding-left: 20px; list-style: disc; color: var(--text-2); } .yt-ask > div { display: flex; gap: 8px; } .yt-ask .btn { min-height: 44px; }
+
+/* The mini player's quieter version: a slow wash of colour along its glass. */
+.mini-player.is-moving::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: 0.5; background: linear-gradient(100deg, rgba(231, 150, 96, 0.55), rgba(54, 122, 132, 0.6) 40%, rgba(40, 62, 110, 0.6) 70%, rgba(231, 150, 96, 0.55)) 0 0 / 300% 100%; animation: mini-wash 22s linear infinite; }
+[data-level='lite'] .mini-player.is-moving::before { animation: none; }
+@keyframes mini-wash { to { background-position: -300% 0; } }
+
+@media (max-width: 760px) {
+  .np-scene { padding: 26px 20px 20px; border-radius: 28px; min-height: 0; }
+  .np-main { grid-template-columns: 1fr; gap: 20px; } .is-yt .np-main { grid-template-columns: 1fr; } .np-cover { width: min(240px, 62vw); margin: 6px auto 0; } .np-cover.is-video { width: 100%; min-height: 200px; margin-top: 52px; } .is-full .np-cover.is-video { margin-top: 56px; }
+  .np-info { text-align: center; justify-items: center; } .np-info > .seekbar { width: 100%; } .np-keys { gap: 6px; } .np-tools { justify-content: center; } .np-est { text-align: center; }
+  .is-idle .np-info { text-align: left; justify-items: start; }
+  /* With the queue or the tap pad open, the rest of the player steps aside so the video and the panel both fit. */
+  .np-scene { scroll-margin-top: 68px; } .np-scene:not(.is-full).has-panel { padding-top: 14px; }
+  .np-scene:not(.is-full).has-panel :is(.np-from, .np-by, .np-info > .seekbar, .np-keys, .volume, .np-tools > a, .np-stop, .np-est) { display: none; }
+  .np-scene:not(.is-full).has-panel .np-info h2 { font-size: 19px; -webkit-line-clamp: 1; } .np-scene:not(.is-full).has-panel :is(.queue, .tap-sync) { margin-top: 10px; } .np-scene:not(.is-full).has-panel .queue ol { max-height: 292px; }
+  .yt-add { flex-direction: column; } .yt-add label { flex: none; }
+}

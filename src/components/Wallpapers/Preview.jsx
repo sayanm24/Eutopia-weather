@@ -1,4 +1,5 @@
 // Full-screen preview: the real wallpaper, moving, with a sample clock, notifications and icons in front.
+import { onBeat } from '../../music/beatClock.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, Bookmark, Camera, ChevronDown, ChevronUp, CloudSun, Download, Film, Globe, Heart, Image, Lock, LayoutGrid, Loader2, Mail, MessageCircle, Move, Music2, Phone, RotateCcw, Share2, Shuffle, Smartphone, X } from 'lucide-react'
@@ -53,6 +54,9 @@ export function WallCanvas({ recipe, moving, onCheck, beat }) {
   }, [key, level])
   useEffect(() => { const w = wall.current; if (!w) return; if (run) w.start(); else w.stop() }, [run])
   useEffect(() => { if (beat) wall.current?.pulse?.(0.6) }, [beat])
+  // Wallpapers that follow music move with the song playing.
+  const musical = Boolean(recipe.follow?.music)
+  useEffect(() => (musical && moving !== false ? onBeat(({ sharp }) => wall.current?.pulse?.(sharp ? 0.55 : 0.3)) : undefined), [musical, moving])
   const v = recipe.view
   return (
     <div className="wall-stage">

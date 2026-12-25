@@ -7,6 +7,7 @@
 //              daily budget stops runaway usage.
 //
 // The YouTube key never leaves the server. Responses are normalised to one track shape for the client.
+import { parsePlaylist, playlistTracks } from '../src/utils/ytList.js'
 import zlib from 'node:zlib'
 
 const YT_TTL = 24 * 3600e3
@@ -32,6 +33,8 @@ const clean = (s, max = 120) => String(s || '').replace(/[\u0000-\u001f]/g, '').
 export function createMusicHandler(env = {}) {
   const spotifyId = /^[0-9a-f]{32}$/i.test(env.SPOTIFY_CLIENT_ID || '') ? env.SPOTIFY_CLIENT_ID : ''
   const ytKey = env.YOUTUBE_API_KEY || ''
+  // "Connect Google" for a listener's own playlists. Off until Google has approved it and this id is set.
+  const googleId = /^[\w-]+\.apps\.googleusercontent\.com$/.test(env.GOOGLE_YOUTUBE_CLIENT_ID || '') ? env.GOOGLE_YOUTUBE_CLIENT_ID : ''
   const ytBudget = Number(env.YOUTUBE_DAILY_UNITS) > 0 ? Number(env.YOUTUBE_DAILY_UNITS) : 9000
   const cache = new Map() // key -> { at, ttl, body }
   const inflight = new Map()
@@ -116,6 +119,44 @@ export function createMusicHandler(env = {}) {
     })
   }
 
+  // ── A public or unlisted playlist by its id: 1 unit per 50 songs + 1 for its name + 1 per 50 for what can play ──
+  async function playlist(id, region) {
+    const api = 'https://www.googleapis.com/youtube/v3/'
+    const key = `&key=${encodeURIComponent(ytKey)}`
+    const read = async (path) => {
+      const res = await fetch(`${api}${path}${key}`, { signal: AbortSignal.timeout(12000), headers: { 'user-agent': `${APP}/1.0` } }).catch(() => null)
+      if (!res) throw new HttpError(502, 'YouTube unreachable')
+      if (res.status === 404) throw new HttpError(404, 'YouTube can’t find this playlist. It may be private, deleted, or a mix made for one person. Set it to Unlisted or Public and try again.')
+      if (res.status === 403) {
+        const reason = (await res.json().catch(() => null))?.error?.errors?.[0]?.reason || ''
+        if (/quota|rateLimit/i.test(reason)) throw new HttpError(429, 'YouTube quota reached for today')
+        throw new HttpError(403, 'This playlist is private. Set it to Unlisted or Public in YouTube and try again.')
+      }
+      if (res.status === 429) throw new HttpError(429, 'YouTube quota reached for today')
+      if (!res.ok) throw new HttpError(502, `YouTube responded ${res.status}`)
+      return res.json()
+    }
+    const meta = (await read(`playlists?part=snippet,contentDetails&id=${id}`)).items?.[0]
+    if (!meta) throw new HttpError(404, 'YouTube can’t find this playlist. It may be private, deleted, or a mix made for one person. Set it to Unlisted or Public and try again.')
+    const items = []
+    let page = ''
+    for (let i = 0; i < 6; i++) { // up to 300 songs
+      const d = await read(`playlistItems?part=snippet,contentDetails,status&maxResults=50&playlistId=${id}${page ? `&pageToken=${page}` : ''}`)
+      items.push(...(d.items || []))
+      page = d.nextPageToken || ''
+      if (!page) break
+    }
+    const ids = [...new Set(items.map((it) => it.contentDetails?.videoId).filter((v) => /^[\w-]{6,20}$/.test(v || '')))]
+    const parts = []
+    for (let i = 0; i < ids.length; i += 50) parts.push(read(`videos?part=snippet,contentDetails,status&id=${ids.slice(i, i + 50).join(',')}`))
+    const videos = (await Promise.all(parts)).flatMap((d) => d.items || [])
+    const th = meta.snippet?.thumbnails || {}
+    return {
+      playlist: { id, title: decode(meta.snippet?.title || 'Playlist'), owner: decode(meta.snippet?.channelTitle || ''), image: th.medium?.url || th.high?.url || '', count: meta.contentDetails?.itemCount ?? items.length },
+      ...playlistTracks(items, videos, region, decode), more: Boolean(page),
+    }
+  }
+
   function params(url) {
     const p = url.searchParams
     const lang = (p.get('lang') || '').toLowerCase()
@@ -142,7 +183,7 @@ export function createMusicHandler(env = {}) {
       if (req.method !== 'GET') throw new HttpError(405, 'GET only')
       const route = url.pathname.slice('/api/music/'.length)
       if (route === 'status') {
-        send(200, { spotify: spotifyId || null, youtube: Boolean(ytKey), youtubeSearchesLeft: Math.max(0, Math.floor(ytRemaining() / 100)) })
+        send(200, { spotify: spotifyId || null, youtube: Boolean(ytKey), googleYouTube: googleId || null, youtubeSearchesLeft: Math.max(0, Math.floor(ytRemaining() / 100)) })
       } else if (route === 'youtube') {
         if (!ytKey) throw new HttpError(503, 'YouTube is not configured on the server')
         const q = params(url)
@@ -158,6 +199,14 @@ export function createMusicHandler(env = {}) {
           ? 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
           : 'public, max-age=60, s-maxage=600'
         send(200, { source: 'youtube', tracks }, { 'cache-control': cdn, vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
+      } else if (route === 'youtube-playlist') {
+        if (!ytKey) throw new HttpError(503, 'YouTube is not configured on the server')
+        const { id, error } = parsePlaylist(url.searchParams.get('list'))
+        if (!id) throw new HttpError(400, error)
+        const { region } = params(url)
+        const body = await cached(`ytpl|${id}|${region}`, 3600e3, () => playlist(id, region))
+        // Unlisted playlists stay out of the shared CDN copy's reach for long: one hour, then it is read again.
+        send(200, { source: 'youtube', ...body }, { 'cache-control': 'public, max-age=600, s-maxage=3600', vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
       } else {
         throw new HttpError(404, 'Unknown music route')
       }

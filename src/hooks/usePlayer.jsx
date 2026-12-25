@@ -4,6 +4,8 @@ import { load, save } from '../utils/storage.js'
 import SeekBar from '../components/MusicPlayer/SeekBar.jsx'
 import { markBlocked } from '../utils/ytBlocked.js'
 import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
+import { beatFor, clock, wakeBeats } from '../music/beatClock.js'
+import { songMood } from '../wallpapers/suggest.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
   apiTrack, browserPlaybackSupported, connectPlay, loadSpotifySdk, openSpotifyApp, pickConnectDevice, sdkTrack, spotifyNext, spotifyPause,
@@ -141,6 +143,11 @@ export function PlayerProvider({ children }) {
   const [context, setContext] = useState(null)
   const setCtx = (c) => { ctxRef.current = c; setContext(c) }
 
+  // On the Music tab the video sits inside the player instead of floating: { x, y, w, h, fixed } of the space kept
+  // for it (page coordinates, so it scrolls with the page), null = float. Only CSS moves it; the iframe stays put.
+  const [slotAt, setVideoSlot] = useState(null)
+  const slot = slotAt?.away ? null : slotAt // 'away': the player is scrolled off, so the video follows as a small tile
+
   const track = queue[index] || null
   const engine = track?.source === 'spotify' ? 'spotify' : track ? 'youtube' : null
   const engineRef = useRef(null)
@@ -170,6 +177,7 @@ export function PlayerProvider({ children }) {
   const noteTime = (time, duration) => {
     const L = listenRef.current
     if (L) { L.max = Math.max(L.max, time || 0); if (duration) L.duration = duration }
+    clock.sync(time || 0)
     setProgress({ time: time || 0, duration: duration || 0 })
   }
 
@@ -189,10 +197,15 @@ export function PlayerProvider({ children }) {
               return
             }
             setYtIdle(e.data === 2 || e.data === 0)
+            // Buffering (3) holds the beat exactly like a pause does.
+            clock.sync(e.target.getCurrentTime?.() || 0)
+            clock.setRunning(e.data === 1)
+            wakeBeats()
             if (e.data === 1) { userPauseRef.current = false; setPlaying(true) }
             else if (e.data === 2) setPlaying(false)
             else if (e.data === 0) onEndedRef.current()
           },
+          onPlaybackRateChange: (e) => clock.setRate(e.data),
           onError: (e) => {
             if (engineRef.current !== 'youtube') return
             if (listenRef.current) listenRef.current.failed = true
@@ -555,6 +568,37 @@ export function PlayerProvider({ children }) {
 
   // Signed-in listening time (services/tracking.js).
   useEffect(() => { setMusicPlaying(playing) }, [playing])
+  // The beat clock follows the song and its state (YouTube also reports buffering and speed above).
+  const beatTarget = useRef(null)
+  const setBeatTarget = useCallback((t) => { beatTarget.current = t }, [])
+  const refreshBeat = useCallback(() => {
+    const t = queueRef.current[indexRef.current]
+    if (t) clock.song(beatFor(t, songMood(t, beatTarget.current || undefined).bpm)); else clock.song({ bpm: 0 })
+  }, [])
+  useEffect(() => { clock.sync(0); clock.setRate(1); refreshBeat() }, [track?.id, refreshBeat])
+  useEffect(() => { clock.setRunning(playing); wakeBeats() }, [playing])
+
+  // Changing what comes next. The song playing stays where it is.
+  const editQueue = useCallback((fn) => {
+    const q = queueRef.current
+    const cur = q[indexRef.current]
+    const n = fn(q)
+    if (n === q) return
+    const at = n.indexOf(cur)
+    queueRef.current = n
+    indexRef.current = at
+    setQueue(n)
+    setIndex(at)
+  }, [])
+  const moveInQueue = useCallback((from, to) => editQueue((q) => {
+    if (from === to || !q[from] || to < 0 || to >= q.length) return q
+    const n = [...q]
+    const [t] = n.splice(from, 1)
+    n.splice(to, 0, t)
+    return n
+  }), [editQueue])
+  const removeFromQueue = useCallback((i) => editQueue((q) => (i === indexRef.current ? q : q.filter((_, k) => k !== i))), [editQueue])
+  const playNext = useCallback((t) => editQueue((q) => { const i = indexRef.current; const rest = q.filter((x, k) => k === i || x.id !== t.id); const at = rest.indexOf(q[i]) + 1; return [...rest.slice(0, at), t, ...rest.slice(at)] }), [editQueue])
 
   const setVolume = useCallback((v) => {
     setVolumeState(v)
@@ -634,9 +678,9 @@ export function PlayerProvider({ children }) {
     // false while the phone's Spotify app plays and won't take remote volume (its hardware buttons do)
     volumeControl: engine !== 'spotify' || spRef.current.mode !== 'connect' || connectVolume,
     playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, prepareYouTube: ensureYouTube,
-    shuffle, repeat, toggleShuffle, cycleRepeat,
+    shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, setBeatTarget, startAt, setVideoSlot,
     clearSpotifyBlock: () => setSpotifyBlocked(false),
-  }), [track, queue, index, playing, progress, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube, shuffle, repeat, toggleShuffle, cycleRepeat])
+  }), [track, queue, index, playing, progress, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube, shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, setBeatTarget, startAt])
 
   return (
     <PlayerContext.Provider value={value}>
@@ -645,8 +689,9 @@ export function PlayerProvider({ children }) {
           tile (minimized while playing) or a slim bar (minimized while paused). The iframe is never removed or
           moved, which would reload it and stop the song. */}
       <div
-        ref={dockRef} style={{ '--dx': `${dockAt.x}px`, '--dy': `${dockAt.y}px` }}
-        className={`yt-dock glass-strong${isYouTube ? ' show' : ''}${ytMin ? ' min' : ''}${ytMin && ytIdle && !playing ? ' bar' : ''}`}
+        ref={dockRef}
+        style={slot && isYouTube ? { left: slot.x, top: slot.y, width: slot.w, height: slot.h, position: slot.fixed ? 'fixed' : 'absolute' } : { '--dx': `${dockAt.x}px`, '--dy': `${dockAt.y}px` }}
+        className={`yt-dock glass-strong${isYouTube ? ' show' : ''}${slot && isYouTube ? ' in-slot' : ''}${slot && isYouTube ? '' : ytMin || slotAt?.away ? ' min' : ''}${!(slot && isYouTube) && ytMin && ytIdle && !playing ? ' bar' : ''}`}
         aria-hidden={!isYouTube} role="region" aria-label="YouTube player"
         onPointerDown={dockDown} onPointerMove={dockMove} onPointerUp={dockUp} onPointerCancel={dockUp}
       >
