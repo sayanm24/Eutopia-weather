@@ -151,7 +151,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
 }
 const homeCache = new Map()
 
-export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite }) {
+export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite, locationStatus }) {
   const { current, location, tzOffset, hourly, daily } = data
   const today = daily.find((d) => fmt.sameLocalDay(d.dt, Date.now() / 1000, tzOffset))
   const tempValue = fmt.temp(current.temp, units)
@@ -162,13 +162,6 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
         <p className="hero-place">
           {location.isGeo ? <Navigation2 size={15} aria-hidden="true" /> : <MapPin size={15} aria-hidden="true" />}
           <span>{fmt.placeName(location)}</span>
-          {/* #75: a rough network fix is named by city only; say so instead of implying the exact spot. */}
-          {location.isGeo && location.approx && (
-            <span className="hero-approx" title="Your device shared only an approximate location. Turn on precise location for your exact area."
-              style={{ fontSize: '0.75em', opacity: 0.7, fontWeight: 500 }}>
-              approximate{location.accuracy ? ` · ±${Math.max(1, Math.round(location.accuracy / 1000))} km` : ''}
-            </span>
-          )}
           <button
             className={`fav-toggle${isFavourite ? ' on' : ''}`} onClick={onToggleFavourite} aria-pressed={isFavourite}
             aria-label={isFavourite ? 'Remove from favourites' : 'Add to favourites'} title={isFavourite ? 'Remove from favourites' : 'Add to favourites'}
@@ -176,6 +169,7 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
             <Star size={17} fill={isFavourite ? 'currentColor' : 'none'} aria-hidden="true" />
           </button>
         </p>
+        {locationStatus}
         <LocalClock tzOffset={tzOffset} h12={h12} />
 
         <div className="hero-temp" aria-label={`${tempValue} degrees ${units === 'imperial' ? 'Fahrenheit' : 'Celsius'}`}>

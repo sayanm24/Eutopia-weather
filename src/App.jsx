@@ -4,6 +4,7 @@ import { FlaskConical, WifiOff, TriangleAlert, RotateCw, Search, LocateFixed, Lo
 import Atmosphere from './components/WeatherAnimations/Atmosphere.jsx'
 import Navigation, { Logo } from './components/Navigation/Navigation.jsx'
 import LocationSearch from './components/LocationSearch/LocationSearch.jsx'
+import LocationStatus from './components/Location/LocationStatus.jsx'
 import FavouritesBar from './components/LocationSearch/FavouritesBar.jsx'
 import WeatherDashboard, { DashboardSkeleton } from './components/WeatherDashboard/WeatherDashboard.jsx'
 import MusicView, { MiniPlayer } from './components/MusicPlayer/MusicView.jsx'
@@ -21,6 +22,7 @@ import FeaturedFeedback from './components/Feedback/FeaturedFeedback.jsx'
 import FeedbackDialog from './components/Feedback/FeedbackDialog.jsx'
 
 // The 3D weather map (MapLibre GL) is only needed on the map view, so it loads on demand.
+const AdjustMap = lazy(() => import('./components/Location/AdjustMap.jsx'))
 const WeatherMap = lazy(() => import('./components/WeatherMap/WeatherMap.jsx'))
 // The interactive forecast (and its chart library) also loads on demand.
 const ForecastView = lazy(() => import('./components/WeatherDashboard/ForecastView.jsx'))
@@ -60,7 +62,9 @@ export default function App({ initialView = 'home' }) {
   const { settings, sim, setSim } = useSettings()
   const {
     location, setLocation, locate, geo, recents, favourites, isFavourite, toggleFavourite, removeFavourite,
+    pinned, togglePin, adjust, suggestion, acceptSuggestion, dismissSuggestion,
   } = useLocation()
+  const [adjusting, setAdjusting] = useState(false)
   const weather = useWeather(location, settings.refreshMin)
   const { data } = weather
   const [view, setView] = useState(initialView)
@@ -119,6 +123,9 @@ export default function App({ initialView = 'home' }) {
         data={data} live={live} resolved={resolved} simulated={simulated}
         units={settings.units} h12={settings.h12}
         refreshing={weather.refreshing} onRefresh={weather.refresh} onOpenMusic={() => changeView('music')} onOpenForecast={openForecast}
+        locationStatus={(
+          <LocationStatus location={location} geo={geo} pinned={pinned} onRetry={locate} onTogglePin={() => togglePin(data.location)} onAdjust={() => setAdjusting(true)} />
+        )}
         isFavourite={isFavourite(data.location)} onToggleFavourite={() => toggleFavourite(data.location)}
       />
     ))
@@ -170,6 +177,14 @@ export default function App({ initialView = 'home' }) {
               <button className="btn btn-ghost" onClick={() => setSim({ env: null, time: 'day' })}>Return to live</button>
             </div>
           )}
+          {suggestion && (
+            <div className="banner">
+              <LocateFixed size={15} aria-hidden="true" />
+              <span>You seem to be somewhere else now (rough position{suggestion.accuracy ? `, ±${Math.max(1, Math.round(suggestion.accuracy / 1000))} km` : ''}). Show the weather there?</span>
+              <button className="btn btn-ghost" onClick={acceptSuggestion}>Switch</button>
+              <button className="btn btn-ghost" onClick={dismissSuggestion}>Stay here</button>
+            </div>
+          )}
           {!weather.online && (
             <div className="banner">
               <WifiOff size={15} aria-hidden="true" />
@@ -201,6 +216,11 @@ export default function App({ initialView = 'home' }) {
         {view === 'home' && <FeaturedFeedback />}
         {view !== 'map' && <SiteFooter onNavigate={changeView} />}
       </main>
+      {adjusting && location && (
+        <Suspense fallback={null}>
+          <AdjustMap location={location} onClose={() => setAdjusting(false)} onSave={(lat, lon) => { adjust(lat, lon); setAdjusting(false) }} />
+        </Suspense>
+      )}
       <FeedbackDialog city={data?.location?.name || ''} />
 
       {view !== 'music' && view !== 'map' && <MiniPlayer onOpen={() => changeView('music')} />}

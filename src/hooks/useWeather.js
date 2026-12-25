@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchWeather } from '../services/weatherApi.js'
+import { FRESH_MS, metresBetween } from '../services/locationCoordinator.js'
 
 const EMPTY = { data: null, status: 'idle', error: null, refreshing: false }
 
@@ -39,9 +40,14 @@ export function useWeather(location, refreshMin) {
   }, [])
 
   // Initial load / location change
+  // (a small move of the same device, e.g. GPS refining, updates in place instead of blanking the page)
+  const shown = useRef(null)
   useEffect(() => {
     if (!key) { setState(EMPTY); return }
-    run(false)
+    const prev = shown.current
+    const next = locRef.current
+    shown.current = next
+    run(Boolean(prev?.isGeo && next?.isGeo && metresBetween(prev, next) < 3000))
   }, [key, run])
 
   // Periodic refresh
@@ -57,20 +63,25 @@ export function useWeather(location, refreshMin) {
   useEffect(() => {
     const onOnline = () => { setOnline(true); if (locRef.current) run(Boolean(stateRef.current.data)) }
     const onOffline = () => setOnline(false)
+    // Back in front of the user (tab, app switch, back-forward cache): refresh anything over 2 minutes old.
     const onVisible = () => {
       const s = stateRef.current
-      if (document.hidden || !locRef.current || !s.data) return
-      if (Date.now() - s.data.fetchedAt > Math.max(1, refreshMin) * 60000) run(true)
+      if (document.hidden || !locRef.current || s.refreshing || navigator.onLine === false) return
+      if (!s.data ? s.status === 'error' : Date.now() - s.data.fetchedAt > FRESH_MS) run(Boolean(s.data))
     }
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('pageshow', onVisible)
+    window.addEventListener('focus', onVisible)
     return () => {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', onVisible)
+      window.removeEventListener('focus', onVisible)
     }
-  }, [refreshMin, run])
+  }, [run])
 
   const refresh = useCallback(() => run(Boolean(stateRef.current.data)), [run])
   return { ...state, online, refresh }

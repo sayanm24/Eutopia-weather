@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { load, onSaved, save } from '../utils/storage.js'
 import { sameLoc } from '../utils/location.js'
-import { isDesktopWeb, watchBestFix } from '../services/deviceLocation.js'
+import { watchBestFix } from '../services/deviceLocation.js'
+import { decideFix, FRESH_MS, LocationCoordinator } from '../services/locationCoordinator.js'
 import { isNative } from '../native.js'
 
 const GEO_MESSAGES = {
   denied: isNative
-    ? 'Location permission is off for EUTOPIA. Allow it in Settings → Apps → EUTOPIA → Permissions → Location, or search for a place.'
+    ? 'Location permission is off for this app. Allow it in Settings → Apps → EUTOPIA → Permissions → Location, or search for a place.'
     : 'Location permission was denied. Search for a city instead, or allow location access in your browser.',
   off: 'Your phone’s Location is switched off. Turn it on in quick settings, then tap “Use my location”.',
   unavailable: 'Your device could not determine a location. Search for a city instead.',
-  timeout: 'Finding your location took too long. Try again outdoors / near a window, or search for a city.',
+  timeout: 'Finding your location took too long. Try again outdoors or near a window, or search for a city.',
   unsupported: 'This browser does not support location detection. Search for a city instead.',
 }
 // Shown when the best fix we got is still rough (network / IP based, worse than ~2 km).
@@ -18,54 +19,85 @@ const APPROX_MESSAGE = isNative
   ? 'Only an approximate location was shared. For your exact area turn on “Use precise location”: Settings → Apps → EUTOPIA → Permissions → Location.'
   : 'Your device shared only an approximate location, so the city is shown. Turn on Location / GPS (and “Precise location” for your browser) for your exact area.'
 
-const GEO_EVERY = 30 * 60 * 1000 // fresh GPS fix for "My location"
-const OPEN_AGAIN = 30 * 60 * 1000 // away this long → back counts as a new app open (fresh GPS fix)
+const VISIT_GAP = 30 * 60 * 1000 // away this long → coming back is a new visit (a searched city ends)
+const FOLLOW_EVERY = 10 * 60 * 1000 // while the app stays open in front of the user
 
-// ~300 m: a precise fix this far from the last one is a real move worth refetching for.
-const moved = (a, b) => Math.abs(a.lat - b.lat) > 0.003 || Math.abs(a.lon - b.lon) > 0.003
+// A searched city lasts for this visit only: the mark lives in the tab session, not in saved settings.
+const VISIT = 'eutopia.visitCity'
+const visitCity = {
+  get: () => { try { return sessionStorage.getItem(VISIT) === '1' } catch { return false } },
+  set: (on) => { try { if (on) sessionStorage.setItem(VISIT, '1'); else sessionStorage.removeItem(VISIT) } catch { /* private mode */ } },
+}
 
-/**
- * Bug #75: whether an automatic fix may replace the current place.
- * - A rough fix (network / IP: the same city-centre point for everyone, e.g. "Bara Bazar") never replaces a
- *   place the user chose or a precise fix. It may replace an older rough fix, or one saved before #75.
- * - A precise fix replaces anything (bug #56: the device's place wins on app open), unless it's the same spot.
- * - Same spot but the saved fix lacks the accuracy flags (saved before #75) or its approx flag differs:
- *   replace, so naming (city only) and the "approximate" tag follow the new fix.
- */
-const mayReplace = (cur, next) => {
-  if (!cur) return true
-  if (cur.isGeo && next.isGeo && sameLoc(cur, next) &&
-    (cur.accuracy == null || (cur.approx && !next.approx))) return true // legacy record, or rough → precise (never the reverse)
-  if (next.approx) return Boolean(cur.isGeo && cur.approx !== false && !sameLoc(cur, next))
-  if (!cur.isGeo || cur.approx !== false) return true
-  return moved(cur, next)
+/** Place to show the moment the app opens: pinned city → this visit's city → last device position → last place. */
+function firstPlace() {
+  const pinned = load('pinnedPlace', null)
+  if (pinned) return pinned
+  const saved = load('location', null)
+  if (saved && !saved.isGeo && !visitCity.get()) return load('deviceLocation', null) || saved
+  return saved
 }
 
 /**
- * Tracks the active location. On first visit it asks for the user's position
- * (the browser / Android shows its own permission prompt).
+ * Tracks the active location. It follows the device by default; all refreshing goes through one
+ * LocationCoordinator. A searched city lasts for the visit, a pinned city stays until it is unpinned.
  */
 export function useLocation() {
-  const [location, setLocationState] = useState(() => load('location', null))
+  const [location, setLocationState] = useState(firstPlace)
+  const [pinned, setPinned] = useState(() => load('pinnedPlace', null))
   const [recents, setRecents] = useState(() => load('recents', []))
   const [favourites, setFavourites] = useState(() => load('favourites', []))
+  const [phase, setPhase] = useState({ phase: 'idle', at: load('locationAt', 0) })
+  const [suggestion, setSuggestion] = useState(null) // a rough fix far from the place on screen
   // Favourites saved from another device arrive through the account sync.
   useEffect(() => onSaved((key, value, from) => {
     if (key === 'favourites' && from === 'cloud' && Array.isArray(value)) setFavourites(value)
   }), [])
-  const [geo, setGeo] = useState({ status: 'idle', message: null }) // idle | locating | granted | denied | off | unavailable | timeout | unsupported
 
-  const stopWatch = useRef(null)
-  useEffect(() => () => stopWatch.current?.(), [])
-  const watch = useCallback((handlers) => {
-    stopWatch.current?.()
-    stopWatch.current = watchBestFix(handlers)
-  }, [])
+  const cur = useRef(location)
+  cur.current = location
+  const pinnedRef = useRef(pinned)
+  pinnedRef.current = pinned
+  const asked = useRef(false) // the user tapped "Use my location": show whatever comes, even a rough fix
 
-  const setLocation = useCallback((loc) => {
-    stopWatch.current?.() // a place picked by hand wins over a fix still refining
+  const show = useCallback((loc) => {
+    cur.current = loc
     setLocationState(loc)
     save('location', loc)
+    if (loc?.isGeo) save('deviceLocation', loc)
+  }, [])
+  const unpin = () => {
+    if (!pinnedRef.current) return
+    pinnedRef.current = null
+    setPinned(null)
+    save('pinnedPlace', null)
+  }
+
+  const coord = useRef(null)
+  if (!coord.current) {
+    coord.current = new LocationCoordinator({
+      watch: (h) => watchBestFix(h),
+      last: load('locationAt', 0),
+      online: () => navigator.onLine !== false,
+      canRun: () => asked.current || (!pinnedRef.current && !visitCity.get()),
+      onFix: (loc, { final }) => {
+        const verdict = asked.current && !cur.current?.isGeo ? 'replace' : decideFix(cur.current, loc)
+        if (verdict === 'replace') { show(loc); setSuggestion(null) } else if (verdict === 'suggest' && final) setSuggestion(loc)
+        if (final) asked.current = false
+        save('locationAt', Date.now())
+      },
+      onPhase: (p) => { if (p.phase === 'failed') asked.current = false; setPhase(p) },
+    })
+  }
+
+  const setLocation = useCallback((loc) => {
+    coord.current.cancel() // a place picked by hand wins over a fix still refining
+    asked.current = false
+    setSuggestion(null)
+    setPhase((p) => ({ phase: 'idle', at: p.at }))
+    visitCity.set(Boolean(loc && !loc.isGeo))
+    if (!sameLoc(pinnedRef.current, loc)) unpin()
+    show(loc)
     if (loc && !loc.isGeo && loc.name) {
       setRecents((prev) => {
         const next = [loc, ...prev.filter((r) => !sameLoc(r, loc))].slice(0, 6)
@@ -73,18 +105,45 @@ export function useLocation() {
         return next
       })
     }
+  }, [show])
+
+  /** "Use my location" / Retry: the user is waiting, so it runs now whatever the age of the last fix. */
+  const locate = useCallback(() => {
+    visitCity.set(false)
+    unpin()
+    setSuggestion(null)
+    if (!isNative && !('geolocation' in navigator)) { setPhase({ phase: 'failed', reason: 'unsupported' }); return }
+    asked.current = true
+    coord.current.request({ force: true })
   }, [])
 
-  // Applies an automatic fix through the replacement rules. quiet = nobody asked (app open / return):
-  // on a computer (Wi-Fi / IP fix only) that never replaces a searched or favourite place (#75).
-  const applyFix = useCallback((next, quiet = false) => {
-    setLocationState((cur) => {
-      if (quiet && cur && !cur.isGeo && isDesktopWeb()) return cur
-      if (!mayReplace(cur, next)) return cur
-      save('location', next)
-      return next
-    })
-  }, [])
+  /** Keep this city across visits, or go back to following the device. */
+  const togglePin = useCallback((place) => {
+    if (pinnedRef.current) { locate(); return }
+    const keep = { ...place, isGeo: false }
+    coord.current.cancel()
+    pinnedRef.current = keep
+    setPinned(keep)
+    save('pinnedPlace', keep)
+    visitCity.set(false)
+    show(keep)
+  }, [locate, show])
+
+  /** The user dragged the pin on the map to where they really are. */
+  const adjust = useCallback((lat, lon) => {
+    const raw = cur.current
+    coord.current.cancel()
+    visitCity.set(false)
+    show({ lat: +lat.toFixed(5), lon: +lon.toFixed(5), name: null, isGeo: true, accuracy: 25, approx: false, adjusted: raw ? { lat: raw.lat, lon: raw.lon } : { lat, lon } })
+  }, [show])
+
+  const acceptSuggestion = useCallback(() => {
+    if (!suggestion) return
+    visitCity.set(false)
+    show(suggestion)
+    setSuggestion(null)
+  }, [show, suggestion])
+  const dismissSuggestion = useCallback(() => setSuggestion(null), [])
 
   const isFavourite = useCallback((loc) => favourites.some((f) => sameLoc(f, loc)), [favourites])
 
@@ -108,76 +167,49 @@ export function useLocation() {
     })
   }, [])
 
-  // "Use my location" (or first visit with nothing saved): the user is waiting, so show the first fix at
-  // once and move to each more precise one as GPS refines it (up to ~20 s).
-  const locate = useCallback(() => {
-    if (!isNative && !('geolocation' in navigator)) {
-      setGeo({ status: 'unsupported', message: GEO_MESSAGES.unsupported })
-      return
-    }
-    setGeo({ status: 'locating', message: null })
-    let first = true
-    watch({
-      onFix: (next) => {
-        if (first) { first = false; setLocationState(next); save('location', next) } else applyFix(next)
-        if (!next.approx) setGeo({ status: 'granted', message: null })
-      },
-      onDone: (best) => setGeo({ status: 'granted', message: best.approx ? APPROX_MESSAGE : null }),
-      onFail: (kind) => setGeo({ status: kind, message: GEO_MESSAGES[kind] || GEO_MESSAGES.unavailable }),
-    })
-  }, [watch, applyFix])
-
-  // Every app open (bug #56) and every 30 min while following: quiet. The saved place shows meanwhile and
-  // only the best fix of the window is applied, through the replacement rules above.
-  const fixQuietly = useCallback(() => {
-    if (navigator.onLine === false) return
-    if (!isNative && !('geolocation' in navigator)) return
-    watch({
-      onDone: (best) => {
-        applyFix(best, true)
-        setGeo({ status: 'granted', message: best.approx ? APPROX_MESSAGE : null })
-      },
-      onFail: (kind) => { if (kind === 'denied' || kind === 'off') setGeo({ status: kind, message: GEO_MESSAGES[kind] }) },
-    })
-  }, [watch, applyFix])
-
+  // Every way the app can come back to the front. The coordinator keeps them to one refresh.
   useEffect(() => {
-    if (!location) locate()
-    else fixQuietly()
+    const c = coord.current
+    if (!cur.current) { asked.current = true; c.request({ force: true }) } else c.request()
     let hiddenAt = 0
-    const onVis = () => {
-      if (document.visibilityState === 'hidden') hiddenAt = Date.now()
-      else if (hiddenAt && Date.now() - hiddenAt >= OPEN_AGAIN) fixQuietly()
+    const open = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
+      if (hiddenAt && Date.now() - hiddenAt >= VISIT_GAP && !pinnedRef.current && visitCity.get()) {
+        visitCity.set(false) // a new visit: back to following the device
+        const device = load('deviceLocation', null)
+        if (device) show(device)
+      }
+      hiddenAt = 0
+      c.request()
     }
-    document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Following the device ("My location"): a fresh fix every 30 min and when coming back online.
-  // A searched / favourite place is never replaced here.
-  const following = Boolean(location?.isGeo)
-  useEffect(() => {
-    if (!following) return undefined
-    let last = Date.now()
-    const refresh = () => {
-      if (Date.now() - last < GEO_EVERY - 5000 || navigator.onLine === false) return
-      last = Date.now()
-      watch({
-        onDone: (best) => setLocationState((cur) => {
-          if (!cur?.isGeo || !mayReplace(cur, best)) return cur
-          save('location', best)
-          return best
-        }),
-      })
-    }
-    const id = setInterval(refresh, GEO_EVERY)
-    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', open)
+    window.addEventListener('pageshow', open)
+    window.addEventListener('focus', open)
+    window.addEventListener('online', open)
+    const id = setInterval(() => { if (document.visibilityState === 'visible') c.request() }, FOLLOW_EVERY)
     return () => {
+      c.cancel()
       clearInterval(id)
-      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', open)
+      window.removeEventListener('pageshow', open)
+      window.removeEventListener('focus', open)
+      window.removeEventListener('online', open)
     }
-  }, [following, watch])
+  }, [show])
 
-  return { location, setLocation, locate, geo, recents, favourites, isFavourite, toggleFavourite, removeFavourite }
+  // What the rest of the app reads: status + a sentence the user can act on.
+  const geo = {
+    status: phase.phase === 'updating' ? 'locating' : phase.phase === 'failed' ? phase.reason : phase.phase === 'done' ? 'granted' : 'idle',
+    message: phase.phase === 'failed' ? GEO_MESSAGES[phase.reason] || GEO_MESSAGES.unavailable
+      : phase.phase === 'done' && location?.isGeo && location.approx ? APPROX_MESSAGE : null,
+    phase: phase.phase,
+    retrying: Boolean(phase.retrying),
+    at: phase.at || 0,
+    fresh: Date.now() - (phase.at || 0) < FRESH_MS,
+  }
+
+  return {
+    location, setLocation, locate, geo, recents, favourites, isFavourite, toggleFavourite, removeFavourite,
+    pinned, togglePin, adjust, suggestion, acceptSuggestion, dismissSuggestion,
+  }
 }

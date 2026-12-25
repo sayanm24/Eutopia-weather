@@ -1,0 +1,26 @@
+/* SkyHaze: styles added with the SkyHaze update (location status, sheets, cards, wallpapers, music scene). */
+
+/* ───────── Location status ───────── */
+.loc-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; font-size: 13px; color: var(--text-2); min-height: 24px; }
+.loc-state { display: inline-flex; align-items: center; gap: 5px; }
+.loc-state.is-bad { color: #ffd7a8; }
+.loc-link { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 2px; color: var(--text); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; position: relative; }
+.loc-link::after { content: ''; position: absolute; inset: -6px -4px; } /* 44 px touch target */
+.loc-help { flex-basis: 100%; max-width: 46ch; font-size: 13px; color: var(--text-2); }
+
+/* ───────── Sheets (dialogs that rise from the bottom on phones) ───────── */
+.sheet-back { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(3, 7, 18, 0.62); }
+.sheet { width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow: auto; border-radius: 24px; background: rgb(var(--glass-rgb)); border: 1px solid var(--line); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.7); animation: sheet-in 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.sheet > header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px 20px; }
+.sheet > header h2 { font: 600 18px/1.3 var(--display); }
+.sheet > footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 20px; }
+.sheet > footer p { color: var(--text-2); font-size: 14px; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(28px); } }
+.adjust-map { position: relative; height: min(56dvh, 460px); background: #dfe6e9; }
+.adjust-map > div:first-child { position: absolute; inset: 0; }
+.adjust-pin { position: absolute; left: 50%; top: 50%; width: 34px; margin: -45px 0 0 -17px; pointer-events: none; filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.35)); }
+.adjust-err { position: absolute; inset: 0; display: grid; place-items: center; color: #17202a; padding: 20px; text-align: center; }
+@media (max-width: 600px) {
+  .sheet-back { padding: 0; place-items: end center; }
+  .sheet { border-radius: 24px 24px 0 0; max-height: 94dvh; padding-bottom: env(safe-area-inset-bottom); }
+}
