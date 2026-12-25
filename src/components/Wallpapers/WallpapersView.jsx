@@ -16,6 +16,7 @@ import { autoSky, festivalRecipe, forYou, momentOf, songRecipe } from '../../wal
 import { isLikedWall, learn, prefs as prefStore, removeWall, saveWall, toggleLikeWall, usePrefs, useWalls } from '../../wallpapers/store.js'
 import { wallName } from '../../wallpapers/wall.js'
 import { listProjects } from '../../wallpapers/photo.js'
+import { useFestival, useWallContext } from './wallContext.js'
 import WallCard, { WallThumb } from './WallCard.jsx'
 import Preview from './Preview.jsx'
 import Chooser from './Chooser.jsx'
@@ -61,25 +62,7 @@ function Feature({ icon: Icon, title, text, recipe, onClick, busy, action }) {
   )
 }
 
-/** Everything a wallpaper needs to know about the sky over this city, renewed every 15 minutes. */
-export function useWallContext({ data, env, location, aqi }) {
-  const [tick, setTick] = useState(() => Math.floor(Date.now() / 900e3))
-  useEffect(() => { const id = setInterval(() => setTick(Math.floor(Date.now() / 900e3)), 30e3); return () => clearInterval(id) }, [])
-  const live = Boolean(data)
-  return useMemo(() => ({
-    sec: tick * 900 + 450, lat: data?.location.lat ?? location?.lat ?? 22.57, lon: data?.location.lon ?? location?.lon ?? 88.36, tz: data?.tzOffset ?? 19800,
-    place: data?.location.name || '', env: env || 'partly-cloudy', current: data?.current || null, aqi: aqi ?? null, live, country: data?.location.country,
-  // Live numbers move a little all the time: only a new quarter hour, place or kind of sky redraws the pictures.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [tick, data?.location.lat, data?.location.lon, data?.location.name, env, live])
-}
-
-export function useFestival(ctx) {
-  return useMemo(() => {
-    const local = new Date((ctx.sec + ctx.tz) * 1000)
-    return festivalsOn(local, { languages: cleanLangs(load('musicLangs', [])) || [] }).find((f) => FESTIVE_IDS.includes(f.id)) || null
-  }, [ctx])
-}
+export { useFestival, useWallContext }
 
 export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
   const [tab, setTab] = useState('foryou')
@@ -101,7 +84,7 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
 
   // Guests, and anyone who hasn't seen it yet, meet the form the first time they open Wallpapers.
   useEffect(() => { if (!prefStore.get().done) setForm(true) }, [])
-  useEffect(() => { if (focus === 'form') { setForm(true); onFocusDone?.() } }, [focus, onFocusDone])
+  useEffect(() => { if (focus?.recipe) { setOpen({ recipe: focus.recipe }); onFocusDone?.() } else if (focus === 'form') { setForm(true); onFocusDone?.() } }, [focus, onFocusDone])
   useEffect(() => { if (!msg) return undefined; const t = setTimeout(() => setMsg(''), 5000); return () => clearTimeout(t) }, [msg])
 
   // The list keeps still while you like things in it; it learns from them the next time it is made.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { MapPin, Navigation2, RefreshCw, ArrowRight, FlaskConical, Star, Headphones, Loader2 } from 'lucide-react'
 import { buildMusicProfile } from '../../engines/musicMood.js'
@@ -10,11 +10,16 @@ import { load } from '../../utils/storage.js'
 import { useMusicService } from '../../hooks/useMusicService.js'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
 import { TrackList } from '../MusicPlayer/MusicView.jsx'
-import Metrics from '../WeatherCards/Metrics.jsx'
 import HourlyForecast from '../HourlyForecast/HourlyForecast.jsx'
 import WeeklyForecast from '../WeeklyForecast/WeeklyForecast.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
+import Notices from './Notices.jsx'
+import { notices, usefulLine } from '../../engines/dailyLife.js'
+import { classifyForecast } from '../../engines/weatherClassifier.js'
 import * as fmt from '../../utils/format.js'
+
+const CardBoard = lazy(() => import('../Cards/CardBoard.jsx'))
+const MomentWall = lazy(() => import('../Wallpapers/MomentWall.jsx'))
 
 function LocalClock({ tzOffset, h12 }) {
   const [now, setNow] = useState(() => Date.now())
@@ -31,6 +36,9 @@ function LocalClock({ tzOffset, h12 }) {
   )
 }
 
+/** Panes in the shape of the cards that are coming. */
+const BoardSkeleton = () => <div className="wc-board wc-wait" aria-hidden="true">{['w', 's', 's', 'w', 's', 's', 's', 's'].map((s, i) => <div key={i} className={`wc size-${s}`}><div className="wc-pane" /></div>)}</div>
+
 export function DashboardSkeleton() {
   return (
     <div className="view home" aria-busy="true" aria-label="Loading weather">
@@ -39,9 +47,7 @@ export function DashboardSkeleton() {
         <div className="skeleton sk-temp" />
         <div className="skeleton sk-line" style={{ width: 280 }} />
       </div>
-      <div className="skeleton sk-panel" style={{ height: 92 }} />
-      <div className="skeleton sk-panel" style={{ height: 168 }} />
-      <div className="skeleton sk-panel" style={{ height: 300 }} />
+      <BoardSkeleton />
     </div>
   )
 }
@@ -151,10 +157,16 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
 }
 const homeCache = new Map()
 
-export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite, locationStatus }) {
+export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite, locationStatus, aq, sky, onOpenWalls }) {
   const { current, location, tzOffset, hourly, daily } = data
   const today = daily.find((d) => fmt.sameLocalDay(d.dt, Date.now() / 1000, tzOffset))
   const tempValue = fmt.temp(current.temp, units)
+  const { line, list } = useMemo(() => {
+    const now = Math.floor(Date.now() / 1000)
+    const d = { current: { ...current, env: live.baseEnv }, hourly: hourly.map((h) => ({ ...h, env: classifyForecast(h).env })) }
+    const aqi = aq?.now?.usAqi ?? null
+    return { line: usefulLine(d, now, { aqi, t: (s) => fmt.time(s, tzOffset, h12), sunset: today?.sunset, isNight: live.isNight }), list: notices(d, now, { aqi }) }
+  }, [current, hourly, live, aq, tzOffset, h12, today])
 
   return (
     <div className="view home">
@@ -195,6 +207,7 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
           Feels like {fmt.tempText(current.feelsLike, units)}
           {today && <> <i>·</i> High {fmt.tempText(today.max, units)} <i>·</i> Low {fmt.tempText(today.min, units)}</>}
         </p>
+        <p className="hero-line">{line}</p>
         {simulated && (
           <p className="sim-chip">
             <FlaskConical size={13} aria-hidden="true" />
@@ -203,7 +216,11 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
         )}
       </section>
 
-      <Metrics current={current} units={units} onOpen={onOpenForecast} />
+      <Notices list={list} time={(s) => fmt.time(s, tzOffset, h12)} />
+      <Suspense fallback={<div className="moment is-wait" />}><MomentWall data={data} env={live.baseEnv} aqi={aq?.now?.usAqi} onOpen={onOpenWalls} /></Suspense>
+      <Suspense fallback={<BoardSkeleton />}>
+        <CardBoard data={data} aq={aq} isNight={live.isNight} units={units} h12={h12} sky={sky} onForecast={onOpenForecast} />
+      </Suspense>
       <HourlyForecast hourly={hourly} nowTemp={current?.temp} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
 
       <div className="split">

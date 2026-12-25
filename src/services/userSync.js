@@ -9,10 +9,10 @@
 import { clearAll, load, onSaved, save } from '../utils/storage.js'
 import { likedSongs, mergeLikes, mergeTaste, resetTaste, tasteForSync } from '../utils/musicTaste.js'
 
-const KEYS = ['settings', 'favourites', 'musicLangs', 'musicService', 'wallPrefs', 'walls']
+const KEYS = ['settings', 'favourites', 'musicLangs', 'musicService', 'wallPrefs', 'walls', 'homeCards']
 // Fields added after the first release. If the published rules don't list them yet, the newest are left out first and
 // everything else keeps syncing.
-const NEWER = [['wallPrefs', 'walls'], ['taste']]
+const NEWER = [['homeCards'], ['wallPrefs', 'walls'], ['taste']]
 const DELAY = 1500
 
 const providerOf = (u) => (u.providerData.some((p) => p.providerId === 'google.com') ? 'google' : 'password')

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   SlidersHorizontal, MonitorSmartphone, Volume2, Clapperboard, ShieldCheck, Info, UserRound,
-  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw, Save, Check,
+  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw, Save, Check, Image as ImageIcon,
 } from 'lucide-react'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { ENVIRONMENTS, THEMES } from '../../engines/weatherThemeEngine.js'
 import { playThunder, unlockThunder } from '../../audio/thunder.js'
 import { clearAll } from '../../utils/storage.js'
+import { LEVELS, LEVEL_INFO } from '../../sky/quality.js'
+import { prefs as wallStore, usePrefs } from '../../wallpapers/store.js'
 import { openFeedback } from '../Feedback/FeedbackDialog.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { placeName } from '../../utils/format.js'
@@ -16,6 +18,7 @@ import AccountSettings from '../Account/AccountSettings.jsx'
 const SECTIONS = [
   { id: 'set-general', label: 'General', icon: SlidersHorizontal },
   { id: 'set-display', label: 'Display & motion', icon: MonitorSmartphone },
+  { id: 'set-walls', label: 'Wallpapers', icon: ImageIcon },
   { id: 'set-sound', label: 'Sound', icon: Volume2 },
   { id: 'set-preview', label: 'Scene preview', icon: Clapperboard },
   { id: 'set-account', label: 'Account', icon: UserRound },
@@ -141,8 +144,9 @@ function useActiveSection(navRef) {
   return [active, select]
 }
 
-export default function SettingsView({ data, liveLabel, location, geo, onLocate, onSearch }) {
-  const { settings, update, sim, setSim, prefersReduced } = useSettings()
+export default function SettingsView({ data, liveLabel, location, geo, onLocate, onSearch, onWallChoices }) {
+  const { settings, update, sim, setSim, prefersReduced, level } = useSettings()
+  const wallPrefs = usePrefs()
   const navRef = useRef(null)
   const [active, go] = useActiveSection(navRef)
   const [confirmClear, setConfirmClear] = useState(false)
@@ -207,14 +211,34 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
           </Section>
 
           <Section id="set-display" icon={MonitorSmartphone} title="Display & motion" desc="Balance visual richness against battery and comfort.">
-            <Row title="Animation quality" hint="Auto uses lighter effects on phones and tablets.">
+            <Row title="Animation quality" hint={settings.quality === 'auto' ? `${LEVEL_INFO.auto[1]}. Now: ${LEVEL_INFO[level][0]}.` : `${LEVEL_INFO[settings.quality]?.[1]}.`}>
               <Segmented label="Animation quality" value={settings.quality} onChange={(quality) => update({ quality })}
-                options={[{ value: 'auto', label: 'Auto' }, { value: 'low', label: 'Battery saver' }, { value: 'high', label: 'High' }]} />
+                options={['auto', ...LEVELS].map((value) => ({ value, label: LEVEL_INFO[value][0] }))} />
+            </Row>
+            <Row title="Tilt" hint="The sky shifts a little as you tilt your phone. Off until you turn it on.">
+              <Switch on={settings.tilt} label="Tilt" onChange={async () => {
+                // iPhones ask once before a page may read the motion sensor.
+                const ask = window.DeviceOrientationEvent?.requestPermission
+                if (!settings.tilt && ask && (await ask().catch(() => 'denied')) !== 'granted') return
+                update({ tilt: !settings.tilt })
+              }} />
+            </Row>
+            <Row title="Move with the music" hint="Sky, wallpapers and the player pulse gently with the song.">
+              <Switch on={settings.pulse} label="Move with the music" onChange={() => update({ pulse: !settings.pulse })} />
             </Row>
             <Row title="Reduce motion" hint={prefersReduced ? 'On because your device asks for reduced motion.' : 'Pauses rain, snow, drifting clouds and lightning.'}>
               <Switch on={reduced} disabled={prefersReduced} label="Reduce motion"
                 onChange={() => update({ motion: settings.motion === 'reduced' ? 'auto' : 'reduced' })} />
             </Row>
+          </Section>
+
+          <Section id="set-walls" icon={ImageIcon} title="Wallpapers" desc="What the Wallpapers tab makes for you.">
+            <Row title="Your choices" hint="Styles, moods, colours, places and screen size.">
+              <button className="btn btn-ghost" onClick={onWallChoices}>Change choices</button>
+            </Row>
+            {[['weather', 'Follow the weather'], ['time', 'Follow the time of day'], ['music', 'Follow your music'], ['festival', 'Festival wallpapers']].map(([k, title]) => (
+              <Row key={k} title={title}><Switch on={Boolean(wallPrefs.follow?.[k])} label={title} onChange={() => wallStore.set({ ...wallPrefs, follow: { ...wallPrefs.follow, [k]: !wallPrefs.follow?.[k] } })} /></Row>
+            ))}
           </Section>
 
           <Section id="set-sound" icon={Volume2} title="Sound" desc="Ambient audio that follows the weather.">

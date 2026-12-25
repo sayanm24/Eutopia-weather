@@ -25,7 +25,7 @@ service cloud.firestore {
         && (resource == null || !('deletedAt' in resource.data))
         && request.resource.data.keys().hasOnly([
           'settings', 'favourites', 'musicLangs', 'musicService', 'liked', 'taste', 'updatedAt',
-          'wallPrefs', 'walls',
+          'wallPrefs', 'walls', 'homeCards',
           'email', 'name', 'provider', 'createdAt', 'lastSeen', 'termsVersion', 'acceptedTermsAt', 'ageConfirmedAt',
           'deletedAt'
         ]);

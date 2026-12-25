@@ -132,6 +132,7 @@ export default function App({ initialView = 'home' }) {
         data={data} live={live} resolved={resolved} simulated={simulated}
         units={settings.units} h12={settings.h12}
         refreshing={weather.refreshing} onRefresh={weather.refresh} onOpenMusic={() => changeView('music')} onOpenForecast={openForecast}
+        aq={aq} sky={skyNow} onOpenWalls={(pick) => { changeView('wallpapers'); setWallFocus({ recipe: pick.recipe }) }}
         locationStatus={(
           <LocationStatus location={location} geo={geo} pinned={pinned} onRetry={locate} onTogglePin={() => togglePin(data.location)} onAdjust={() => setAdjusting(true)} />
         )}
