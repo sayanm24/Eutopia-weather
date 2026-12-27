@@ -8,6 +8,7 @@ import { beatFor, clock, wakeBeats } from '../music/beatClock.js'
 import { loadTune, onTune, tuneOf } from '../music/songTune.js'
 import { autoBeat, lookUp, onAutoBeat } from '../music/autoBeat.js'
 import { MODES } from '../music/modes.js'
+import { desiTempo } from '../music/taal.js'
 import { learnMode, onSongMode, songMode } from '../music/songMode.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
@@ -577,7 +578,7 @@ export function PlayerProvider({ children }) {
   // The beat clock follows the song and its state (YouTube also reports buffering and speed above).
   const refreshBeat = useCallback(() => {
     const t = queueRef.current[indexRef.current]
-    if (t) clock.song(beatFor(t, MODES[songMode(t).id].bpm, autoBeat(t), tuneOf(t))); else clock.song({ bpm: 0 })
+    if (t) clock.song(beatFor(t, desiTempo(t, songMode(t).id) || MODES[songMode(t).id].bpm, autoBeat(t), tuneOf(t))); else clock.song({ bpm: 0 })
   }, [])
   useEffect(() => { clock.sync(0); clock.setRate(1); refreshBeat() }, [track?.id, refreshBeat])
   useEffect(() => { clock.setRunning(playing); wakeBeats() }, [playing])

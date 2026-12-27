@@ -1,6 +1,6 @@
 // The player as a show: water fills the stage, the song and its controls wait in a calm band below and step back while
 // you watch. YouTube's own video always stays in full view beside the water, as its terms ask.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Droplets, Ellipsis, ExternalLink, ListMusic, ListOrdered, Maximize2, Minimize2, Square, Volume2 } from 'lucide-react'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
 import { useSettings } from '../../hooks/useSettings.jsx'
@@ -11,6 +11,7 @@ import { clock } from '../../music/beatClock.js'
 import { MODES } from '../../music/modes.js'
 import { chooseMode, onSongMode, songMode } from '../../music/songMode.js'
 import { onTune, tuneOf } from '../../music/songTune.js'
+import { taalOf } from '../../music/taal.js'
 import WaterShow from '../../water/WaterShow.jsx'
 import { autoScene, SCENE_INFO } from '../../water/song.js'
 import { seedOf } from './seed.js'
@@ -46,6 +47,7 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
   const yt = track?.source === 'youtube'
   useVideoSlot(art, yt, full)
   const real = track && !track.placeholder ? track : null
+  const taal = useMemo(() => taalOf(real, mode.id), [real, mode.id]) // Indian songs move in their own rhythm cycle
   const scene = pick !== 'auto' ? pick : track ? autoScene(mode.id, env) : 'grand'
 
   const step = useCallback((d) => setPick((p) => {
@@ -65,7 +67,7 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
 
   const body = (
     <section className={`ws${full ? ' is-full' : ''}${track ? '' : ' is-idle'}${away ? ' is-away' : ''}${yt ? ' is-yt' : ''}`} aria-label="Now playing" onPointerMove={stay} onPointerDown={stay} onKeyDown={stay} onFocus={stay}>
-      <WaterShow scene={scene} mode={mode.id} seed={seedOf(track)} level={level} auto={settings.quality === 'auto'} calm={reducedMotion || !settings.pulse} playing={playing} duration={progress.duration} tune={tune} sky={sky} onScene={step} />
+      <WaterShow scene={scene} mode={mode.id} seed={seedOf(track)} level={level} auto={settings.quality === 'auto'} calm={reducedMotion || !settings.pulse} playing={playing} duration={progress.duration} tune={tune} taal={taal} sky={sky} onScene={step} />
       <div className="ws-top">
         <div className="ws-scene">
           <button className="icon-btn" onClick={() => step(-1)} aria-label="Previous water scene"><ChevronLeft size={20} aria-hidden="true" /></button>

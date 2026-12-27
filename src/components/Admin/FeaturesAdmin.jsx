@@ -4,6 +4,7 @@ import { Eye, Loader2 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { useFeatures } from '../../hooks/useFeatures.jsx'
 import { cleanFeatures, FEATURES, featureHistory, LEVEL_LABEL, LEVELS, loadFeatures, setFeature } from '../../services/features.js'
+import { site } from '../../version.js'
 import { navigate } from '../../utils/route.jsx'
 import { fmtDateTime } from './adminData.js'
 
@@ -23,7 +24,9 @@ export default function FeaturesAdmin({ firebase }) {
     try {
       const f = await firebase()
       const now = cleanFeatures(await loadFeatures(f)) // the other admin may have changed something meanwhile
-      setStates(await setFeature(f, now, feature, to, user))
+      const next = await setFeature(f, now, feature, to, user)
+      site.level = next.newSite // leaving the admin panel opens the right version
+      setStates(next)
       await read()
     } catch (e) { why(e) } finally { setBusy(null) }
   }
@@ -38,7 +41,7 @@ export default function FeaturesAdmin({ firebase }) {
             const l = last(k)
             return (
               <li key={k}>
-                <div><h3>{f.label}</h3><p>{f.hint}</p><small>{l ? `Changed to ${LEVEL_LABEL[l.to]} by ${l.name}, ${fmtDateTime(l.at)}` : 'Not changed yet'}</small></div>
+                <div><h3>{f.label}</h3><p>{f.hint}</p>{k === 'wallpapers' && states.newSite === 'off' && <p><strong>No effect while New SkyHaze is off.</strong></p>}<small>{l ? `Changed to ${LEVEL_LABEL[l.to]} by ${l.name}, ${fmtDateTime(l.at)}` : 'Not changed yet'}</small></div>
                 <div className="segmented" role="radiogroup" aria-label={f.label}>
                   {LEVELS.map((v) => (
                     <button key={v} role="radio" aria-checked={states[k] === v} className={states[k] === v ? 'active' : ''} disabled={Boolean(busy)}
@@ -61,7 +64,7 @@ export default function FeaturesAdmin({ firebase }) {
       </section>
       <section className="panel glass adm-panel">
         <header className="panel-head"><h2>View as normal user</h2></header>
-        <p>See the site exactly as people without admin rights do. You stay signed in; a bar at the top brings you back.</p>
+        <p>See the site exactly as people without admin rights do. You stay signed in; a button brings you back.</p>
         <button className="btn btn-accent" onClick={() => { viewAsUser(true); navigate('/') }}><Eye size={15} aria-hidden="true" /> View as normal user</button>
       </section>
       <section className="panel glass adm-panel">

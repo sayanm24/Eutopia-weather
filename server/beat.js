@@ -47,13 +47,23 @@ export async function artistTags(artist, get = fetch) {
   return a?.score >= 95 ? (a.tags || []).filter((t) => t.count > 0).sort((x, y) => y.count - x.count).slice(0, 8).map((t) => String(t.name).slice(0, 40)) : []
 }
 
+/** Deezer's open catalogue knows the tempo of many songs AcousticBrainz never saw, Hindi ones above all. Tempo only, no moments. */
+async function tempoOnly(title, artist, dur, get) {
+  const words = (s) => new Set(String(s).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
+  const want = words(title); if (!want.size) return null
+  const d = await read(`https://api.deezer.com/search?limit=5&q=${encodeURIComponent(`${title} ${artist}`.slice(0, 120))}`, get, 1).catch(() => null)
+  const fits = (d?.data || []).filter((t) => { const h = words(t.title); return [...want].filter((w) => h.has(w)).length / want.size >= 0.6 && (!dur || !t.duration || Math.abs(t.duration - dur) < 25) })
+  for (const t of fits.slice(0, 2)) { const x = await read(`https://api.deezer.com/track/${Number(t.id)}`, get, 1).catch(() => null); if (x?.bpm > 50 && x.bpm < 220) return { bpm: Math.round(x.bpm * 10) / 10, exact: false, beats: null, mood: null } }
+  return null
+}
+
 /** { bpm, exact, beats, mood } or null when nobody has analysed this song. beats: seconds, only when the cut matches. */
 export async function findBeat({ title, artist, dur }, get = fetch) {
   if (!artist) return null // a title alone finds too many other songs
   const ids = (await recordings(title, artist, get)).join(';')
-  if (!ids) return null
+  if (!ids) return tempoOnly(title, artist, dur, get)
   const best = pick(await read(`${AB}/low-level?recording_ids=${ids}&features=rhythm.bpm;metadata.audio_properties.length`, get), dur)
-  if (!best) return null
+  if (!best) return tempoOnly(title, artist, dur, get)
   const [full, high] = await Promise.all([
     best.exact ? read(`${AB}/${best.id}/low-level?n=${best.n}`, get).catch(() => null) : null,
     read(`${AB}/high-level?recording_ids=${best.id}`, get).catch(() => null),

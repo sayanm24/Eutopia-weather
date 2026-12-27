@@ -3,6 +3,7 @@ import { firebaseEnabled } from '../services/firebase.js'
 import { allowed, cleanFeatures, loadFeatures } from '../services/features.js'
 import { useAuth } from './useAuth.jsx'
 
+// Anything without a switch of its own comes with New SkyHaze (version.js).
 // can('wallpapers') → may this person use it? False until the admin check has passed, so nothing hidden ever flashes up.
 // "View as normal user" lets an admin see the site as everyone else does, until they leave it or close the tab.
 const Context = createContext(null)
@@ -27,7 +28,7 @@ export function FeaturesProvider({ children }) {
   }, [])
   const value = useMemo(() => {
     const isAdmin = (real || DEV_ADMIN) && !asUser
-    return { states, setStates, isAdmin, realAdmin: real || DEV_ADMIN, asUser: (real || DEV_ADMIN) && asUser, viewAsUser, can: (name) => allowed(states[name], isAdmin) }
+    return { states, setStates, isAdmin, realAdmin: real || DEV_ADMIN, asUser: (real || DEV_ADMIN) && asUser, viewAsUser, can: (name) => { const key = name === 'wallQuestions' ? 'wallpapers' : name; return !(key in states) || allowed(states[key], isAdmin) } }
   }, [states, real, asUser, viewAsUser])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }

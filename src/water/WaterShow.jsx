@@ -13,12 +13,12 @@ function startLevel(level, auto) {
   return h && Date.now() - h.at < WEEK && order.indexOf(h.level) < order.indexOf(level) ? h.level : level
 }
 
-export default function WaterShow({ scene, mode, seed, level, auto = true, calm = false, playing, duration, tune, sky, onScene }) {
+export default function WaterShow({ scene, mode, seed, level, auto = true, calm = false, playing, duration, tune, taal, sky, onScene }) {
   const box = useRef(null)
   const [now, setNow] = useState(() => startLevel(level, auto))
   const [round, setRound] = useState(0) // a new engine after a lost graphics context
   const live = useRef({})
-  live.current = { scene, mode, seed, calm, playing, duration, tune, sky, onScene }
+  live.current = { scene, mode, seed, calm, playing, duration, tune, taal, sky, onScene }
   const eng = useRef(null)
   useEffect(() => { setNow(startLevel(level, auto)) }, [level, auto])
 
@@ -37,7 +37,7 @@ export default function WaterShow({ scene, mode, seed, level, auto = true, calm 
       held = ms
       const dt = last ? Math.min(0.25, (ms - last) / 1000) : 1 / 60; last = ms
       const L = live.current
-      song.read(L.mode, L.duration, L.tune, L.playing && !L.calm)
+      song.read(L.mode, L.duration, L.tune, L.playing && !L.calm, L.taal)
       if (e.scene !== L.scene) { e.setScene(L.scene); n = 0; sum = 0; idle = ms }
       if (e.songKey !== `${L.mode}|${L.seed}`) { e.songKey = `${L.mode}|${L.seed}`; e.setSong({ mode: L.mode, seed: L.seed }) }
       if (e.skyKey !== L.sky) { e.skyKey = L.sky; const s = poolSky(L.sky); if (s) { e.sky = s; e.wind[0] = s.wind; e.windy = s.windy } }

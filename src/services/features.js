@@ -3,10 +3,8 @@
 export const LEVELS = ['off', 'admins', 'all']
 export const LEVEL_LABEL = { off: 'Off', admins: 'Admins only', all: 'Everyone' }
 export const FEATURES = {
-  wallpapers: { label: 'Wallpapers', hint: 'The Wallpapers tab and the wallpaper on Home.', start: 'admins' },
-  wallQuestions: { label: 'Wallpaper questions', hint: 'The choices asked once after sign-in. Needs Wallpapers.', start: 'off' },
-  waterShow: { label: 'Water music show', hint: 'Off, or not allowed: people keep the earlier music screen.', start: 'admins' },
-  notifications: { label: 'Notifications', hint: 'Rain, storm, heat, air and morning alerts.', start: 'all' },
+  newSite: { label: 'New SkyHaze', hint: 'The whole update except wallpapers: design, music show, YouTube music, graphics and notifications. Without it, people get the old site.', start: 'admins' },
+  wallpapers: { label: 'Wallpapers', hint: 'The Wallpapers page, its questions, and the wallpaper on Home. Part of New SkyHaze only.', start: 'admins' },
 }
 export const START = Object.fromEntries(Object.entries(FEATURES).map(([k, f]) => [k, f.start]))
 

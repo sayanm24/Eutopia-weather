@@ -52,13 +52,13 @@ test('missed searches: count up by one, no identity, admins read', async () => {
   await assertFails(getDoc(doc(me, 'searchMisses/abc123'))); await assertSucceeds(getDoc(doc(admin, 'searchMisses/abc123')))
   await assertFails(setDoc(doc(me, 'searchMisses/zzz999'), { q: 'x'.repeat(80), lang: 'hi', source: 'youtube', n: 1 }))
 })
-const openTo = (db, by, states, log = {}) => { const b = writeBatch(db); const l = doc(collection(db, 'featureLog')); if (log) b.set(l, { by, name: 'Boss', feature: 'wallpapers', from: 'admins', to: 'all', at: serverTimestamp(), ...log }); b.set(doc(db, 'siteConfig/features'), { wallpapers: 'admins', wallQuestions: 'off', waterShow: 'admins', notifications: 'all', change: l.id, updatedAt: serverTimestamp(), ...states }); return b.commit() }
+const openTo = (db, by, states, log = {}) => { const b = writeBatch(db); const l = doc(collection(db, 'featureLog')); if (log) b.set(l, { by, name: 'Boss', feature: 'wallpapers', from: 'admins', to: 'all', at: serverTimestamp(), ...log }); b.set(doc(db, 'siteConfig/features'), { newSite: 'admins', wallpapers: 'admins', change: l.id, updatedAt: serverTimestamp(), ...states }); return b.commit() }
 test('feature control: everyone reads, admins change it together with its history line', async () => {
   await assertSucceeds(getDoc(doc(nobody, 'siteConfig/features')))
-  await assertSucceeds(openTo(admin, 'boss', { waterShow: 'all' }))
+  await assertSucceeds(openTo(admin, 'boss', { newSite: 'all' }, { feature: 'newSite' }))
   await assertFails(openTo(me, 'me', { wallpapers: 'all' })); await assertFails(openTo(nobody, 'me', {}))
   await assertFails(openTo(admin, 'boss', {}, null)); await assertFails(openTo(admin, 'me', {}))
-  for (const bad of [{ wallpapers: 'maybe' }, { extra: 1 }, { updatedAt: new Date(0) }]) await assertFails(openTo(admin, 'boss', bad))
+  for (const bad of [{ wallpapers: 'maybe' }, { newSite: 'yes' }, { waterShow: 'all' }, { updatedAt: new Date(0) }]) await assertFails(openTo(admin, 'boss', bad))
   await assertSucceeds(getDocs(collection(admin, 'featureLog'))); await assertFails(getDocs(collection(me, 'featureLog'))); await assertFails(getDocs(collection(nobody, 'featureLog')))
   const { docs } = await getDocs(collection(admin, 'featureLog')); await assertFails(deleteDoc(docs[0].ref)); await assertFails(updateDoc(docs[0].ref, { to: 'off' }))
 })

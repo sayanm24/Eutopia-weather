@@ -11,6 +11,7 @@ export default function LiteWater({ scene, mode, playing }) {
   const show = useRef(null); const pool = useRef(null); const top = useRef(null)
   const [ok, setOk] = useState(false)
   const tone = TONE[mode] || 'cool'
+  const still = scene === 'ink' ? `calm-${tone}` : `calm-${scene}` // the same place at rest: no rain, no jets, the fall running thin
   // The show keeps moving after the music stops until the calm pool has taken over: never a frozen picture.
   useEffect(() => {
     const v = show.current; let off = 0
@@ -54,11 +55,11 @@ export default function LiteWater({ scene, mode, playing }) {
     return () => { cancelAnimationFrame(raf); beat(); host.removeEventListener('pointerdown', poke); ro.disconnect() }
   }, [mode, scene, playing])
 
-  const film = (n) => ({ src: `/water/${n}-${tone}.mp4`, muted: true, loop: true, playsInline: true, preload: 'auto', disablePictureInPicture: true, tabIndex: -1, 'aria-hidden': true })
+  const film = (n) => ({ src: `/water/${n}.mp4`, muted: true, loop: true, playsInline: true, preload: 'auto', disablePictureInPicture: true, tabIndex: -1, 'aria-hidden': true })
   return (
     <div className="ws-lite">
-      <video key={`calm-${tone}`} ref={pool} {...film('calm')} />
-      <video key={`${scene}-${tone}`} ref={show} {...film(scene)} className={ok && playing ? 'on' : ''} onPlaying={() => setOk(true)} />
+      <video key={still} ref={pool} {...film(still)} />
+      <video key={`${scene}-${tone}`} ref={show} {...film(`${scene}-${tone}`)} className={ok && playing ? 'on' : ''} onPlaying={() => setOk(true)} />
       <canvas ref={top} />
     </div>
   )

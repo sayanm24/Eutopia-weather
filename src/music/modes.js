@@ -1,6 +1,8 @@
 // What a song feels like, decided by the song itself and never by the weather. Clues, strongest first: songs we know, words in
 // the title, the video's own tags and genre, the artist, and last the open database's listening models (often wrong alone).
 // h: four hues (0..1) · s, l: their saturation and lightness · dots: what drifts in the light (MusicScene) · bpm: a typical tempo
+import { DESI_LETTERS, DESI_SINGERS, desiSong } from './desi.js'
+
 export const MODES = {
   chill: { label: 'Chill', energy: 0.3, bpm: 84, h: [0.55, 0.49, 0.6, 0.45], s: [0.62, 0.6, 0.6, 0.5], l: [0.42, 0.4, 0.34, 0.26], dots: 'frost', tint: [0.72, 0.95, 1] },
   sad: { label: 'Sad', energy: 0.25, bpm: 76, h: [0.62, 0.59, 0.66, 0.57], s: [0.42, 0.3, 0.45, 0.35], l: [0.32, 0.36, 0.22, 0.14], dots: 'rain', tint: [0.68, 0.8, 1] },
@@ -63,6 +65,9 @@ export function modeOf({ title = '', artist = '' }, clues = {}) {
   const score = Object.fromEntries(MODE_IDS.map((m) => [m, 0]))
   const known = songs.get(base)
   if (known) score[known] += 9
+  const desi = desiSong(title); if (desi && !known) score[desi.mode] += 9
+  for (const m in DESI_LETTERS) if (DESI_LETTERS[m].test(title)) score[m] += 4
+  for (const m in DESI_SINGERS) if (DESI_SINGERS[m].test(by)) score[m] += 1.6 // less than any word in the title
   // "remix", "slowed" and the like change what a known song feels like
   const version = /\b(slowed|reverb)\b/.test(name) ? 'dreamy' : /\blo ?fi\b/.test(name) ? 'chill' : /\bphonk\b/.test(name) ? 'rage' : /\b(remix|mashup|dj|dance mix)\b/.test(name) ? 'party' : null
   if (version) score[version] += 11

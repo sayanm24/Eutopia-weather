@@ -62,8 +62,8 @@ async function weatherFor(areas, env, fetchFn) {
 /** One round. `db` and `send` are passed in, so tests run the whole round without Google. */
 export async function runRound({ db, send, env = {}, now = Date.now(), fetchFn = fetch, pick }) {
   if (!(await db.lock(now))) return { skipped: 'A round ran less than 4 minutes ago.' }
-  const open = db.open ? await db.open() : 'all' // admin panel → Features → Notifications
-  if (open === 'off') return { skipped: 'Notifications are switched off.' }
+  const open = db.open ? await db.open() : 'all' // admin panel → Features → New SkyHaze: alerts belong to it
+  if (open === 'off') return { skipped: 'New SkyHaze is switched off.' }
   let subs = await db.due(now, MAX_SUBS)
   if (open === 'admins') { const ok = await Promise.all(subs.map((s) => db.isAdmin(s.uid))); subs = subs.filter((_, i) => ok[i]) }
   const areas = new Map()
@@ -111,8 +111,8 @@ export function firestore(key, fetchFn = fetch) {
     },
     async open() {
       const r = await call('/siteConfig/features')
-      const v = r.ok ? plain((await r.json()).fields?.notifications) : null
-      return ['off', 'admins', 'all'].includes(v) ? v : 'all'
+      const v = r.ok ? plain((await r.json()).fields?.newSite) : null
+      return ['off', 'admins', 'all'].includes(v) ? v : 'admins'
     },
     async isAdmin(uid) {
       const r = await call(`/admins/${encodeURIComponent(uid)}`)

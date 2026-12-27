@@ -1,6 +1,6 @@
 // GLSL for the water show. Every drop and every column is the same water: it left a nozzle at some moment and has fallen
 // freely since. The moment it left is looked up in the history of that nozzle, so nothing needs to be stored per drop.
-import { G, JETS, STRIDE } from './director.js'
+import { FALL, G, JETS, LEDGE, VALVES } from './director.js'
 import { TEXTURE_NOISE } from '../sky/gl.js'
 
 export const HIST = 256 // steps of history, 1/60 s each
@@ -19,55 +19,79 @@ float H2(vec2 p){ivec2 i=ivec2(floor(p));uint x=uint(i.x*374761393+i.y*668265263
 /* Eight lamps under the water. Their light is folded into itself by a slow swirl, the way ink mixes, never averaged to grey. */
 const LAMPS = `uniform vec4 uLP[8];uniform vec3 uLC[8];
 vec3 lampRaw(vec2 p,float wide){vec3 s=vec3(0.);float W=0.,X=0.;for(int i=0;i<8;i++){vec2 d=p-uLP[i].xy;float r=uLP[i].z*wide;float w=exp(-dot(d,d)/(r*r));float w3=w*w*w;s+=uLC[i]*uLP[i].w*w3;W+=w3;X+=w;}s*=min(X,1.7)/max(W,1e-5);
- float m=max(s.r,max(s.g,s.b)),g=dot(s,vec3(.33));return max(vec3(0.),mix(vec3(g),s,1.5))*(1./(1.+m*.30));}
+ float m=max(s.r,max(s.g,s.b)),g=dot(s,vec3(.33));return max(vec3(0.),mix(vec3(g),s,1.32))*(1./(1.+m*.30));}
 vec3 lampAt(vec2 p){vec2 q=p;for(int i=0;i<3;i++){float f=float(i);q+=.34*vec2(sin(q.y*1.3+uTime*.21+f*2.1),cos(q.x*1.1-uTime*.17+f*1.3));}return lampRaw(q,1.);}
 `
-/* The night around the pool: the live SkyHaze sky with its lights turned down, far trees and a few lamps out of focus. */
-const SKY = `uniform vec3 uSkyA,uSkyB,uMoon;uniform float uCover,uStars,uNeon;
-vec3 bokeh(vec2 p,float n,vec3 c,float r){vec2 g=vec2(p.x*n,p.y);float id=floor(g.x);vec2 o=vec2(H1(id+n),H1(id*3.+n));vec2 d=vec2((fract(g.x)-.5-(o.x-.5)*.5)/n,p.y-.012-o.y*.034);
- float l=length(d);return c*(.35+.65*H1(id*7.))*(smoothstep(r,r*.7,l)*(.7+.5*smoothstep(r*.55,r,l)))*step(.42,H1(id*5.+n));}
-vec3 sky(vec3 d){float y=max(d.y,0.);float az=d.x/max(.2,-d.z);
- vec3 c=mix(uSkyB,uSkyA,pow(sat(y*1.9),.55));
+/* The world around the pool. The sky is live; the town, the rock and the speaker wall were rendered with ray tracing and real
+   scanned surfaces (public/water/plates). They stand in the scene as a plane, so they shift with the camera, are lit by the
+   lamps and mirror in the water. A picture costs one read per pixel: lighter for a weak phone than drawing it with noise. */
+const SKY = `uniform vec3 uSkyA,uSkyB,uMoon;uniform float uCover,uStars;
+uniform sampler2D uPA,uPB;uniform vec4 uPR;uniform float uPZ,uPOn,uLod,uPar;uniform int uKind;uniform vec4 uEq[2];
+vec3 night(vec3 d){float y=max(d.y,0.);vec3 c=mix(uSkyB,uSkyA,pow(sat(y*1.9),.55));
  vec2 q=d.xz/(y+.12);float cl=tn(q*.9+uTime*.01)*.6+tn(q*2.1-uTime*.013)*.3+tn(q*4.3)*.1;cl=smoothstep(1.-uCover*.95,1.35-uCover*.6,cl+.18);
  c=mix(c,uSkyB*1.5+uMoon*.02,cl*.55*smoothstep(0.,.2,y));
- vec3 md=normalize(vec3(uMoon.xy,-1.));float m=dot(d,md);c+=vec3(.8,.88,1.)*uMoon.z*(smoothstep(.99990,.99994,m)*1.1*(1.-cl*.8)+pow(sat(m),700.)*.07+pow(sat(m),40.)*.008);
- vec2 sg=vec2(atan(d.x,-d.z)*70.,y*80.);float s=H2(sg);vec2 sf=fract(sg)-.5;c+=vec3(.8,.9,1.)*step(.985,s)*smoothstep(.22,.0,length(sf))*uStars*(1.-cl)*smoothstep(.05,.3,y)*(.5+.5*sin(uTime*(1.+s*3.)+s*90.))*.7;
- float ridge=.024+.03*tn(vec2(az*2.2+3.,1.))+.012*tn(vec2(az*9.,4.));float land=smoothstep(ridge+.004,ridge-.004,y);
- c=mix(c,uSkyB*.16,land);
- c+=bokeh(vec2(az,y),9.,vec3(1.,.62,.3)*.22,.0055)+bokeh(vec2(az+.3,y),6.,vec3(.55,.75,1.)*.16,.0075);
- if(uNeon>.01){for(int i=0;i<7;i++){float f=float(i);float x=(f-3.)*.21+.04*sin(f*7.);float h=.1+.13*H1(f+2.),b=.035+.05*H1(f*3.);float w=.006+.004*H1(f*9.);
-   vec3 k=uLC[i];float dx=abs(az-x);dx=length(vec2(dx,max(0.,max(b-y,y-b-h))));float in_=1.;float bar=smoothstep(w,w*.35,dx);
-   if(i%3==1){float r=length(vec2(az-x,y-b-h*.6));bar=smoothstep(w,w*.3,abs(r-.05));in_=1.;dx=abs(r-.05);}
-   c+=uNeon*(k*(bar*in_*3.2+exp(-dx*26.)*in_*.32+exp(-dx*7.)*.05)+vec3(1.)*bar*in_*.35);}}
- return c;}
+ vec3 md=normalize(vec3(uMoon.xy,-1.));float m=dot(d,md);float disc=smoothstep(.99990,.99994,m);if(disc>0.)disc*=.62+.5*tn(d.xy*190.);
+ c+=vec3(.8,.88,1.)*uMoon.z*(disc*1.1*(1.-cl*.8)+pow(sat(m),700.)*.07+pow(sat(m),40.)*.008);
+ vec2 sg=vec2(atan(d.x,-d.z)*70.,y*80.);float s=H2(sg);vec2 sf=fract(sg)-.5;c+=vec3(.8,.9,1.)*step(.985,s)*smoothstep(.22,.0,length(sf))*uStars*(1.-cl)*smoothstep(.05,.3,y)*(.5+.5*sin(uTime*(1.+s*3.)+s*90.))*.7;return c;}
+vec3 dec(vec3 c){return c/(1.02-c);}
+vec3 led(float x){vec3 L=lampRaw(vec2(x*.55,-1.2),1.5);return L/(max(L.r,max(L.g,L.b))+.02);}
+float flowNear(float x){return max(smoothstep(1.9,1.4,abs(x)),max(smoothstep(.6,.3,abs(x+2.55)),smoothstep(.6,.3,abs(x-2.75))));}
+vec2 onPlate(vec2 X){float u=(X.x-uPR.x)/(uPR.y-uPR.x);return vec2(abs(mod(u+1.,2.)-1.),1.-sat((X.y-uPR.z)/(uPR.w-uPR.z)));}
+vec3 bg(vec3 ro,vec3 rd,float blur){if(uPOn<.01||rd.z>-.02)return night(rd);
+ vec2 X=ro.xy+rd.xy*(uPZ-ro.z)/rd.z;vec2 uv=onPlate(X);float lod=uLod+blur;vec3 c;float al;
+ if(uKind==2){X.x=uPR.x+uv.x*(uPR.y-uPR.x);
+  // Speakers: the cones really move (the picture of a cone is pushed towards us), light rings and meters follow the song.
+  float cl=floor(X.x/1.5+.5),row=floor((X.y-.35)/1.3);vec2 ce=vec2(cl*1.5,.995+row*1.3+.05);vec2 q=X-ce;float r=length(q);
+  int b=int(mod(abs(cl)*3.+(cl<0.?5.:0.),8.));float lv=uEq[b/4][b%4],bass=uEq[0].x;float pump=(bass*.75+lv*.45)*(1.-smoothstep(.28,.46,r))*step(.35,X.y);
+  uv=onPlate(ce+q*(1.-pump*.11));vec4 A=textureLod(uPA,uv,lod);vec3 B=dec(textureLod(uPB,uv,lod).rgb);al=A.a;vec3 L=led(X.x);
+  float up=(X.y-.35)/1.3;float meter=smoothstep(.3,-.3,up-lv*5.4),ring=.05+.95*sat(lv*1.25+bass*.35-.06*row);
+  c=dec(A.rgb);c=c*(.40+c*1.1)*(1.+pump*1.5)+(L+.08)*(B.r*ring*ring*2.6+B.g*meter*(.25+lv)*2.4+B.b*uPar*1.5);c=mix(c,L*.06*(.2+bass)+uSkyB,.06);
+  c=mix(night(rd),c,al*uPOn);
+  // Beams from the roof, seen because the rain and the haze are in them.
+  if(uPar>.02){float hz=.7+.5*tn(vec2(X.x*.7+uTime*.15,X.y*.5-uTime*.3));for(int i=-4;i<=4;i++){float f=float(i);vec2 S=vec2(f*3.,8.5),D=normalize(vec2(f*-.35+.9*sin(uTime*.23+f*1.9),-8.5)),v=X-S;float a=dot(v,D);if(a<=0.)continue;float w=.13+a*.10,e=(v.x*D.y-v.y*D.x)/w;c+=led(S.x)*exp(-e*e)*uPar*hz*.20/(1.+a*.28);}}
+  return c;}
+ vec4 A=textureLod(uPA,uv,lod);al=A.a*smoothstep(uPR.w,uPR.w*.9,X.y)*uPOn;c=dec(A.rgb);
+ if(uKind==1){vec3 B=dec(textureLod(uPB,uv,lod).rgb);vec3 L=lampRaw(vec2(X.x,.2),1.7);c=c*.62+B*L*1.9*(.25+.95*exp(-X.y*.42));float wet=flowNear(X.x);c*=1.-.45*wet;c=mix(c,L*.05+uSkyB*1.2,.05+.16*exp(-X.y*1.3));}
+ else c+=lampRaw(vec2(X.x*.16,-1.),2.)*.020*exp(-X.y*.16);
+ return al>.997?c:mix(night(rd),c,al);}
 `
 /* Water that left nozzle j at time te: where from, how fast, and was there any? */
 const FLIGHT = `uniform sampler2D uHist;uniform float uNow;uniform vec3 uWind;uniform mat4 uVP;uniform float uFlip;uniform vec3 uCam;
 bool leave(int j,float te,out vec3 p,out vec3 v,out float on,out float rad){float s=te*60.;if(te<=0.||uNow-te>4.1){on=0.;return false;}
  float f=floor(s);int a=int(mod(f,${HIST}.)),b=int(mod(f+1.,${HIST}.));float k=s-f;if((f+1.)/60.>uNow)b=a;
  vec4 A=texelFetch(uHist,ivec2(a,j*2),0),B=texelFetch(uHist,ivec2(a,j*2+1),0),C=texelFetch(uHist,ivec2(b,j*2),0),D=texelFetch(uHist,ivec2(b,j*2+1),0);
- on=B.y;rad=B.z;p=vec3(A.x,0.,A.y);bool same=distance(A.xy,C.xy)<.01&&D.y>0.&&abs(D.z-B.z)<.01;v=same?mix(vec3(A.z,A.w,B.x),vec3(C.z,C.w,D.x),k):vec3(A.z,A.w,B.x);return on>.001;}
+ on=B.y;rad=B.z;p=vec3(A.x,0.,A.y);bool same=distance(A.xy,C.xy)<.01&&D.y>0.&&abs(D.z-B.z)<.01;v=same?mix(vec3(A.z,A.w,B.x),vec3(C.z,C.w,D.x),k):vec3(A.z,A.w,B.x);float gs=te*7.+float(j)*13.7,g0=floor(gs),gk=smoothstep(0.,1.,gs-g0);v*=1.-.15*mix(H1(g0),H1(g0+1.),gk);return on>.001;}
 // Small drops are slowed by the air (k) and carried by the wind; big ones hardly notice either.
 vec3 fly(vec3 p,vec3 v,float k,float t){float e=(1.-exp(-k*t))/k;vec3 w=uWind*(1.-exp(-k*t*.8));return p+vec3(v.x*e+w.x*(t-e),(v.y+GR/k)*e-GR*t/k,v.z*e+w.z*(t-e));}
 vec3 speed(vec3 v,float k,float t){float e=exp(-k*t);return vec3(mix(uWind.x,v.x,e),(v.y+GR/k)*e-GR/k,mix(uWind.z,v.z,e));}
 float landAt(float y0,float vy,float k){float t=(vy+sqrt(max(0.,vy*vy+2.*GR*y0)))/GR;for(int i=0;i<3;i++){float e=exp(-k*t);float y=y0+(vy+GR/k)*(1.-e)/k-GR*t/k,d=(vy+GR/k)*e-GR/k;t-=y/min(d,-.2);}return max(t,.02);}
 `
+/* Shelves in the rock: x, half width, height. The same numbers built the rendered cliff.
+   flow(): how much water left the lip at x at that moment. fallT(): seconds to fall h, starting with speed v. */
+const LEDGES = `const float FALL=${FALL.toFixed(2)};const vec4 LEDGE[5]=vec4[5](${LEDGE.map((l) => `vec4(${l.map((v) => v.toFixed(3)).join(',')},0.)`).join(',')});
+float fallT(float h,float v){return(-v+sqrt(v*v+2.*GR*max(h,0.)))/GR;}
+float flow(float x,float te){if(te<=0.||abs(x)>FALL)return 0.;float X=(x/FALL*.5+.5)*${VALVES}.-.5;int c=int(mod(floor(te*60.),${HIST}.)),i=int(floor(X));return mix(texelFetch(uValve,ivec2(c,clamp(i,0,${VALVES - 1})),0).r,texelFetch(uValve,ivec2(c,clamp(i+1,0,${VALVES - 1})),0).r,fract(X));}`
 /* All drops. uMode 0 flowing jets · 1 thrown jets and crowns (event list) · 2 rain · 3 curtain. */
-const DROPS = `uniform int uMode,uPer;uniform sampler2D uEvent,uValve;uniform float uRain,uSpan,uHigh,uBody;uniform vec4 uTouch;
+const DROPS = `uniform int uMode,uPer;uniform sampler2D uEvent,uValve;uniform float uHigh,uBody;
+${LEDGES}
 struct Drop{vec3 p,v;float r,a,land,mist,age,k;vec2 at;};
 bool drop(int id,out Drop d){float n=float(id);float r1=H1(n+.5),r2=H1(n*1.7+9.),r3=H1(n*2.3+31.),r4=H1(n*3.1+77.),r5=H1(n*4.7+5.);
  vec3 p,v;float on,rad,age,life;d.mist=step(.86,r4);d.a=1.;
- float th=r2*6.2831853,sp=pow(r3,.8);vec3 J=vec3(cos(th)*sp,(r5-.5)*1.1,sin(th)*sp);
+ float th=r2*6.2831853,sp=pow(r3,1.5)*1.25;vec3 J=vec3(cos(th)*sp,(r5-.5)*1.1,sin(th)*sp);
  if(uMode==0){int j=id%${JETS};life=3.9;age=mod(uNow+r1*life,life);float te=uNow-age;if(!leave(j,te,p,v,on,rad))return false;if(r2*.999>on)return false;
-  float s=(mix(.03,.085,d.mist)+.05*r5*r5)*uBody;v+=J*length(v)*s;v.y*=1.-.30*sp*sp*r5;p.xz+=J.xz*.05*rad;d.k=mix(.05,.16,r5)+d.mist*.75;d.r=mix(.0026,.0105,r5*r5*r5*r5)*mix(1.,.55,d.mist);}
+  float s=(mix(.034,.125,d.mist)+.06*r5*r5)*uBody;v+=J*length(v)*s;v.y*=1.-.26*sp*sp*r5-.17*r2*r2;p.xz+=J.xz*.05*rad;d.k=mix(.05,.16,r5)+d.mist*.75;d.r=mix(.0027,.0092,r5*r5*r5)*mix(1.,.55,d.mist);}
  else if(uMode==1){int e=id/uPer;vec4 A=texelFetch(uEvent,ivec2(0,e),0),B=texelFetch(uEvent,ivec2(1,e),0),C=texelFetch(uEvent,ivec2(2,e),0);
   float te=A.w+r1*C.x;age=uNow-te;if(age<0.||age>4.5||A.w<=0.)return false;p=vec3(A.x,A.z,A.y);v=B.xyz;
-  if(B.w<.5){float q=r1;v*=1.-.3*q*q;v+=J*length(v)*C.y*uBody*mix(.8,2.1,d.mist);v.y*=1.-.34*sp*sp*r5-.05*r4;p.xz+=J.xz*.06*C.z;d.k=mix(.03,.12,r5)+d.mist*.7;d.r=mix(.003,.0135,r5*r5*r5*r5)*mix(1.,.5,d.mist)*mix(.85,1.15,C.z*.6);}
-  else{float ring=C.y;float a=th;float sp2=B.y*(.55+.6*r5)*(1.+.22*sin(a*floor(9.+C.w*7.)+C.w*40.));v=vec3(cos(a)*sp2*.52,sp2,sin(a)*sp2*.52)+vec3(B.x,0.,B.z)*.12;p.xz+=vec2(cos(a),sin(a))*ring;d.k=.12+d.mist*.8;d.r=mix(.003,.0115,r5*r5*r5)*C.z*mix(1.,.5,d.mist);}}
- else if(uMode==2){life=1.15;float cyc=floor((uNow+r1*life)/life);age=mod(uNow+r1*life,life);float a=H1(n+cyc*17.),b=H1(n*1.3+cyc*29.);if(r5>uRain)return false;
-  p=vec3((a*2.-1.)*HP.x*.8,5.2,mix(-HP.y*.9,HP.y*.62,b));v=vec3(uWind.x*.7,-6.5-r4*1.5,0.);d.mist=0.;d.k=.02;d.r=.0042+.003*r3;}
- else{float u=r1;life=3.;float per=1.+.6*r2;age=mod(uNow+r2*per*3.1+r3,per);float te=uNow-age;if(te<=0.)return false;int V=textureSize(uValve,0).y;float w=texelFetch(uValve,ivec2(int(mod(floor(te*60.),${HIST}.)),int(u*float(V))),0).r;if(w<.5)return false;
-  p=vec3((u*2.-1.)*uSpan,uHigh,0.);v=vec3(J.x*.05,-.3,J.z*.16);d.k=.06+d.mist*.5;d.r=mix(.003,.009,r5*r5*r5);}
+  if(B.w<.5){float q=r1;v*=1.-.3*q*q;v+=J*length(v)*C.y*uBody*mix(.8,2.1,d.mist);v.y*=1.-.34*sp*sp*r5-.05*r4;p.xz+=J.xz*.06*C.z;d.k=mix(.03,.12,r5)+d.mist*.7;d.r=mix(.0030,.0108,r5*r5*r5)*mix(1.,.5,d.mist)*mix(.85,1.15,C.z*.6);}
+  else{float ring=C.y;float a=th;float sp2=B.y*(.55+.6*r5)*(1.+.22*sin(a*floor(9.+C.w*7.)+C.w*40.));v=vec3(cos(a)*sp2*.52,sp2,sin(a)*sp2*.52)+vec3(B.x,0.,B.z)*.12;p.xz+=vec2(cos(a),sin(a))*ring;d.k=.12+d.mist*.8;d.r=mix(.0024,.0080,r5*r5*r5)*C.z*mix(1.,.5,d.mist);}}
+ else if(uMode==2){life=1.9;float cyc=floor((uNow+r1*life)/life);age=mod(uNow+r1*life,life);float te=uNow-age;if(te<=0.)return false;int c=int(mod(floor(te*60.),${HIST}.));
+  if(r5>texelFetch(uValve,ivec2(c,0),0).r)return false;float V=texelFetch(uValve,ivec2(c,100),0).r*18.;float a=H1(n+cyc*17.),b=H1(n*1.3+cyc*29.);
+  p=vec3((a*2.-1.)*HP.x*.8,8.6,mix(-HP.y*.93,HP.y*.62,b*b*.35+b*.65));v=vec3(uWind.x*.9+(r3-.5)*.12,-V*(.88+.24*r4),0.);d.mist=0.;d.k=.02;d.r=.0030+.0042*r3*r3;}
+ else{life=3.;float per=1.5+.9*r2;age=mod(uNow+r2*per*3.1+r3*per,per);float te=uNow-age;if(te<=0.)return false;float w;
+  if(r4<.42){float u=r1*2.-1.;p=vec3(u*FALL,uHigh,.03);w=flow(p.x,te);if(w<.12+r5*.5)return false;v=vec3(J.x*.10,-.35-.3*r3,.12+.5*r3*r3+J.z*.12);d.k=.08+.6*step(.6,r5);d.r=mix(.003,.0095,r5*r5*r5);}
+  // Water that meets a shelf of rock is thrown out from it; what reaches the foot throws the pool up.
+  else if(r4<.72){int i=int(r1*4.999);vec4 S=LEDGE[i];float x=S.x+(r2*2.-1.)*S.y*.95;w=flow(x,te-fallT(uHigh-S.z,.4));if(w<.15+r5*.45)return false;p=vec3(x,S.z+.03,.10);float e=.5+.5*w;v=vec3(J.x*1.1+(x-S.x)/S.y*.55,(.25+1.35*r3*r3)*e,(.25+1.0*abs(J.z))*e);d.k=.18+.8*step(.5,r5);d.mist=step(.7,r5);d.r=mix(.0028,.0085,r3*r3*r3);}
+  else{float x=(r1*2.-1.)*3.3;w=flow(x,te-fallT(uHigh,.4));if(w<.12+r5*.4)return false;p=vec3(x,.02,.06);v=vec3(J.x*.8,(.5+2.*r3*r3)*(.45+.65*w),.15+.95*abs(J.z));d.k=.2+.7*step(.5,r5);d.mist=step(.55,r5);d.r=mix(.003,.0095,r3*r3*r3);}}
  float T=landAt(p.y,v.y,d.k);vec3 l=fly(p,v,d.k,T);d.at=l.xz;d.land=age-T;d.age=age/T;
  if(age<T){d.p=fly(p,v,d.k,age);d.v=speed(v,d.k,age);}
  else{float q=age-T;float up=(.55+.9*r3)*(uMode==2?1.15:1.)*min(1.6,abs(speed(v,d.k,T).y)*.24);vec3 w=vec3(cos(th)*up*.55,up,sin(th)*up*.55);float E=2.*w.y/GR;if(q>E||r4>.62)return false;d.p=l+w*q-vec3(0.,.5*GR*q*q,0.);d.v=w-vec3(0.,GR*q,0.);d.r*=.62;d.a=1.-q/E*.4;}
@@ -84,27 +108,26 @@ void main(){Drop d;if(!drop(gl_InstanceID,d)){${OUT}return;}
  vec4 B=uVP*vec4(p-v*uShutter,1.);vec2 a=A.xy/A.w,b=B.xy/B.w;vec2 asp=vec2(uRes.x/uRes.y,1.);vec2 dir=(a-b)*asp;float len=length(dir);dir=len>1e-5?dir/len:vec2(0.,1.);
  float px=2./uRes.y;float r=d.r*uPx/A.w;float want=r;r=max(r,px*.52);float fade=min(1.,want/r);fade=mix(fade,sqrt(fade),.35);float big=smoothstep(.0025,.0095,d.r);fade*=mix(.42,1.25,big);
  vec3 L=lampAt(p.xz*vec2(1.,1.)),near=lampRaw(p.xz,1.5);float h=max(p.y*uFlip,0.);
- float up=(.46*exp(-h*.40)+.17)*(d.land>0.?.8:1.);vec3 col=mix(L,near,.35)*up;
- if(uSoft==1){float R=(.16+.2*H1(float(gl_InstanceID)*1.9))*uPx/A.w;gl_Position=vec4(a+c*R/asp,.0,1.);vC=vec4(col,sat(d.age*1.6)*(d.land>0.?.3:1.));vN=vec3(0.);vS=0.;return;}
+ float up=(.46*exp(-h*.40)+.17)*(d.land>0.?.8:1.);vec3 col=mix(L,near,.35);col=mix(col,vec3(dot(col,vec3(.33))),.10)*up;if(uMode==2)col=lampRaw(vec2(p.x*.6,-1.2),1.7)*.52+vec3(.040,.050,.066);if(uMode==3)col+=vec3(.030,.038,.052);
+ if(uSoft==1){float R=(uMode==3?.30+.34*H1(float(gl_InstanceID)*1.9):.16+.2*H1(float(gl_InstanceID)*1.9))*uPx/A.w;gl_Position=vec4(a+c*R/asp,.0,1.);vC=vec4(col,sat(d.age*1.6)*(d.land>0.?.3:1.));vN=vec3(0.);vS=0.;return;}
  float R=r*1.35;vec2 n=vec2(-dir.y,dir.x);vec2 o=(dir*c.y*(R+len*.5)+n*c.x*R)/asp-dir*len*.5/asp;gl_Position=vec4(a+o,0.,1.);
  float hidden=mix(.12,1.,smoothstep(.04,.34,d.age));// close to the nozzle the water is still one body
- float tw=H1(float(gl_InstanceID)*5.1);float spark=pow(sat(sin(uTime*(9.+tw*14.)+tw*70.)),24.)*step(.86,tw)*big;
+ float tw=H1(float(gl_InstanceID)*5.1);float spark=pow(sat(sin(uTime*(9.+tw*14.)+tw*70.)),24.)*step(.93,tw)*big*.14;
  vC=vec4(col,fade*d.a*hidden*mix(1.,.5,d.mist));vN=vec3(dir,len/(R+1e-5));vS=spark;}
 `
-export const DROP_FS = HEAD + `uniform int uSoft;uniform float uMacro;uniform vec3 uKey;in vec2 q;in vec4 vC;in vec3 vN;flat in float vS;out vec4 o;
+export const DROP_FS = HEAD + `uniform int uSoft;uniform vec3 uKey;in vec2 q;in vec4 vC;in vec3 vN;flat in float vS;out vec4 o;
 void main(){if(uSoft==1){float g=exp(-dot(q,q)*3.2)-.04;if(g<=0.)discard;o=vec4(vC.rgb*g*.0062*vC.a,g*.0030*vC.a);return;}
  float e=1.+vN.z*.5;vec2 p=vec2(q.x,q.y*e);p.y=sign(p.y)*max(0.,abs(p.y)-(e-1.));float r2=dot(p,p);if(r2>1.)discard;float z=sqrt(1.-r2);
  // The lamp stands below, so its light is gathered in the upper half of a drop; the rim bends in the sky.
  vec2 w=vN.xy*q.y+vec2(-vN.y,vN.x)*q.x;float lens=.45+.95*smoothstep(-.6,.9,w.y)*z;float rim=pow(1.-z,2.4);float hi=smoothstep(.55,.0,length(p-vec2(-.32,.38)));
- float a=smoothstep(1.,.72,r2)*vC.a;vec3 c=vC.rgb*(lens*1.15+rim*.7)+uKey*(rim*.10+hi*.34)+(vC.rgb*1.6+max(vC.r,max(vC.g,vC.b))*1.5+uKey*1.5)*vS*(hi+.25)*5.;
- if(uMacro>.5){float pk=max(vC.r,max(vC.g,vC.b));float turned=smoothstep(.25,-.85,w.y)*z;c=vC.rgb*(.10+2.6*turned*turned+1.5*rim)+vec3(pk)*(smoothstep(.30,.12,length(p-vec2(-.34,.42)))*4.5+rim*.35)+vC.rgb*smoothstep(.2,.05,length(p-vec2(.4,-.45)))*4.;o=vec4(c*a,a*.86);return;}
+ float a=smoothstep(1.,mix(.72,.30,sat(vN.z*.12)),r2)*vC.a;vec3 c=vC.rgb*(lens*1.45+rim*.9)+uKey*(rim*.10+hi*.34)+(vC.rgb*1.6+max(vC.r,max(vC.g,vC.b))*1.5+uKey*1.5)*vS*(hi+.25)*5.;
  o=vec4(c*a,a*.38);}
 `
 /* ── The same drops, met by the pool: only those that land in this very step leave a mark ── */
 export const HIT_VS = HEAD + FLIGHT + DROPS + `uniform float uStep,uTex,uGain;out float vP;
 void main(){Drop d;d.land=0.;d.at=vec2(0.);d.r=.01;drop(gl_VertexID,d);
  if(d.land<=0.||d.land>uStep||d.at!=d.at){${OUT}vP=0.;return;}
- vec2 u=d.at/HP;if(abs(u.x)>.99||abs(u.y)>.99){${OUT}vP=0.;return;}gl_Position=vec4(u,0.,1.);gl_PointSize=clamp((.05+d.r*3.2)*uTex,1.5,9.);vP=uGain*(d.r/.02)*(d.r/.02)*(uMode==2?1.5:1.);}
+ vec2 u=d.at/HP;if(abs(u.x)>.99||abs(u.y)>.99){${OUT}vP=0.;return;}gl_Position=vec4(u,0.,1.);gl_PointSize=clamp((.05+d.r*3.2)*uTex,1.5,9.);vP=uGain*(d.r/.02)*(d.r/.02)*(uMode==2?2.2:uMode==3?.8:1.);}
 `
 export const HIT_FS = HEAD + `in float vP;out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;float g=exp(-dot(q,q)*3.);o=vec4(0.,-vP*g,abs(vP)*g*2.6,0.);}`
 
@@ -126,7 +149,7 @@ export const COLUMN_VS = HEAD + LAMPS + FLIGHT + `uniform float uPx,uBody;unifor
 void main(){int j=gl_InstanceID/uStrands,s=gl_InstanceID%uStrands;float n=float(j*7+s*31);int c6=gl_VertexID%6;int e1=(c6==1||c6==2||c6==4)?1:0;int seg=gl_VertexID/6+e1;int other=gl_VertexID/6+1-e1;float side=(c6==0||c6==1||c6==3)?-1.:1.;if(c6==4)side=1.;if(c6==3)side=-1.;if(c6==5)side=1.;
  float a=float(seg)/${SEG}.;float t=a*a*.35+a*.65;t*=1.75;float te=uNow-t-.004;vec3 p,v;float on,rad;bool ok=leave(j,te,p,v,on,rad);float a2=float(other)/${SEG}.;float t2=(a2*a2*.35+a2*.65)*1.75;vec3 p2,v2;float on2,rad2;ok=leave(j,uNow-t2-.004,p2,v2,on2,rad2)&&ok&&distance(p,p2)<.05&&abs(rad-rad2)<.02&&distance(v,v2)<1.6;
  float fs=float(s);float th=H1(n)*6.28;float sp=uStrands==1?0.:.026+.012*fs;
- if(ok){float f=${(1 / 60).toFixed(5)};vec3 J=vec3(cos(th),(H1(n+3.)-.5)*.6,sin(th))*(s==0?0.:sp);v+=J*length(v);}
+ if(ok){float f=${(1 / 60).toFixed(5)};vec3 J=vec3(cos(th),(H1(n+3.)-.5)*.6,sin(th))*(s==0?0.:sp);v+=J*length(v);v.y*=1.-.20*H1(n+9.)*float(min(s,1));}
  vec3 P=ok?p+v*t+uWind*.05*t*t-vec3(0.,.5*GR*t*t,0.):vec3(0.,-1.,0.);vec3 V=v-vec3(0.,GR*t,0.);
  float top=max(v.y/GR,.05);float br=t/top;// 1 = the highest point
  P.y*=uFlip;V.y*=uFlip;vec4 A=uVP*vec4(P,1.),B=uVP*vec4(P+V*.02+vec3(0.,.0001,0.),1.);vec2 x=A.xy/A.w,y=B.xy/B.w;vec2 asp=vec2(uRes.x/uRes.y,1.);vec2 dir=(y-x)*asp;dir/=max(length(dir),1e-6);
@@ -140,12 +163,12 @@ void main(){float x=q.x,z=sqrt(max(0.,1.-x*x));float te=q.y;
  // The pattern belongs to the water: it was made when the water left, and climbs with it.
  float a=tn(vec2(x*2.6+vM.y,te*8.)),b=tn(vec2(x*6.5+vM.y*1.7+te*2.,te*13.)),c=tn(vec2(x*13.+vM.y,te*21.));float n=a*.5+b*.3+c*.2;
  float br=smoothstep(.10,.98,vM.x);float hole=smoothstep(br*.92-.16,br*.92+.10,n+.10-abs(x)*.22*br-(1.-sat(vC.a))*.95);float body=hole*smoothstep(1.,.86,abs(x));
- float fade=1.-smoothstep(.72,1.22,vM.x);float al=body*fade*smoothstep(.0,.25,vC.a);if(al<.004)discard;
+ float fade=1.-smoothstep(.42,1.02,vM.x+(n-.5)*.35);float al=body*fade*smoothstep(.0,.25,vC.a)*mix(.92,.6,br);if(al<.004)discard;
  vec3 N=normalize(vec3(x+(b-.5)*.8,(a-.5)*.9,z+.12));float F=.04+.96*pow(1.-sat(N.z),3.);
  // Light climbs inside the column and leaks out where the surface is rough; edges pick up the night.
  float core=.16+.62*pow(z,1.5)*(.35+1.3*a*a);float thread=pow(sat(1.-abs(2.*b-1.)),5.)*(.3+.9*c);float s1=pow(sat(dot(N,normalize(vec3(-.55,.5,.66)))),46.),s2=pow(sat(dot(N,normalize(vec3(.7,-.2,.68)))),30.);
  float hot=exp(-vM.x*5.);float pk=max(vC.r,max(vC.g,vC.b));
- vec3 col=vC.rgb*(core+thread*1.5+F*.55+hot*.8)+(vC.rgb*.7+pk*.3)*(s1*3.+thread*b*1.+hot*.25*z)+uKey*(s1*2.2+s2*.8+F*.3);
+ vec3 lc=mix(vC.rgb,vec3(dot(vC.rgb,vec3(.33))),.10);vec3 col=lc*(core+thread*1.5+F*.55+hot*.8)+(vC.rgb*.7+pk*.3)*(s1*3.+thread*b*1.+hot*.25*z)+uKey*(s1*2.2+s2*.8+F*.3);
  float alpha=mix(.80,.46,br);o=vec4(col*al,al*alpha);}
 `
 /* ── Mist: thrown off by the drops, then carried by the wind and its own small eddies ── */
@@ -156,20 +179,19 @@ void main(){vec2 u=gl_FragCoord.xy/uRes;vec2 p=u*vec2(uRes.x/uRes.y,1.)*5.;float
  vec4 m=texture(uM,u-v)*uKeep;vec2 s=1./uRes;m=mix(m,(texture(uM,u-v+vec2(s.x,0.))+texture(uM,u-v-vec2(s.x,0.))+texture(uM,u-v+vec2(0.,s.y))+texture(uM,u-v-vec2(0.,s.y)))*.25*uKeep,.35);o=max(m-1e-4,0.);}`
 
 /* ── Everything behind the jets: sky, far bank and the pool with what it reflects and what shines in it ── */
-export const POOL_FS = HEAD + TEXTURE_NOISE + LAMPS + SKY + `uniform sampler2D uW,uRefl;uniform vec3 uCam,uF,uR,uU;uniform vec2 uTan;uniform vec2 uTexel;uniform float uDeep,uWindy,uFine;out vec4 o;
+export const POOL_FS = HEAD + TEXTURE_NOISE + LAMPS + SKY + `uniform sampler2D uW,uRefl;uniform vec3 uCam,uF,uR,uU;uniform vec2 uTan;uniform vec2 uTexel;uniform float uDeep,uWindy,uFine,uBack;out vec4 o;
 vec2 slope(vec2 u,float w){vec2 e=uTexel*w;float l=texture(uW,u-vec2(e.x,0.)).r,r=texture(uW,u+vec2(e.x,0.)).r,d=texture(uW,u-vec2(0.,e.y)).r,t=texture(uW,u+vec2(0.,e.y)).r;return vec2(r-l,t-d)/(4.*HP*e);}
 float ripple(vec2 p){return tn(p*2.3+vec2(uTime*.23,uTime*.11))*.55+tn(p*5.1-vec2(uTime*.31,-uTime*.2))*.3+tn(p*11.+vec2(-uTime*.5,uTime*.42))*.15;}
 float caustic(vec2 p){p+=.18*vec2(tn(p*2.+uTime*.3),tn(p*2.+9.-uTime*.26));float a=1.-abs(2.*tn(p*2.6+vec2(uTime*.22,0.))-1.),b=1.-abs(2.*tn(p*3.4-vec2(.3,uTime*.25))-1.);return pow(sat(min(a,b)*1.12),5.)*2.6;}
 void main(){vec2 s=gl_FragCoord.xy/uRes;vec2 n=(s*2.-1.)*uTan;vec3 d=normalize(uF+uR*n.x+uU*n.y);
  float t=d.y<-.0005?-uCam.y/d.y:1e4;vec3 P=uCam+d*t;
- if(t>200.||P.z<-HP.y){vec3 c=sky(vec3(d.x,max(d.y,-.0),d.z));
-  // The stone edge on the far side, wet and catching the colours.
-  float tz=(-HP.y-uCam.z)/d.z;float y=uCam.y+d.y*tz;if(y<.16&&tz>0.){float x=uCam.x+d.x*tz;float k=smoothstep(.16,.15,y);vec3 st=vec3(.012,.013,.018)*(1.+.6*tn(vec2(x*6.,y*30.)))+lampRaw(vec2(x,-HP.y+.6),1.8)*.10*smoothstep(.17,.0,y)+uSkyB*.35*smoothstep(.12,.16,y);c=mix(c,st,k);}o=vec4(c,1.);return;}
- vec2 u=P.xz/(2.*HP)+.5;float dist=t;float w=1.+dist*.05;vec2 g=slope(u,w);float foam=texture(uW,u).b;float hgt=texture(uW,u).r;
+ if(t>400.||P.z<uBack){o=vec4(max(bg(uCam,d,0.),0.),1.);return;}
+ float ins=smoothstep(HP.y,HP.y-1.2,-P.z)*smoothstep(HP.x,HP.x-1.,abs(P.x));
+ vec2 u=P.xz/(2.*HP)+.5;float dist=t;float w=1.+dist*.05;vec2 g=slope(u,w)*ins;g/=1.+length(g)*7.5;float foam=texture(uW,u).b*ins;float hgt=texture(uW,u).r;
  vec2 e=vec2(.03,0.);float r0=ripple(P.xz);vec2 fine=vec2(ripple(P.xz+e.xy)-r0,ripple(P.xz+e.yx)-r0)/e.x*(.020+.03*uWindy)*uFine;
  float far=1./(1.+dist*dist*.012);vec3 N=normalize(vec3(-(g*1.35+fine*far).x,1.,-(g*1.35+fine*far).y));
  float cosv=max(dot(N,-d),.02);float F=.02+.98*pow(1.-cosv,5.);
- vec3 r=reflect(d,N);r.y=abs(r.y)+.002;vec3 S=sky(r);
+ vec3 r=reflect(d,N);r.y=abs(r.y)+.002;r.z=min(r.z,-.2);vec3 S=bg(P,r,1.2);
  // Reflections break where the surface tilts, more so up and down than sideways: that is what makes them dance.
  vec2 k=vec2(N.x*.30,-N.z*.62)/(1.+dist*.07);vec4 M=texture(uRefl,clamp(s+k,vec2(.002),vec2(.998)));vec4 M2=texture(uRefl,clamp(s+k*1.6+vec2(0.,.004),vec2(.002),vec2(.998)));M=mix(M,M2,.4);
  S=S*(1.-M.a)+M.rgb;
@@ -185,62 +207,30 @@ void main(){vec2 s=gl_FragCoord.xy/uRes;vec2 n=(s*2.-1.)*uTan;vec3 d=normalize(u
  vec3 col=mix(body+lift,S,F);
  float ft=sat(foam*1.1)*(.45+.75*tn(P.xz*9.+hgt*6.)*tn(P.xz*23.));vec3 fl=mix(lampAt(P.xz),lampRaw(P.xz,1.6),.5)*.62+uSkyB*.6+.006;col=mix(col,fl,sat(ft)*.72);
  vec3 key=normalize(vec3(uMoon.xy,-1.));float sp=pow(sat(dot(r,key)),900.)*uMoon.z*1.1;col+=vec3(.85,.92,1.)*sp;
- col=mix(col,uSkyB*.35,smoothstep(HP.y*.5,HP.y,-P.z)*.25);o=vec4(max(col,0.),1.);}
-`
-/* ── The falling curtain. Gaps were cut where the water left; gravity stretches them. ── */
-export const CURTAIN_FS = HEAD + TEXTURE_NOISE + LAMPS + `uniform sampler2D uValve;uniform vec3 uCam,uF,uR,uU,uKey;uniform vec2 uTan;uniform float uNow,uSpan,uHigh,uFlip;out vec4 o;
-float valve(float x,float te){if(te<=0.||uNow-te>4.)return 0.;ivec2 Z=textureSize(uValve,0);float X=x*float(Z.y)-.5;float s=te*60.;int a=int(mod(floor(s),${HIST}.)),b=int(mod(floor(s)+1.,${HIST}.));if((floor(s)+1.)/60.>uNow)b=a;int i=int(floor(X));float f=X-float(i),k=fract(s);
- int i1=clamp(i+1,0,Z.y-1);i=clamp(i,0,Z.y-1);return mix(mix(texelFetch(uValve,ivec2(a,i),0).r,texelFetch(uValve,ivec2(a,i1),0).r,f),mix(texelFetch(uValve,ivec2(b,i),0).r,texelFetch(uValve,ivec2(b,i1),0).r,f),k);}
-void main(){vec2 s=gl_FragCoord.xy/uRes;vec2 n=(s*2.-1.)*uTan;vec3 d=normalize(uF+uR*n.x+uU*n.y);float t=-uCam.z/d.z;vec3 P=uCam+d*t;P.y*=uFlip;
- if(abs(P.x)>uSpan+.1||P.y<0.||P.y>uHigh+.16)discard;
- if(P.y>uHigh){float h=(P.y-uHigh)/.16;vec3 m=vec3(.03,.034,.045)*(1.+1.5*pow(1.-abs(h-.6),6.))+lampRaw(vec2(P.x,0.),1.6)*.05*(1.-h);float e=smoothstep(uSpan+.1,uSpan+.08,abs(P.x));o=vec4(m*e,e);return;}
- float fall=uHigh-P.y;float v0=.3;float T=(-v0+sqrt(v0*v0+2.*GR*fall))/GR;float te=uNow-T;float x=(P.x/uSpan)*.5+.5;
- float wob=(tn(vec2(x*40.,te*5.))-.5)*.006*T;float w=valve(x+wob,te);
- float tear=T/1.45;float strand=tn(vec2(x*150.,te*3.5)),fine=tn(vec2(x*390.,te*9.)),bead=tn(vec2(x*210.,te*46.));
- float sheet=smoothstep(.30,.62,w);float open=smoothstep(tear*.62-.12,tear*.62+.2,strand*.55+fine*.3+bead*.25*tear+.12);float a=sheet*open*smoothstep(uSpan,uSpan-.05,abs(P.x));if(a<.004)discard;
- float e=.0016;vec2 gN=vec2(tn(vec2((x+e)*150.,te*3.5))-strand,tn(vec2(x*150.,(te+.02)*3.5))-strand)*vec2(2.6,1.4);vec3 N=normalize(vec3(-gN.x*2.,-gN.y,1.));float edge=sheet*(1.-smoothstep(.62,.95,w));
- vec3 L=mix(lampAt(vec2(P.x,.2)),lampRaw(vec2(P.x+N.x*1.4,-.8),1.3),.5);float up=1.25*exp(-P.y*.42)+.34;
- float F=.05+.9*pow(1.-N.z,1.6);float s1=pow(sat(dot(N,normalize(vec3(-.5,.35,.78)))),40.);
- vec3 c=L*up*(.42+1.25*pow(strand,2.)+.9*edge+bead*.35)+uKey*(F*.22+s1*.42+edge*.25)+L*s1*1.6;o=vec4(c*a,a*mix(.72,.42,tear));}
-`
-/* ── Drop: one drop falling into still water, seen from very close. The surface is traced, not drawn. ── */
-export const MACRO_FS = HEAD + TEXTURE_NOISE + LAMPS + SKY + `uniform sampler2D uW;uniform vec3 uCam,uF,uR,uU,uKey;uniform vec2 uTan,uTexel;uniform vec4 uD[4];uniform vec4 uE[4];uniform float uNow;uniform int uSteps;uniform float uTop;out vec4 o;
-// uD: x z, landing time, size · uE: seed fall strong –
-float splash(vec2 p,int i){float t=uNow-uD[i].z;if(t<0.||t>2.6)return 0.;vec2 q=p-uD[i].xy;float r=length(q),a=atan(q.y,q.x),z=uD[i].w,s=uE[i].x;
- float k=t/(.95*sqrt(z));// one splash, 0..~1 crown, then the jet
- float R=z*(.55+1.75*sqrt(max(k,0.)));float up=sat(k*5.)*exp(-k*2.4);float teeth=1.+up*1.1*(pow(sat(.5+.5*sin(a*floor(11.+s*6.)+s*30.)),2.)*.9+.35*sin(a*7.+s*11.));
- float wall=exp(-pow((r-R)/(z*(.21+.22*k)),2.))*z*1.75*up*teeth;
- float pit=-z*1.25*exp(-pow(r/(R*.86),4.))*sat(k*4.)*exp(-k*1.55);
- float j=k-1.15;float jet=j>0.?z*3.1*sin(min(j*1.25,3.1416))*step(j*1.25,3.1416)*exp(-pow(r/(z*(.34+.16*j)),2.)):0.;
- float ring=z*.32*exp(-t*1.5)*sin((r-t*1.35)*9./(z*2.4+.5))*exp(-pow((r-t*1.35)/(.5+t*.5),2.))*sat(k-.5);
- return wall+pit+jet+ring;}
-float height(vec2 p){float h=texture(uW,p*3./(2.*HP)+.5).r*.34;for(int i=0;i<4;i++)h+=splash(p,i);return h;}
-vec3 normal(vec2 p,float e){float a=height(p);return normalize(vec3(a-height(p+vec2(e,0.)),e,a-height(p+vec2(0.,e))));}
-vec3 inside(vec3 P,vec3 q){float D=1.5;vec2 f=P.xz+q.xz/max(-q.y,.25)*D;vec3 L=lampAt(f*1.5);float c=pow(sat(1.-abs(2.*tn(f*3.+uTime*.25)-1.)),5.)+pow(sat(1.-abs(2.*tn(f*4.1-uTime*.2)-1.)),6.);
- return L*(.13+.48*c)+lampAt(P.xz*1.5)*.16+vec3(.001,.004,.007);}
-// What the glassy shapes mirror: long soft lamps in the dark, placed so that calm water stays black and every slope lights up.
-vec3 studio(vec3 r){r.y=abs(r.y);float az=atan(r.x,-r.z);vec3 A=lampRaw(vec2(-3.,.4),2.4),B=lampRaw(vec2(3.,.4),2.4),C=lampRaw(vec2(0.,-1.4),2.4);
- float over=smoothstep(.70,.765,r.y)*smoothstep(.80,.768,r.y);vec3 c=mix(C,vec3(max(C.r,max(C.g,C.b))),.12)*over*4.2*pow(sat(1.-abs(az)/1.25),1.5);c+=C*.16*smoothstep(.5,.98,r.y)*smoothstep(1.5,.2,abs(az));
- c+=A*6.*smoothstep(.30,.0,abs(az+1.25))*smoothstep(.04,.2,r.y)*smoothstep(.85,.5,r.y)+B*6.*smoothstep(.30,.0,abs(az-1.25))*smoothstep(.04,.2,r.y)*smoothstep(.85,.5,r.y);
- c+=uKey*7.*smoothstep(.985,.995,dot(r,normalize(vec3(.35,.86,-.25))));return c+uSkyB*.5;}
-vec3 shade(vec3 P,vec3 N,vec3 d){float F=.025+.975*pow(1.-max(dot(N,-d),0.),4.2);vec3 S=studio(reflect(d,N));
- vec3 q=refract(d,N,.752);float thin=sat((P.y-.03)*5.);float bend=1.-abs(N.y);
- vec3 b=inside(P,q)*(1.-thin*.55);vec3 L=mix(lampAt(P.xz*1.5+N.xz*1.2),lampRaw(P.xz*1.5-N.xz,1.5),.4);b+=L*thin*(.10+.95*pow(bend,3.)+.35*pow(sat(1.-abs(2.*tn(vec2(atan(P.z,P.x)*9.,P.y*7.))-1.)),4.));
- return mix(b,S,sat(F+.05*bend));}
-bool ball(vec3 c,float r,vec3 d,out float t,out vec3 N){vec3 oc=uCam-c;float b=dot(oc,d),q=b*b-dot(oc,oc)+r*r;if(q<0.)return false;t=-b-sqrt(q);N=(uCam+d*t-c)/r;return t>0.;}
-void main(){vec2 s=gl_FragCoord.xy/uRes;vec2 n=(s*2.-1.)*uTan;vec3 d=normalize(uF+uR*n.x+uU*n.y);
- float hi=uTop;float t0=d.y<0.?max(0.,(hi-uCam.y)/d.y):0.;if(uCam.y<hi)t0=0.;float t1=d.y<-.001?(-.55-uCam.y)/d.y:1e3;vec3 col;float hit=1e4;
- if(t1>60.)col=vec3(0.);else{float t=t0,dt=(t1-t0)/float(uSteps),h=0.,prev=t0;bool got=false;for(int i=0;i<uSteps;i++){vec3 P=uCam+d*t;h=P.y-height(P.xz);if(h<0.){got=true;break;}prev=t;t+=clamp(h*.42,dt*.32,dt*3.);if(t>t1)break;}
-  if(got||t>=t1){float a=prev,b=min(t,t1);for(int i=0;i<6;i++){float m=(a+b)*.5;vec3 P=uCam+d*m;if(P.y<height(P.xz))b=m;else a=m;}t=b;}
-  vec3 P=uCam+d*t;vec3 N=normal(P.xz,.006+t*.0012);col=shade(P,N,d);col*=1.-.9*smoothstep(3.2,8.,t);hit=t;}
- // Falling drops, and the bead thrown off the top of each jet: clear balls that turn the scene upside down.
- for(int i=0;i<4;i++){float t=uNow-uD[i].z;for(int m=0;m<2;m++){vec3 c;float r=uD[i].w*(m==0?.62:.3);if(m==0){if(t>=0.||t<-uE[i].y)continue;c=vec3(uD[i].x,-t*3.4-.875*t*t+r,uD[i].y);}else{float k=t/(.95*sqrt(uD[i].w))-1.15;if(k<.9||k>3.4)continue;float a=k-.9;c=vec3(uD[i].x,uD[i].w*(3.+1.7*a-1.25*a*a),uD[i].y);if(c.y<0.)continue;}
-  vec3 dd=d;float wob=1.+.07*sin(uNow*26.+uE[i].x*9.)*(m==0?1.:.6);vec3 oc=uCam-c;vec3 S=vec3(1.,1./wob,1.);float R=r;vec3 od=dd*S;float A=dot(od,od);vec3 oo=oc*S;float b=dot(oo,od),q=b*b-A*(dot(oo,oo)-R*R);if(q<0.)continue;float tt=(-b-sqrt(q))/A;if(tt<0.||tt>hit)continue;vec3 N=normalize((oo+od*tt)*S);hit=tt;
-  float F=.03+.97*pow(1.-max(dot(N,-d),0.),4.);vec3 rr=reflect(d,N),q1=refract(d,N,.752);vec3 N2=normalize(q1*dot(q1,-N)*-2.-N*-1.);vec3 q2=normalize(q1+N*-.55);
-  vec3 through=q2.y<0.?inside(vec3(c.x,0.,c.z)+vec3(q2.x,0.,q2.z)*.6,q2)*2.2:studio(q2)*.5;through+=lampRaw(c.xz*1.5+N.xz*2.,1.5)*(.12+.65*pow(sat(N.y*.6+.4),3.));
-  float nv=max(dot(N,-d),0.);through*=.16+1.15*smoothstep(.95,.35,nv)*smoothstep(.5,-.75,N.y)+.42*smoothstep(.6,1.,nv);// dark heart, light gathered in a crescent at the foot
-  vec3 S1=studio(rr)*1.3+uKey*9.*smoothstep(.972,.985,dot(rr,normalize(vec3(.5,.75,.45))));col=mix(through,S1,F);}}
  o=vec4(max(col,0.),1.);}
+`
+/* ── The waterfall. Every bit of water left the lip at some moment (its flow was written down then) and has fallen freely since,
+   so its streaks stretch as it speeds up. Shelves of rock stop it, spread it and let it fall again. ── */
+export const CURTAIN_FS = HEAD + TEXTURE_NOISE + LAMPS + `uniform sampler2D uValve;uniform vec3 uCam,uF,uR,uU,uKey;uniform vec2 uTan;uniform float uNow,uHigh,uFlip;uniform int uLayers;out vec4 o;
+${LEDGES}
+float f0(int i){return float(i)*7.3;}
+vec4 water(vec3 P,float seed,float share){float x=P.x,y=P.y;float lip=uHigh+.16*tn(vec2(x*2.6,seed))+.05*tn(vec2(x*11.,uTime*2.))-.10;if(y>lip||y<0.||abs(x)>FALL)return vec4(0.);
+ float T=fallT(lip-y,.4),hit=0.,xs=x+(x-.0)*-.02*T;
+ for(int i=0;i<5;i++){vec4 S=LEDGE[i];float below=S.z+(tn(vec2(x*4.3+f0(i),seed))-.5)*.20-(x-S.x)*(x-S.x)*.22-y;float wide=S.y*(1.+.30*sqrt(max(below,0.)));float edge=abs(x-S.x)/wide+(tn(vec2(x*7.+seed,y*2.+uTime*.7))-.5)*.35;if(edge<1.&&below>-.10){float k=smoothstep(1.,.7,edge);hit=max(hit,k*exp(-abs(below-.02)*(below<0.?26.:7.)));if(below>0.){float a=fallT(uHigh-S.z,.4)+.05;T=a+fallT(below,.75);xs=S.x+(x-S.x)/(1.+.30*sqrt(below));}}}
+ float te=uNow-T;float w=flow(xs,te)*share;if(w<.02)return vec4(0.);
+ xs+=(tn(vec2(x*5.+seed*3.,te*2.2))-.5)*.05*T;float v=.4+GR*T;
+ float a=tn(vec2(xs*11.+seed*17.,te*2.6)),b=tn(vec2(xs*31.+seed*5.,te*6.5)),c=tn(vec2(xs*83.+seed,te*15.)),e=tn(vec2(xs*190.+seed*9.,te*34.));
+ // the same water gets thinner as it runs faster: veil, ropes, then rags and spray
+ float thin=sat(T/1.25);float body=a*.42+b*.32+c*.18+e*.08*(1.+thin);float need=mix(.60,.27,w)+.10*thin-.30*hit;float al=smoothstep(need-.10,need+.24-.08*thin,body);
+ float comet=smoothstep(.60,.86,tn(vec2(xs*7.+seed*31.,te*5.2)))*w;al=sat(al*(.55+.75*w)+comet*.35*b*2.+hit*.42*w*(.25+b));
+ float gx=tn(vec2(xs*31.+.6+seed*5.,te*6.5))-b,gy=tn(vec2(xs*31.+seed*5.,te*6.5+.6))-b;vec3 N=normalize(vec3(-gx*1.8,gy*.7,.8));
+ vec3 L=mix(lampAt(vec2(x,.35)),lampRaw(vec2(x+N.x*1.2,.1),1.4),.55);L=mix(L,vec3(dot(L,vec3(.33))),.16);float up=1.15*exp(-y*.36)+.26;
+ float white=.34+1.75*body*body+.9*hit+.7*comet;float moon=sat(dot(N,normalize(vec3(-.55,.62,.55))));
+ vec3 col=L*up*white*(.7+.6*c)+uKey*(.16+.62*moon*moon)*white+L*pow(moon,12.)*.35;
+ al*=smoothstep(lip,lip-.05,y)*smoothstep(0.,.05,y)*.25+.75*smoothstep(lip,lip-.02,y);return vec4(col,al*mix(.90,.62,thin));}
+void main(){vec2 s=gl_FragCoord.xy/uRes;vec2 n=(s*2.-1.)*uTan;vec3 d=normalize(uF+uR*n.x+uU*n.y);vec4 A=vec4(0.);
+ for(int i=0;i<uLayers;i++){float f=float(i);vec3 P=uCam+d*((.16-f*.17-uCam.z)/d.z);P.y*=uFlip;vec4 w=water(P,f+1.,f<.5?.86:1.05);w.a*=f<.5?.62:1.;A+=vec4(w.rgb*w.a,w.a)*(1.-A.a);if(A.a>.97)break;}
+ if(A.a<.004)discard;o=A;}
 `
 /* ── Ink in clear water: a fluid carries it; light comes from behind and is swallowed by what it passes ── */
 export const ADVECT_FS = HEAD + `uniform sampler2D uVel,uQ;uniform float uDt,uKeep;uniform vec2 uLift;out vec4 o;

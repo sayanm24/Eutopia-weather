@@ -5,9 +5,10 @@ import { MODES } from '../music/modes.js'
 const none = []
 export function songFeed() {
   const s = {
-    pos: 0, bpm: 100, sharp: false, running: false, dur: 0, energy: 0.5, builds: none, drops: none,
+    pos: 0, bpm: 100, sharp: false, running: false, dur: 0, energy: 0.5, builds: none, drops: none, taal: null,
     timeOf: (k) => clock.timeOf(k), indexAt: (t) => clock.indexAt(t),
-    read(mode, dur, tune, playing) {
+    read(mode, dur, tune, playing, taal = null) {
+      s.taal = taal
       s.pos = clock.position(); s.bpm = clock.bpm; s.sharp = clock.sharp; s.running = playing && clock.running && clock.bpm > 0
       s.dur = dur || 0; s.energy = MODES[mode]?.energy ?? 0.5; s.builds = tune?.builds || none; s.drops = tune?.drops || none
       return s
@@ -16,11 +17,11 @@ export function songFeed() {
   return s
 }
 
-export const SCENE_INFO = { grand: 'Grand Fountain', drop: 'Drop', ink: 'Ink', rain: 'Rain Pool', curtain: 'Water Curtain' }
+export const SCENE_INFO = { grand: 'Grand Fountain', ink: 'Ink', rain: 'Rain Stage', curtain: 'Waterfall' }
 /** Auto: the song's mood first, then the weather outside. */
 export function autoScene(mode, env = '') {
   if (/rain/.test(env) && ['sad', 'chill', 'romantic', 'dreamy'].includes(mode)) return 'rain'
-  return { dreamy: 'ink', sad: 'drop', chill: 'ink', devotional: 'curtain' }[mode] || 'grand'
+  return { dreamy: 'ink', sad: 'rain', chill: 'ink', devotional: 'curtain' }[mode] || 'grand'
 }
 /** The live sky with its lights turned down, as the pool sees it. */
 export function poolSky(st) {
