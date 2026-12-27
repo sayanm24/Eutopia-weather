@@ -5,11 +5,11 @@ import { MODES } from '../music/modes.js'
 const none = []
 export function songFeed() {
   const s = {
-    pos: 0, bpm: 100, sharp: false, running: false, dur: 0, energy: 0.5, builds: none, drops: none, taal: null,
+    pos: 0, rev: 0, bpm: 100, sharp: false, running: false, dur: 0, energy: 0.5, builds: none, drops: none, taal: null,
     timeOf: (k) => clock.timeOf(k), indexAt: (t) => clock.indexAt(t),
     read(mode, dur, tune, playing, taal = null) {
       s.taal = taal
-      s.pos = clock.position(); s.bpm = clock.bpm; s.sharp = clock.sharp; s.running = playing && clock.running && clock.bpm > 0
+      s.pos = clock.position(); s.rev = clock.rev; s.bpm = clock.bpm; s.sharp = clock.sharp; s.running = playing && clock.running && clock.bpm > 0
       s.dur = dur || 0; s.energy = MODES[mode]?.energy ?? 0.5; s.builds = tune?.builds || none; s.drops = tune?.drops || none
       return s
     },

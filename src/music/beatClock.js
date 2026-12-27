@@ -10,9 +10,13 @@ export class BeatClock {
     this.now = now
     this.reset()
   }
-  reset() { this.base = 0; this.at = this.now(); this.rate = 1; this.running = false; this.bpm = 0; this.offset = 0; this.source = null; this.beats = null }
+  reset() { this.base = 0; this.at = this.now(); this.rate = 1; this.running = false; this.bpm = 0; this.offset = 0; this.source = null; this.beats = null; this.rev = (this.rev || 0) + 1 }
   /** The song: source 'tapped' or 'known' = a real tempo, 'estimate' = only a feeling for its speed. beats: every beat's time, when known. */
-  song({ bpm, offset = 0, source, beats = null }) { this.bpm = clamp(bpm || 0, 0, 240); this.offset = offset || 0; this.source = source; this.beats = beats?.length > 16 ? beats : null }
+  song({ bpm, offset = 0, source, beats = null }) {
+    const was = [this.bpm, this.offset, this.beats]
+    this.bpm = clamp(bpm || 0, 0, 240); this.offset = offset || 0; this.source = source; this.beats = beats?.length > 16 ? beats : null
+    if (was[0] !== this.bpm || was[1] !== this.offset || was[2] !== this.beats) this.rev++ // beats are counted anew from here
+  }
   position() { return this.base + (this.running ? (this.now() - this.at) * this.rate : 0) }
   /** A reported position. A seek is taken at once; small differences are eased so the beat never jumps. */
   sync(sec) {

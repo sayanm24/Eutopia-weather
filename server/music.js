@@ -9,7 +9,8 @@
 // The YouTube key never leaves the server. Responses are normalised to one track shape for the client.
 import { parsePlaylist, playlistTracks } from '../src/utils/ytList.js'
 import zlib from 'node:zlib'
-import { artistTags, findBeat } from './beat.js'
+import { artistTags, findBeat, findTempo } from './beat.js'
+import { beatStore } from './beatStore.js'
 
 const YT_TTL = 24 * 3600e3
 const MAX_CACHE = 600
@@ -37,6 +38,7 @@ export function createMusicHandler(env = {}) {
   // "Connect Google" for a listener's own playlists. Off until Google has approved it and this id is set.
   const googleId = /^[\w-]+\.apps\.googleusercontent\.com$/.test(env.GOOGLE_YOUTUBE_CLIENT_ID || '') ? env.GOOGLE_YOUTUBE_CLIENT_ID : ''
   const ytBudget = Number(env.YOUTUBE_DAILY_UNITS) > 0 ? Number(env.YOUTUBE_DAILY_UNITS) : 9000
+  const store = beatStore(env)
   const cache = new Map() // key -> { at, ttl, body }
   const inflight = new Map()
   const ytSpent = [] // timestamps of 100-unit searches
@@ -222,12 +224,27 @@ export function createMusicHandler(env = {}) {
         })
         send(200, { tags }, { 'cache-control': tags.length ? 'public, max-age=86400, s-maxage=2592000' : 'public, max-age=600, s-maxage=3600', vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
       } else if (route === 'beat') {
-        // The song's name only: nothing about the listener leaves the server.
-        const title = clean(url.searchParams.get('title'), 120); const artist = clean(url.searchParams.get('artist'), 80)
-        const dur = Math.min(1200, Math.max(0, Math.round(Number(url.searchParams.get('dur')) || 0)))
-        if (!title) throw new HttpError(400, 'title required')
-        const beat = await cached(`beat|${title.toLowerCase()}|${artist.toLowerCase()}|${dur}`, 24 * 3600e3, () => findBeat({ title, artist, dur }))
-        send(200, { beat }, { 'cache-control': beat ? 'public, max-age=86400, s-maxage=2592000' : 'public, max-age=3600, s-maxage=86400', vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
+        // The song's name only: nothing about the listener leaves the server. quick=1: what is kept, or Deezer's tempo, at once;
+        // without it: the exact beats too. A busy database is a normal answer here ({ later: true }), never an error.
+        const song = { title: clean(url.searchParams.get('title'), 120), artist: clean(url.searchParams.get('artist'), 80), dur: Math.min(1200, Math.max(0, Math.round(Number(url.searchParams.get('dur')) || 0))) }
+        if (!song.title) throw new HttpError(400, 'title required')
+        const id = `${song.title.toLowerCase()}|${song.artist.toLowerCase()}|${song.dur}`
+        const day = 24 * 3600e3
+        const tempo = () => cached(`tempo|${id}`, day, () => findTempo(song))
+        const headers = (cc) => ({ 'cache-control': cc, vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
+        const long = (beat) => headers(beat ? 'public, max-age=86400, s-maxage=2592000' : 'public, max-age=3600, s-maxage=86400')
+        const kept = cache.has(`beat|${id}`) ? { beat: cache.get(`beat|${id}`).body.beat } : await store?.get(song)
+        if (kept) send(200, { beat: kept.beat, full: true }, long(kept.beat))
+        else if (url.searchParams.get('quick')) {
+          const beat = await tempo().catch(() => undefined)
+          send(200, { beat: beat || null }, headers(beat === undefined ? 'no-store' : 'public, max-age=600, s-maxage=3600'))
+        } else {
+          const { beat, later } = await cached(`beat|${id}`, day, () => findBeat(song, fetch, { tempo }))
+          if (later) { cache.delete(`beat|${id}`); send(200, { beat, later: true }, headers('no-store')) } else {
+            await store?.put(song, beat)
+            send(200, { beat, full: true }, long(beat))
+          }
+        }
       } else {
         throw new HttpError(404, 'Unknown music route')
       }

@@ -120,6 +120,14 @@ export class Director {
   /** A seek, a new song or a long wait: forget the plan, never the water already in the air. */
   reset() { this.queue.length = 0; this.planned = null; this.phrase = null; this.pos = null; this.lastHit = null }
 
+  /** Better beats arrived while the song plays: the show goes on, and everything planned by beat number moves to the new count. */
+  recount(song) {
+    const here = song.indexAt(song.pos); const k = song.bpm / (this.pace || song.bpm); const to = (b) => here + (b - this.here) * k
+    this.planned = Math.max(Math.floor(to(this.planned)), Math.floor(here))
+    for (const ph of new Set([this.phrase, this.next, ...this.plan.map((p) => p.ph)])) if (ph) { ph.start = Math.round(to(ph.start)); ph.end = Math.max(ph.start + 1, Math.round(to(ph.end))) }
+    if (this.lastHit != null) this.lastHit = Math.floor(here)
+  }
+
   /** Which kind of beat this is: soft (emotional), low (ordinary), high (strong) or burst (the beat has just gone up). */
   feelOf(song, name) {
     const calm = song.energy < 0.45 || song.taal?.id === 'alaap'
@@ -235,8 +243,8 @@ export class Director {
     const playing = song.running && song.bpm > 0
     if (playing) {
       const last = this.pos
-      if (last == null || song.pos < last - 0.3 || song.pos > last + 0.6) { this.reset(); this.plan = []; this.next = null; this.planned = Math.floor(song.indexAt(song.pos)) }
-      this.pos = song.pos
+      if (last == null || song.pos < last - 0.3 || song.pos > last + 0.6) { this.reset(); this.plan = []; this.next = null; this.planned = Math.floor(song.indexAt(song.pos)) } else if (song.rev !== this.rev) this.recount(song)
+      this.pos = song.pos; this.rev = song.rev; this.here = song.indexAt(song.pos); this.pace = song.bpm
       const ahead = airTime(this.top) + 0.3
       while (song.timeOf(this.planned + 1) < song.pos + ahead) { this.planned++; if (this.planned >= 0) this.planBeat(song, this.planned) }
       while (this.plan.length > 1 && this.plan[1].at <= song.pos + riseTime(this.plan[1].ph.plan.h)) this.plan.shift()
