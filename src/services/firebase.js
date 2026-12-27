@@ -6,6 +6,8 @@ const config = {
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  // Push needs the sender number. It is the second part of the app ID (1:<number>:web:…), so it needs no setting of its own.
+  messagingSenderId: import.meta.env.VITE_FIREBASE_APP_ID?.split(':')[1],
 }
 
 export const firebaseEnabled = Boolean(config.apiKey && config.authDomain && config.projectId && config.appId)

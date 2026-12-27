@@ -46,7 +46,7 @@ async function store(p) {
   if (!u) throw new Error('Sign in to get alerts.')
   const s = await server()
   if (!s?.ready) throw new Error('Alerts aren’t available yet.')
-  const token = await pushToken(s.vapidKey)
+  const token = await pushToken(s.vapidKey).catch((err) => { console.warn('alerts:', err?.code || err); throw new Error('Alerts couldn’t be turned on right now. Please try again in a little while.') })
   if (!token) throw new Error('This browser didn’t give a push address. Try again.')
   const id = await hash(`${token}|${u.uid}`)
   if (p.id && p.id !== id) await F.deleteDoc(F.doc(db, 'push', p.id)).catch(() => {}) // the browser changed its address
@@ -55,7 +55,7 @@ async function store(p) {
     uid: u.uid, token, lat, lon, area: `${lat},${lon}`, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
     lang: p.lang, tone: p.tone, units: load('settings', null)?.units === 'imperial' ? 'imperial' : 'metric',
     rain: p.rain, extras: p.extras, morning: p.morning, serious: p.serious, seriousNight: p.seriousNight, due: 0, updatedAt: F.serverTimestamp(),
-  }, { merge: true })
+  }, { merge: true }).catch((err) => { console.warn('alerts:', err?.code || err); throw new Error('Your alerts couldn’t be saved right now. Please try again in a little while.') })
   return id
 }
 
