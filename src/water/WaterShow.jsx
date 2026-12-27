@@ -39,6 +39,7 @@ export default function WaterShow({ scene, mode, seed, level, auto = true, calm 
       const dt = last ? Math.min(0.25, (ms - last) / 1000) : 1 / 60; last = ms
       const L = live.current
       song.read(L.mode, L.duration, L.tune, L.playing && !L.calm, L.taal)
+      e.director.trickle = L.calm
       if (e.scene !== L.scene) { e.setScene(L.scene); n = 0; sum = 0; idle = ms }
       if (e.songKey !== `${L.mode}|${L.seed}`) { e.songKey = `${L.mode}|${L.seed}`; e.setSong({ mode: L.mode, seed: L.seed }) }
       if (e.skyKey !== L.sky) { e.skyKey = L.sky; const s = poolSky(L.sky); if (s) { e.sky = s; e.wind[0] = s.wind; e.windy = s.windy } }

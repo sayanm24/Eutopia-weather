@@ -6,6 +6,7 @@ import { Link, navigate, usePath } from '../../utils/route.jsx'
 import { Logo } from '../Navigation/Navigation.jsx'
 import FeedbackAdmin from './FeedbackAdmin.jsx'
 import SpotifyRequestsAdmin from './SpotifyRequestsAdmin.jsx'
+import AlertsAdmin from './AlertsAdmin.jsx'
 import FeaturesAdmin from './FeaturesAdmin.jsx'
 import { dayKey } from '../../services/tracking.js'
 import {
@@ -20,7 +21,7 @@ const SongTuner = lazy(() => import('./SongTuner.jsx'))
 // Every screen has its own address (/admin, /admin/users, /admin/users/<uid>, /admin/music, /admin/time), so the
 // browser's / phone's Back steps user → list → previous tab → app instead of leaving the panel at once.
 
-const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent'], ['feedback', 'Feedback'], ['requests', 'Requests'], ['features', 'Features'], ['tuner', 'Song Tuner'], ['wallpapers', 'Wallpapers']]
+const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent'], ['feedback', 'Feedback'], ['requests', 'Requests'], ['features', 'Features'], ['alerts', 'Alerts'], ['tuner', 'Song Tuner'], ['wallpapers', 'Wallpapers']]
 const RANGES = [7, 30, 90]
 const SOURCES = [['', 'All'], ['youtube', 'YouTube'], ['spotify', 'Spotify']]
 const SERVICE = { youtube: 'YouTube', spotify: 'Spotify' }
@@ -436,6 +437,7 @@ export default function AdminView() {
           </div>
         )}
         {!uid && tab === 'features' && <FeaturesAdmin firebase={firebase} />}
+        {!uid && tab === 'alerts' && <AlertsAdmin firebase={firebase} />}
         {data && !uid && tab === 'overview' && <Overview data={data} range={range} />}
         {data && !uid && tab === 'users' && <Users data={data} onOpen={openUser} q={q} setQ={setQ} sort={sort} setSort={setSort} />}
         {data && !uid && tab === 'music' && <Music data={data} range={range} source={source} setSource={setSource} />}

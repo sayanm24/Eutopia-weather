@@ -5,6 +5,7 @@ import { LANGS, LINES, SIMPLE } from '../src/alerts/lines.js'
 import { fact } from '../src/alerts/facts.js'
 import { decide, local, nextCheck, noted, quiet, word } from '../src/alerts/decide.js'
 import { createAlertsHandler, fromOpenMeteo, fromWeatherApi, runRound, sameSecret } from '../server/alerts.js'
+import { cleanPolicy } from '../src/alerts/policy.js'
 
 const H = 3600e3
 const tz = 'Asia/Kolkata'
@@ -104,6 +105,15 @@ test('a round groups people by area, never repeats, and removes dead subscriptio
   await go(now + 15 * 60e3)
   assert.equal(sent.length, 3) // the first round's three; nothing again
   assert.match((await runRound({ db: fakeDb(docs, false), send: async () => 'ok', now })).skipped, /4 minutes/)
+})
+test('the admins’ choices win over what a subscription holds', async () => {
+  const now = at(12); const sent = []
+  const h = rainSoon(now)
+  const om = { current: { precipitation: 0, cloud_cover: 50, is_day: 1 }, hourly: { time: h.map((x) => x.t / 1000), precipitation: [0, ...h.map((x) => x.rain)], precipitation_probability: [0, ...h.map((x) => x.chance)], weather_code: h.map(() => 1), temperature_2m: h.map((x) => x.temp), apparent_temperature: h.map((x) => x.feels) } }
+  const fetchFn = async (u) => ({ ok: true, json: async () => (/air-quality/.test(u) ? { current: { us_aqi: 60 } } : om) })
+  const go = (policy) => runRound({ db: { ...fakeDb([{ id: 'a', token: 'a', uid: 'u', lat: 22.6, lon: 88.4, area: '22.6,88.4', due: 0, updatedAt: now, ...sub() }]), policy: async () => cleanPolicy(policy) }, send: async (_, a) => { sent.push(a); return 'ok' }, now, fetchFn })
+  await go({ rain: false }); assert.equal(sent.length, 0)
+  await go({ lang: 'hindi', tone: 'nonsense' }); assert.equal(sent.length, 1); assert.match(sent[0].body, /[\u0900-\u097F]/)
 })
 test('only the secret starts a round', async () => {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })

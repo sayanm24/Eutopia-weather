@@ -7,6 +7,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { accessToken, parseServiceAccount, plain, wrap } from './google.js'
 import { decide, nextCheck, noted } from '../src/alerts/decide.js'
+import { cleanPolicy } from '../src/alerts/policy.js'
 
 const MIN = 60e3; const HOUR = 60 * MIN
 const MAX_SUBS = 400 // looked at in one round; the rest stay due for the next
@@ -66,6 +67,8 @@ export async function runRound({ db, send, env = {}, now = Date.now(), fetchFn =
   if (open === 'off') return { skipped: 'New SkyHaze is switched off.' }
   let subs = await db.due(now, MAX_SUBS)
   if (open === 'admins') { const ok = await Promise.all(subs.map((s) => db.isAdmin(s.uid))); subs = subs.filter((_, i) => ok[i]) }
+  const policy = db.policy ? await db.policy() : null // admin panel → Alerts: the same language, tone and kinds for everyone
+  if (policy) subs = subs.map((s) => ({ ...s, ...policy }))
   const areas = new Map()
   for (const s of subs) if (Number.isFinite(s.lat) && Number.isFinite(s.lon) && (areas.has(s.area) || areas.size < MAX_AREAS)) areas.set(s.area, { lat: s.lat, lon: s.lon })
   const keys = [...areas.keys()]
@@ -113,6 +116,11 @@ export function firestore(key, fetchFn = fetch) {
       const r = await call('/siteConfig/features')
       const v = r.ok ? plain((await r.json()).fields?.newSite) : null
       return ['off', 'admins', 'all'].includes(v) ? v : 'admins'
+    },
+    async policy() {
+      const r = await call('/siteConfig/alerts')
+      if (!r.ok && r.status !== 404) throw new Error(`Firestore ${r.status}`) // never guess: an alert an admin switched off must stay off
+      return cleanPolicy(r.ok ? plain({ mapValue: { fields: (await r.json()).fields } }) : null)
     },
     async isAdmin(uid) {
       const r = await call(`/admins/${encodeURIComponent(uid)}`)

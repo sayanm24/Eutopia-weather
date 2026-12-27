@@ -13,7 +13,7 @@ export default function LiteWater({ scene, mode, playing }) {
   const [wide, setWide] = useState(() => window.innerWidth > window.innerHeight * 1.05) // a weak laptop gets the film shot for its own shape
   useEffect(() => { const box = pool.current.parentElement; const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width > e.contentRect.height * 1.05)); ro.observe(box); return () => ro.disconnect() }, [])
   const tone = TONE[mode] || 'cool'; const cut = wide && scene !== 'ink' ? '-w' : ''
-  const still = scene === 'ink' ? `calm-${tone}` : `calm-${scene}${cut}` // the same place at rest: no rain, no jets, the fall running thin
+  const still = scene === 'ink' ? `calm-${tone}` : `calm-${scene}${cut}` // the same place at rest: no rain, no jets, no falling water
   // The show keeps moving after the music stops until the calm pool has taken over: never a frozen picture.
   useEffect(() => {
     const v = show.current; let off = 0

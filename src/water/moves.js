@@ -1,6 +1,8 @@
-// The fountain's vocabulary: over 100 movements, sorted by the kind of beat they belong to. Pure numbers (tests/water.test.js).
+// The fountain's vocabulary: over 200 movements (half of them in bursts.js), sorted by the kind of beat they belong to. Pure numbers (tests/water.test.js).
 //   soft  emotional parts: slow, long lines · low  ordinary beats: steps and swings · high  strong beats: power and speed
 // FLOWS are held for a phrase by the flowing jets; SHOTS are thrown over one bar, each jet's top meeting its beat.
+
+import { MORE_FLOWS, MORE_SHOTS } from './bursts.js'
 
 const TAU = 6.2832
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v))
@@ -149,6 +151,7 @@ export const SHOTS = {
     stampede: (f) => [0, 1, 2, 3].flatMap((q) => [0, 1, 2, 3, 4].map((n) => [q + n * 0.1, (f > 0 ? 2 + q * 10 + n : 45 - q * 10 - n), 0.86, { form: 'line', lean: 0.3 * f, r: 1, dur: 0.24 }])),
   },
 }
+for (const [all, more] of [[FLOWS, MORE_FLOWS], [SHOTS, MORE_SHOTS]]) for (const k in more) all[k] = { ...all[k], ...more[k] }
 /* Without a known beat only movements that never pretend to hit one. */
 export const GENTLE = [...Object.keys(FLOWS.soft), 'bow', 'fanout', 'cross', 'whirl', 'helix', 'pendulum', 'windmill', 'jhoola', 'seesaw']
 export const FLOW = Object.assign({}, ...Object.values(FLOWS))

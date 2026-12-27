@@ -334,6 +334,48 @@ export default function MusicView({ sky, resolved, simulated, override = null, d
         </section>
       )}
 
+      {service && (
+        <details className="set-more music-more" open={!ready || undefined}>
+          <summary>More: music service, languages<ChevronDown size={17} aria-hidden="true" /></summary>
+          <div>
+            {hasSpotify && status?.youtube && (
+              <section className="music-service" aria-label="Play with">
+                <h2 className="section-title">Play with</h2>
+                <div className="lang-chips" role="group" aria-label="Music service">
+                  <button type="button" className={`chip-btn${service === 'spotify' ? ' on' : ''}`} aria-pressed={service === 'spotify'} onClick={() => { setChoice('spotify'); setSpotifyMsg('') }}>
+                    Spotify (Premium)
+                  </button>
+                  <button type="button" className={`chip-btn${service === 'youtube' ? ' on' : ''}`} aria-pressed={service === 'youtube'} onClick={() => setChoice('youtube')}>
+                    YouTube (free)
+                  </button>
+                </div>
+              </section>
+            )}
+            {service === 'spotify' && spotifyConnected && (
+              <p className="lang-line">
+                Spotify{spotifyName ? `: ${spotifyName}` : ''} · {browserPlaybackSupported() ? 'plays in this browser' : 'plays on your Spotify app'}
+                <button type="button" className="link-btn" onClick={() => { disconnectSpotify(); setChoice('youtube') }}>Disconnect</button>
+              </p>
+            )}
+
+            {service && langsAsked && !editLangs && (
+              <p className="lang-line">
+                Songs in {LANGUAGES.filter((l) => languages.includes(l.id)).map((l) => l.label).join(', ')}
+                <button type="button" className="link-btn" onClick={() => setEditLangs(true)}>Change</button>
+              </p>
+            )}
+
+            <p className="fineprint">
+              {service === 'spotify'
+                ? 'Spotify songs play with your own Premium account, in this browser on a computer or through your Spotify app on a phone (which keeps playing with the screen off). Liking a song also saves it to your Spotify library. Your own Spotify playlists and Liked Songs play right here too.'
+                : 'YouTube songs play in YouTube’s own player, which stays visible while it plays and pauses when the screen locks. With Spotify Premium you can switch to Spotify above.'}
+              {' '}Liked songs and languages follow you to every device.
+            </p>
+
+          </div>
+        </details>
+      )}
+
       {ready && service === 'spotify' && !override && (
         <SpotifyPlaylistRow clientId={status?.spotify} selected={openPl?.id} playingId={context?.id} onOpen={openPlaylist} />
       )}
@@ -455,48 +497,6 @@ export default function MusicView({ sky, resolved, simulated, override = null, d
               : <div className="empty"><p>{term ? 'Nothing found. Try another spelling.' : 'No playable songs for this mix right now. Try another mix or a search.'}</p>{term && <MissNote term={term} languages={languages} service={service} />}</div>
           )}
         </section>
-      )}
-
-      {service && (
-        <details className="set-more music-more" open={!ready || undefined}>
-          <summary>More: music service, languages<ChevronDown size={17} aria-hidden="true" /></summary>
-          <div>
-            {hasSpotify && status?.youtube && (
-              <section className="music-service" aria-label="Play with">
-                <h2 className="section-title">Play with</h2>
-                <div className="lang-chips" role="group" aria-label="Music service">
-                  <button type="button" className={`chip-btn${service === 'spotify' ? ' on' : ''}`} aria-pressed={service === 'spotify'} onClick={() => { setChoice('spotify'); setSpotifyMsg('') }}>
-                    Spotify (Premium)
-                  </button>
-                  <button type="button" className={`chip-btn${service === 'youtube' ? ' on' : ''}`} aria-pressed={service === 'youtube'} onClick={() => setChoice('youtube')}>
-                    YouTube (free)
-                  </button>
-                </div>
-              </section>
-            )}
-            {service === 'spotify' && spotifyConnected && (
-              <p className="lang-line">
-                Spotify{spotifyName ? `: ${spotifyName}` : ''} · {browserPlaybackSupported() ? 'plays in this browser' : 'plays on your Spotify app'}
-                <button type="button" className="link-btn" onClick={() => { disconnectSpotify(); setChoice('youtube') }}>Disconnect</button>
-              </p>
-            )}
-
-            {service && langsAsked && !editLangs && (
-              <p className="lang-line">
-                Songs in {LANGUAGES.filter((l) => languages.includes(l.id)).map((l) => l.label).join(', ')}
-                <button type="button" className="link-btn" onClick={() => setEditLangs(true)}>Change</button>
-              </p>
-            )}
-
-            <p className="fineprint">
-              {service === 'spotify'
-                ? 'Spotify songs play with your own Premium account, in this browser on a computer or through your Spotify app on a phone (which keeps playing with the screen off). Liking a song also saves it to your Spotify library. Your own Spotify playlists and Liked Songs play right here too.'
-                : 'YouTube songs play in YouTube’s own player, which stays visible while it plays and pauses when the screen locks. With Spotify Premium you can switch to Spotify above.'}
-              {' '}Liked songs and languages follow you to every device.
-            </p>
-
-          </div>
-        </details>
       )}
     </div>
   )

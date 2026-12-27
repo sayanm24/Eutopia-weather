@@ -3,15 +3,16 @@
 import { draw, freeTarget, getGL, noiseTexture, Prog, release, target } from '../sky/gl.js'
 import { BEAMS, Director, JETS, lampColours, STRIDE, TINTS, VALVES } from './director.js'
 import { strokes } from '../music/taal.js'
+import { INKS } from './looks.js'
 import * as SH from './shaders.js'
 
 const STEP = 1 / 60
 const { HIST, HX, HZ, EVENTS } = SH
-/** What each level spends. drops: flowing + thrown · wave: pool grid · refl: share of drops drawn again as reflections. */
+/** What each level spends. drops: flowing + thrown · wave: pool grid · rings: share of drops whose circles are drawn, ringPx: how finely · refl: share of drops drawn again as reflections. */
 export const BUDGET = {
-  ultra: { flow: 60000, thrown: 60000, wave: 512, scale: 1, refl: 0.5, reflPx: 0.6, strands: 4, mist: 288, bloom: 6, layers: 3, ink: [224, 768], jacobi: 22, fps: 60, hits: 1 },
-  high: { flow: 28000, thrown: 28000, wave: 256, scale: 0.8, refl: 0.4, reflPx: 0.5, strands: 3, mist: 200, bloom: 5, layers: 3, ink: [160, 512], jacobi: 16, fps: 60, hits: 0.6 },
-  medium: { flow: 7000, thrown: 6400, wave: 128, scale: 0.6, refl: 0.34, reflPx: 0.4, strands: 2, mist: 120, bloom: 4, layers: 2, ink: [96, 320], jacobi: 10, fps: 30, hits: 1 },
+  ultra: { flow: 60000, thrown: 60000, wave: 512, scale: 1, rings: 0.6, ringPx: 1536, refl: 0.5, reflPx: 0.6, strands: 4, mist: 288, bloom: 6, layers: 3, ink: [224, 768], jacobi: 22, fps: 60, hits: 1 },
+  high: { flow: 28000, thrown: 28000, wave: 256, scale: 0.8, rings: 0.5, ringPx: 1024, refl: 0.4, reflPx: 0.5, strands: 3, mist: 200, bloom: 5, layers: 3, ink: [160, 512], jacobi: 16, fps: 60, hits: 0.6 },
+  medium: { flow: 7000, thrown: 6400, wave: 128, scale: 0.6, rings: 0.45, ringPx: 640, refl: 0.34, reflPx: 0.4, strands: 2, mist: 120, bloom: 4, layers: 2, ink: [96, 320], jacobi: 10, fps: 30, hits: 1 },
 }
 export const SCENES = ['grand', 'ink', 'rain', 'curtain']
 /* The rendered backgrounds: files, what they are, where they stand (z) and the rectangle they fill [x0, x1, y0, y1], and where the pool ends. */
@@ -48,7 +49,7 @@ export class WaterEngine {
     this.events = this.table(3, EVENTS, gl.RGBA32F, gl.RGBA, gl.FLOAT)
     this.valve = this.table(HIST, VALVES, gl.R8, gl.RED, gl.UNSIGNED_BYTE)
     this.tint = this.table(HIST, TINTS, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE)
-    this.cone = new Float32Array(8); this.coneV = new Float32Array(8); this.beam = new Float32Array(BEAMS * 4); this.wet = [0, 0, 0]; this.gust = [0, 0, 0]
+    this.cone = new Float32Array(8); this.coneV = new Float32Array(8); this.beam = new Float32Array(BEAMS * 4); this.wet = [0, 0, 0]; this.gust = [0, 0, 0]; this.pace = 1
     this.programs()
     this.resize()
   }
@@ -85,11 +86,11 @@ export class WaterEngine {
     const s = this.scene
     if (s === 'ink') { for (const [n, f] of [['advect', SH.ADVECT_FS], ['curl', SH.CURL_FS], ['div', SH.DIV_FS], ['jacobi', SH.JACOBI_FS], ['grad', SH.GRAD_FS], ['blot', SH.BLOT_FS], ['ink', SH.INK_FS]]) add(n, f); return }
     add('drop', SH.DROP_FS, SH.DROP_VS); add('hit', SH.HIT_FS, SH.HIT_VS); add('mist', SH.MIST_FS)
-    add('pool', SH.POOL_FS)
+    add('pool', SH.POOL_FS); add('ring', SH.RING_FS, SH.RING_VS)
     if (s === 'grand') add('column', SH.COLUMN_FS, SH.COLUMN_VS)
-    if (s === 'curtain') add('curtain', SH.CURTAIN_FS)
+    if (s === 'curtain') { add('curtain', SH.CURTAIN_FS); add('foot', SH.FOOT_FS) }
   }
-  need() { return { grand: ['drop', 'hit', 'mist', 'pool', 'column'], rain: ['drop', 'hit', 'mist', 'pool'], curtain: ['drop', 'hit', 'mist', 'pool', 'curtain'], ink: ['advect', 'curl', 'div', 'jacobi', 'grad', 'blot', 'ink'] }[this.scene].concat('lens', 'down', 'up', 'wave', 'push') }
+  need() { return { grand: ['drop', 'hit', 'mist', 'pool', 'ring', 'column'], rain: ['drop', 'hit', 'mist', 'pool', 'ring'], curtain: ['drop', 'hit', 'mist', 'pool', 'ring', 'curtain', 'foot'], ink: ['advect', 'curl', 'div', 'jacobi', 'grad', 'blot', 'ink'] }[this.scene].concat('lens', 'down', 'up', 'wave', 'push') }
   ready() { return this.need().every((n) => this.p[n].ready()) }
 
   setScene(scene) { if (scene === this.scene || !SCENES.includes(scene)) return; this.scene = scene; this.director.scene = scene; this.director.reset(); this.fade = 0; this.programs(); this.resize(true) }
@@ -113,7 +114,7 @@ export class WaterEngine {
       const [v, d] = B.ink; const size = (n) => (aspect > 1 ? [Math.round(n * aspect), n] : [n, Math.round(n / aspect)])
       const a = size(v); const b = size(d)
       T.vel = [target(gl, ...a), target(gl, ...a)]; T.div = target(gl, ...a); T.prs = [target(gl, ...a), target(gl, ...a)]; T.ink = [target(gl, ...b), target(gl, ...b)]
-    } else { T.refl = target(gl, Math.max(2, Math.round(w * B.reflPx)), Math.max(2, Math.round(h * B.reflPx))); const mh = B.mist; T.mist = [target(gl, Math.round(mh * Math.min(2.2, aspect)), mh), target(gl, Math.round(mh * Math.min(2.2, aspect)), mh)] }
+    } else { T.ring = target(gl, B.ringPx, Math.round((B.ringPx * HZ) / HX)); T.refl = target(gl, Math.max(2, Math.round(w * B.reflPx)), Math.max(2, Math.round(h * B.reflPx))); const mh = B.mist; T.mist = [target(gl, Math.round(mh * Math.min(2.2, aspect)), mh), target(gl, Math.round(mh * Math.min(2.2, aspect)), mh)] }
     this.camera()
   }
   free() { const T = this.t; if (!T) return; for (const v of Object.values(T)) (Array.isArray(v) ? v.flat() : [v]).forEach((x) => freeTarget(this.gl, x)); this.t = null }
@@ -122,7 +123,7 @@ export class WaterEngine {
     const a = this.canvas.width / this.canvas.height; const t = this.steps * STEP; const D = this.director
     const tall = smooth(1.3, 0.6, a); const drift = this.still ? 0 : 1
     let eye; let at; let fov
-    if (this.scene === 'rain') { eye = [Math.sin(t * 0.05) * 0.5 * drift, mix(1.25, 1.7, tall), 6.6]; at = [0, mix(0.72, 0.85, tall), -4]; fov = mix(0.46, 0.74, tall) } else if (this.scene === 'curtain') { eye = [Math.sin(t * 0.06) * 0.7 * drift, 1.25, mix(8.4, 10.6, tall)]; at = [0, mix(1.72, 1.95, tall), 0]; fov = mix(0.35, 0.44, tall) } else { eye = [Math.sin(t * 0.045) * 1.1 * drift, mix(1.35, 1.5, tall) + 0.12 * Math.sin(t * 0.031) * drift, mix(8.5, 11, tall)]; at = [0, mix(1.98, 2.2, tall), 0]; fov = mix(0.37, 0.47, tall) }
+    if (this.scene === 'rain') { eye = [Math.sin(t * 0.05) * 0.5 * drift, mix(1.25, 1.7, tall), 6.6]; at = [0, mix(0.72, 0.85, tall), -4]; fov = mix(0.46, 0.74, tall) } else if (this.scene === 'curtain') { eye = [Math.sin(t * 0.06) * 0.7 * drift, mix(1.72, 1.6, tall), mix(8.4, 10.6, tall)]; at = [0, mix(1.5, 1.8, tall), 0]; fov = mix(0.35, 0.44, tall) } else { eye = [Math.sin(t * 0.045) * 1.1 * drift, mix(1.35, 1.5, tall) + 0.12 * Math.sin(t * 0.031) * drift, mix(8.5, 11, tall)]; at = [0, mix(1.98, 2.2, tall), 0]; fov = mix(0.37, 0.47, tall) }
     const f = norm(sub(at, eye)); const r = norm(cross(f, [0, 1, 0])); const u = cross(r, f)
     const n = 0.1; const far = 60; const sx = 1 / (fov * a); const sy = 1 / fov; const m = this.vp
     const zz = (far + n) / (n - far); const zw = (2 * far * n) / (n - far)
@@ -130,7 +131,7 @@ export class WaterEngine {
     // projection × view, written out (columns)
     for (let i = 0; i < 3; i++) { m[i * 4] = sx * r[i]; m[i * 4 + 1] = sy * u[i]; m[i * 4 + 2] = zz * -f[i]; m[i * 4 + 3] = f[i] }
     m[12] = sx * px; m[13] = sy * py; m[14] = zz * pz + zw; m[15] = -pz
-    this.cam = { eye, f, r, u, tan: [fov * a, fov], px: sy, hor: 0.5 + (0.5 * (-f[1] / Math.hypot(f[0], f[2]))) / fov }
+    this.cam = { eye, f, r, u, tan: [fov * a, fov], px: sy, over: Math.max(0.1, (f[1] + u[1] * fov) / Math.hypot(f[2] + u[2] * fov, 0.01)), hor: 0.5 + (0.5 * (-f[1] / Math.hypot(f[0], f[2]))) / fov }
     const half = Math.abs(eye[2]) * fov * a
     D.span = this.scene === 'curtain' ? Math.min(4.6, half * 0.86) : Math.min(5.6, half * 0.84); D.depth = Math.min(1.9, D.span * 0.62)
     D.top = mix(4.55, 5.3, tall); D.lift = mix(1, 1.5, tall); this.body = Math.max(0.5, Math.min(1, D.span / 4.6))
@@ -175,7 +176,7 @@ export class WaterEngine {
     if (this.scene === 'grand') { gl.bindTexture(gl.TEXTURE_2D, this.hist); gl.texSubImage2D(gl.TEXTURE_2D, 0, c, 0, 1, JETS * 2, gl.RGBA, gl.FLOAT, C) }
     if (this.scene === 'curtain') { gl.bindTexture(gl.TEXTURE_2D, this.valve); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, c, 0, 1, VALVES, gl.RED, gl.UNSIGNED_BYTE, D.valves); gl.bindTexture(gl.TEXTURE_2D, this.tint); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, c, 0, 1, TINTS, gl.RGBA, gl.UNSIGNED_BYTE, D.tint) }
     for (const e of D.events) this.answer(e, song)
-    this.pulse(song)
+    this.pulse(song); if (song.running) this.pace += (Math.max(0.86, Math.min(1.28, 0.62 + (song.bpm || 100) / 260)) - this.pace) * 0.004 // the fall runs at the song's own speed; it changes so slowly that no streak jumps
     for (let i = 0; i < 8; i++) { const L = D.lamps[i]; this.lampA.set([L.x, L.z, L.r, L.i], i * 4); this.lampB.set(L.c, i * 3) }
     if (this.scene === 'ink') this.fluid(song); else { this.waves(); this.mists() }
   }
@@ -203,13 +204,13 @@ export class WaterEngine {
     // Speaker cones: a mass on a spring. A stroke throws them out, they swing back past their rest and settle.
     for (let i = 0; i < 8; i++) { const w = i < 2 ? 44 : 60; this.coneV[i] += (-w * w * this.cone[i] - 2 * 0.17 * w * this.coneV[i]) * STEP; this.cone[i] += this.coneV[i] * STEP }
     for (let i = 0; i < BEAMS; i++) { const B = this.director.beams[i]; this.beam[i * 4] = B.s[0]; this.beam[i * 4 + 1] = B.s[1]; this.beam[i * 4 + 2] = B.s[2]; this.beam[i * 4 + 3] = B.i }
-    // Soft parts: a few slow, heavy drops. Ordinary parts: steady rain. Strong parts: a downpour that every deep stroke drives on.
-    const f = on ? this.director.feelOf(song, part) : 'off'; const quick = Math.max(0.8, Math.min(1.25, (song.bpm || 90) / 105))
-    const [amount, speed] = { off: [0, 3.4], soft: [0.10 + 0.16 * e, 3.3 + 0.8 * e], low: [0.34 + 0.26 * e, 6.2 + 2.6 * e], high: [0.78 + 0.22 * e, 11 + 3.4 * e] }[f]
-    this.storm += (amount - this.storm) * (on ? 0.022 : 0.09); this.pour += ((f === 'off' || f === 'soft' ? speed : speed * quick) - this.pour) * 0.035
-    const fall = this.pour + (f === 'high' ? 3 : f === 'low' ? 1.2 : 0) * E[0]; this.wet[0] += fall * STEP; this.wet[1] = this.storm
-    this.gust[0] = this.wind[0] + this.storm * this.storm * 1.5 * Math.sin(this.steps * STEP * 0.21)
-    this.rainRow.fill(this.storm < 0.012 ? 0 : Math.round(this.storm * 255), 0, 64); this.rainRow.fill(Math.min(255, Math.round((fall / 18) * 255)), 64)
+    // The rain of this phrase, written down for this moment: a drop keeps what it was given when it left (rows: see DROPS in shaders.js).
+    const W = this.director.rain(STEP, song, on); const row = this.rainRow; const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)))
+    this.storm = W.amount * (0.5 + 0.5 * W.dens[8]); this.pour = W.speed; const fall = Math.min(18, W.speed + (W.speed > 9 ? 3 : 0.8) * E[0])
+    for (let i = 0; i < 16; i++) { row[i] = W.amount < 0.01 ? 0 : byte(W.amount * W.dens[i]); row[16 + i] = byte(0.5 + W.slant[i] / 1.6); row[32 + i] = byte(0.5 + W.bend[i] / 1.6) }
+    row.fill(byte(fall / 18), 48, 64); row.fill(byte(W.size), 64, 80); row.fill(byte(W.other), 80, 96)
+    this.wet[0] += fall * STEP; this.wet[1] = this.storm; this.wet[2] = W.slant[8]
+    this.gust[0] = this.wind[0] + W.slant[8] * W.amount * 1.4
     const { gl } = this; gl.bindTexture(gl.TEXTURE_2D, this.valve); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, this.steps % HIST, 0, 1, VALVES, gl.RED, gl.UNSIGNED_BYTE, this.rainRow)
   }
   /** One stroke reaches the speakers and the air in front of them. */
@@ -218,48 +219,70 @@ export class WaterEngine {
     if (hand) { for (const i of [2, 3, 4, 6]) this.coneV[i] += p * 34; this.coneV[0] += p * 7 } else { for (const i of [0, 1]) this.coneV[i] += p * 46; for (const i of [2, 5, 7]) this.coneV[i] += p * 18; this.director.kick = p }
     if (this.scene === 'rain' && !hand && p > 0.5) for (let i = -3; i <= 3; i++) this.push(i * 1.5, -5.7, 0.5, -0.02 * p, 0.05 * p)
   }
-  /** Water boils where jets leave the pool, and where the fall comes down. */
+  /** Water boils where jets leave the pool. (Where the fall comes down: FOOT_FS.) */
   boil() {
     const D = this.director; const r = Math.random
     if (this.scene === 'grand') for (let i = 0; i < 3; i++) { const o = Math.floor(r() * JETS) * STRIDE; if (D.jets[o + 5] > 0.2) this.push(D.jets[o] + (r() - 0.5) * 0.12, D.jets[o + 1] + (r() - 0.5) * 0.12, 0.13, (r() - 0.5) * 0.01, 0.10) }
-    if (this.scene === 'curtain') for (let i = 0; i < 4; i++) { const v = Math.floor(r() * VALVES); const w = D.valves[v] / 255; if (w > 0.12) this.push(((v / (VALVES - 1)) * 2 - 1) * 3.4 * 1.05, 0.05 + r() * 0.3, 0.12 + r() * 0.14, (r() - 0.62) * 0.05 * w, 0.32 * w) }
   }
 
   answer(e, song) {
     const D = this.director; const r = Math.random
     if (e.t === 'shot') this.event(e, 'shot')
     else if (e.t === 'land') this.crown(e.x, e.z, Math.min(3.4, e.power))
+    else if (e.t === 'boom') this.boom(e.power)
     else if (e.t === 'beat') {
       if (this.scene === 'rain') { const a = e.strong ? 1 : 0.55; const n = e.n; const x = Math.sin(n * 2.4) * D.span * 0.55; const z = Math.cos(n * 1.7) * 1.6 - 0.8; if (e.sharp || e.strong) { this.push(x, z, 0.34, -0.026 * a, 0.10 * a); this.push(x, z, 0.2, 0.012 * a, 0, 0.45); if (e.strong && e.part === 'drop') this.crown(x, z, 3) } }
       if (this.scene === 'ink') {
-        const quiet = e.part === 'intro' || e.part === 'quiet'; if (quiet && !e.strong) return
-        const n = e.n; const big = e.part === 'drop' ? 1.5 : 1; const side = n % 2 ? -1 : 1
-        const at = [[0.5 + side * 0.2, 0.93, -side * 0.12, -0.85], [0.5 - side * 0.27, 0.1, side * 0.24, 0.85], [0.5 + side * 0.06, 0.95, 0.05 * side, -1]][n % 3]
-        for (let i = 0; i < 12; i++) this.blots.push({ wait: i * 2, x: at[0] + (r() - 0.5) * 0.02, y: at[1], r: 0.03 * Math.sqrt(big), vx: at[2] * big * 1.25, vy: at[3] * big * 1.25, ink: 1.5, c: (n + (D.phrase?.turn || 0)) % 4 })
+        const quiet = e.part === 'intro' || e.part === 'quiet' || e.energy < 0.45; if (quiet ? !e.strong : e.part !== 'drop' && !e.strong && e.n % 2) return
+        this.pourInk(e.n, (e.part === 'drop' ? 1.25 : 1) * mix(0.8, 1.1, e.energy))
       }
     }
+  }
+  /** One pour of ink: which of the hundred is the phrase's to say, its colours go round. */
+  pourInk(n, power) {
+    const D = this.director; const look = INKS[D.phrase?.look]; if (!look) return
+    const r = Math.random; for (const b of look.pour(n)) if (this.blots.length < 160) this.blots.push({ ...b, x: b.x + (r() - 0.5) * 0.02, vx: b.vx * power, vy: b.vy * power, r: b.r * Math.sqrt(power), c: (n + b.src + (D.phrase.turn || 0)) % 4 })
+  }
+  /** The beat goes up. The pool is pushed down in the middle and a ring of high water runs out from it; in ink a flower of colour opens. */
+  boom(power) {
+    if (this.scene === 'ink') { for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.2832; this.blots.push({ wait: i % 4, x: 0.5 + 0.03 * Math.cos(a), y: 0.5 + 0.04 * Math.sin(a), r: 0.03, vx: Math.cos(a) * 2.6 * power, vy: Math.sin(a) * 2.6 * power, ink: 0.9, c: i % 4 }) } return }
+    if (this.scene === 'curtain') return
+    const z = this.scene === 'rain' ? -0.6 : 0
+    this.push(0, z, 0.8, -0.05 * power, 0.3 * power); this.push(0, z, 0.16, 0.035 * power, 0.5 * power, 1.3)
+    if (this.scene === 'rain') for (const x of [-0.6, 0.6]) this.crown(x * this.director.span, z + 0.4, 3.2 * power)
   }
 
   common() {
     const c = this.cam; const s = this.sky
     const bk = PLATES[this.scene]; const pl = this.plates[this.scene]; const ok = pl?.ok
-    return { uPA: ok ? pl.tex[0] : this.noise, uPB: ok ? pl.tex[1] || pl.tex[0] : this.noise, uPR: bk?.rect || [0, 1, 0, 1], uPZ: bk?.z || -30, uKind: bk?.kind || 0, uPOn: ok ? pl.on : 0, uLod: ok ? Math.max(0, Math.log2((pl.w / (bk.rect[1] - bk.rect[0])) * 2 * c.tan[1] * (c.eye[2] - bk.z) / this.canvas.height)) : 0, uPar: this.par, uEq: this.eq, uCone: this.cone, uBeam: this.beam, uWet: this.wet, uTint: this.tint, uBack: bk?.back ?? -7, uLayers: this.B.layers, uNow: this.steps * STEP, uTime: this.steps * STEP, uHist: this.hist, uEvent: this.events, uValve: this.valve, uNoise: this.noise, uWind: this.scene === 'rain' ? this.gust : this.wind, uVP: this.vp, uCam: c.eye, uF: c.f, uR: c.r, uU: c.u, uTan: c.tan, uPx: c.px, uLP: this.lampA, uLC: this.lampB, uSkyA: s.a, uSkyB: s.b, uMoon: this.scene === 'rain' ? this.noMoon || (this.noMoon = [0.42, 0.36, 0.0]) : s.moon, uCover: s.cover, uStars: s.stars, uKey: this.key || (this.key = [0.20, 0.24, 0.31]), uBody: this.body, uHigh: 3.75, uFlip: 1, uPer: Math.floor(this.B.thrown / EVENTS), uWindy: this.windy, uTexel: [1 / this.t.wave[0].w, 1 / this.t.wave[0].h] }
+    return { uPA: ok ? pl.tex[0] : this.noise, uPB: ok ? pl.tex[1] || pl.tex[0] : this.noise, uPR: bk?.rect || [0, 1, 0, 1], uPZ: bk?.z || -30, uKind: bk?.kind || 0, uPOn: ok ? pl.on : 0, uLod: ok ? Math.max(0, Math.log2((pl.w / (bk.rect[1] - bk.rect[0])) * 2 * c.tan[1] * (c.eye[2] - bk.z) / this.canvas.height)) : 0, uPar: this.par, uEq: this.eq, uCone: this.cone, uBeam: this.beam, uWet: this.wet, uTint: this.tint, uBack: bk?.back ?? -7, uLayers: this.B.layers, uPace: this.pace, uDeepC2: this.director.deep || 0, uOver: c.over, uFine2: (18 / this.B.ringPx), uRing: this.t.ring?.tex || this.noise, uNow: this.steps * STEP, uTime: this.steps * STEP, uHist: this.hist, uEvent: this.events, uValve: this.valve, uNoise: this.noise, uWind: this.scene === 'rain' ? this.gust : this.wind, uVP: this.vp, uCam: c.eye, uF: c.f, uR: c.r, uU: c.u, uTan: c.tan, uPx: c.px, uLP: this.lampA, uLC: this.lampB, uSkyA: s.a, uSkyB: s.b, uMoon: this.scene === 'rain' ? this.noMoon || (this.noMoon = [0.42, 0.36, 0.0]) : s.moon, uCover: s.cover, uStars: s.stars, uKey: this.key || (this.key = [0.20, 0.24, 0.31]), uBody: this.body, uHigh: 3.75, uFlip: 1, uPer: Math.floor(this.B.thrown / EVENTS), uWindy: this.windy, uTexel: [1 / this.t.wave[0].w, 1 / this.t.wave[0].h] }
   }
   /** The groups of drops this scene has: [mode, how many]. */
-  groups() { const B = this.B; return { grand: [[0, B.flow], [1, B.thrown]], rain: [[2, Math.round(B.flow * 0.85)], [1, Math.round(B.thrown * 0.6)]], curtain: [[3, Math.round(B.flow * 1.5)], [1, Math.round(B.thrown * 0.3)]] }[this.scene] }
+  groups() { const B = this.B; return { grand: [[0, B.flow], [1, B.thrown]], rain: [[2, Math.round(B.flow * 1.1)], [1, Math.round(B.thrown * 0.6)]], curtain: [[3, Math.round(B.flow * 1.5)], [1, Math.round(B.thrown * 0.3)]] }[this.scene] }
   mat(p, name, m) { const u = p.locs[name]; if (u) this.gl.uniformMatrix4fv(u.loc, false, m) }
 
   waves() {
     this.boil()
     const { gl, t: T, B } = this; const [a, b] = T.wave
     const c = 1.3; const kx = (c * STEP / ((2 * HX) / a.w)) ** 2; const ky = (c * STEP / ((2 * HZ) / a.h)) ** 2
-    draw(gl, this.p.wave, b, { uW: a.tex, uK: [kx, ky], uDamp: 0.9935 })
+    draw(gl, this.p.wave, b, { uW: a.tex, uK: [kx, ky], uDamp: this.scene === 'curtain' ? 0.9966 : 0.9945 })
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE)
+    if (this.scene === 'curtain') draw(gl, this.p.foot, b, { ...this.common(), uStep: STEP })
     const h = this.p.hit; h.use().set({ ...this.common(), uStep: STEP, uTex: a.w / (2 * HX) * 1.0, uGain: 0.0026 * Math.min(3, 60000 / (B.flow + B.thrown)) * (a.w / 256) ** 0.5 })
     this.mat(h, 'uVP', this.vp)
     for (const [mode, n] of this.groups()) { h.set({ uMode: mode }); gl.drawArrays(gl.POINTS, 0, Math.round(n * B.hits)) }
     for (const p of this.pushes) draw(gl, this.p.push, b, { uAt: p.slice(0, 4), uHow: p.slice(4) })
     this.pushes.length = 0; gl.disable(gl.BLEND); T.wave.reverse()
+  }
+
+  /** The circles that drops leave on the pool, each one round the place where its own drop came down. Drawn fresh for every picture.
+   *  In the rain there are never more than about 4000 at once, on any level: with more no single circle could be seen. */
+  rings() {
+    const { gl, t: T, B } = this; const p = this.p.ring; const share = { rain: 1, grand: 0.16, curtain: 0.10 }[this.scene]
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.ring.fb); gl.viewport(0, 0, T.ring.w, T.ring.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE)
+    p.use().set({ ...this.common(), uRes: [T.ring.w, T.ring.h] }); this.mat(p, 'uVP', this.vp)
+    for (const [mode, n] of this.groups()) { p.set({ uMode: mode }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.max(1, Math.round(this.scene === 'rain' && mode === 2 ? Math.min(n * 0.7, 4200 / Math.max(0.24, Math.min(1, this.storm))) : n * B.rings * share))) }
+    gl.disable(gl.BLEND)
   }
 
   mists() {
@@ -320,10 +343,10 @@ export class WaterEngine {
   paint() {
     const { gl, t: T, p: P, B } = this; const u = this.common(); const S = this.scene
     if (S === 'ink') { const c = this.inkColours(); draw(gl, P.ink, T.hdr, { uInk: T.ink[0].tex, uNoise: this.noise, uTime: u.uTime, uInkC: c.ink, uDeepC: c.deep, uLite: c.lite, uAsp: T.hdr.w / T.hdr.h }) } else {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, T.refl.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+      this.rings(); gl.bindFramebuffer(gl.FRAMEBUFFER, T.refl.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
       if (S === 'curtain') this.sheet(T.refl, -1)
       this.columns(T.refl, -1); this.drops(T.refl, { flip: -1, share: B.refl })
-      draw(gl, P.pool, T.hdr, { ...u, uW: T.wave[0].tex, uRefl: T.refl.tex, uDeep: 1.05, uFine: S === 'rain' ? 0.4 + 0.75 * this.storm : 1 })
+      draw(gl, P.pool, T.hdr, { ...u, uW: T.wave[0].tex, uRefl: T.refl.tex, uDeep: 1.05, uWaveK: S === 'curtain' ? 0.8 : S === 'rain' ? 0.25 : 0.35, uRingK: S === 'rain' ? 1.25 - 0.4 * Math.min(1, this.storm) : 0.45, uFine: S === 'rain' ? 0.4 + 0.75 * this.storm : 1 })
       if (S === 'curtain') this.sheet(T.hdr, 1)
       this.columns(T.hdr, 1); this.drops(T.hdr)
     }
@@ -331,7 +354,7 @@ export class WaterEngine {
     C.forEach(([d], i) => { draw(gl, P.down, d, { uS: src.tex, uFirst: i === 0 ? 1 : 0 }); src = d })
     let up = C[C.length - 1][0]
     for (let i = C.length - 2; i >= 0; i--) { draw(gl, P.up, C[i][1], { uS: C[i][0].tex, uB: up.tex, uMix: 1 }); up = C[i][1] }
-    draw(gl, P.lens, null, { uS: T.hdr.tex, uB: up.tex, uSoftS: C[0][0].tex, uMist: T.mist?.[0].tex || this.noise, uMistOn: S === 'ink' ? 0 : 1, uGlow: S === 'ink' ? 0.03 : 0.045, uDof: S === 'ink' ? 0 : 0.9, uHor: this.cam.hor, uFade: this.fade * this.fade * (3 - 2 * this.fade), uTime: u.uTime, uExp: S === 'ink' ? 2.1 : 1.3 })
+    draw(gl, P.lens, null, { uS: T.hdr.tex, uB: up.tex, uSoftS: C[0][0].tex, uMist: T.mist?.[0].tex || this.noise, uMistOn: S === 'ink' ? 0 : 1, uGlow: S === 'ink' ? 0.03 : 0.045, uDof: S === 'ink' ? 0 : S === 'rain' ? 0.15 : 0.6, uHor: this.cam.hor, uFade: this.fade * this.fade * (3 - 2 * this.fade), uTime: u.uTime, uExp: S === 'ink' ? 2.1 : 1.3 })
   }
   inkColours() {
     const c = this.director.colours || lampColours('chill', 1); const at = (i) => c[i % c.length]; const f = (this.inkSet ||= { ink: new Float32Array(12), deep: [0, 0, 0], lite: [0, 0, 0] })

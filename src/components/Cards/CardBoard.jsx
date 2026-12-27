@@ -80,7 +80,7 @@ const Card = memo(function Card({ id, card, size, edit, dragging, onOpen, onDrag
   )
 })
 
-export default function CardBoard({ data, aq, isNight, units, h12, sky, onForecast, children }) {
+export default function CardBoard({ data, aq, isNight, units, h12, sky, onForecast }) {
   const { reducedMotion: reduced, level } = useSettings()
   const still = Boolean(reduced) || level === 'lite'
   const [layout, change] = useLayout()
@@ -171,13 +171,12 @@ export default function CardBoard({ data, aq, isNight, units, h12, sky, onForeca
       {edit && hidden.length > 0 && (
         <div className="wc-more"><h3>Add a card</h3>{hidden.map((id) => <button key={id} onClick={(e) => { const b = e.currentTarget; const prev = b.previousElementSibling; (b.nextElementSibling || (prev?.tagName === 'BUTTON' ? prev : main.current)).focus(); add([id], `${cardInfo[id].label} added`) }}><Plus size={15} aria-hidden="true" />{cardInfo[id].label}</button>)}</div>
       )}
-      {!edit && <button className="btn btn-ghost wc-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'See all details'} <ChevronDown size={16} aria-hidden="true" /></button>}
-      {!edit && all && (
+      {!edit && hidden.length > 0 && <button className="btn btn-ghost wc-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'See all details'} <ChevronDown size={16} aria-hidden="true" /></button>}
+      {!edit && all && hidden.length > 0 && (
         <div className="wc-rest">
           <div className="wc-board" style={light}>
             {hidden.map((id) => <Card key={id} id={id} card={cards[id]} size={sizeOf(id)} still={still} onOpen={onOpen} onDragStart={onDragStart} onStep={onStep} onSize={onSize} onHide={onHide} />)}
           </div>
-          {children}
         </div>
       )}
       <p className="sr-only" role="status">{said}</p>

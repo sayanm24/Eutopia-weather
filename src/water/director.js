@@ -3,6 +3,7 @@
 // to fall on the beat. The song is planned in phrases of 4, 8 and 16 beats, and big moments always follow a calm one.
 
 import { strokes } from '../music/taal.js'
+import { FALLS, LOOKS, RAINS } from './looks.js'
 import { FLOW, FLOWS, GENTLE, hash, push, SHOT, SHOTS, swing } from './moves.js'
 
 export const G = 5 // a little slower than real, so jets a few units tall feel as tall as buildings
@@ -49,7 +50,7 @@ const PLANS = {
   verse: { forms: ['line', 'arc', 'circle', 'spiral', 'wave', 'fan', 'swords', 'centre', 'diamond', 'infinity', 'rows', 'chevron'], feel: ['low'], h: 2.3, some: 1 },
   lift: { forms: ['arc', 'line', 'circle', 'fan', 'swords', 'wave', 'star', 'chevron', 'lotus'], feel: ['low', 'high'], h: 2.9, some: 1 },
   build: { forms: ['line', 'arc', 'wave', 'circle', 'rows'], feel: ['low'], h: 2.3, some: 1 },
-  drop: { forms: ['line', 'curtain', 'circle', 'centre', 'swords', 'arc', 'wave', 'spiral', 'star', 'diamond', 'rows', 'chevron'], feel: ['high'], h: 2.8, some: 0.9 },
+  drop: { forms: ['line', 'curtain', 'circle', 'centre', 'swords', 'arc', 'wave', 'spiral', 'star', 'diamond', 'rows', 'chevron'], feel: ['burst'], h: 3.2, some: 0.95 },
   end: { forms: ['centre'], feel: ['soft'], h: 0.9, some: 0.3 },
 }
 /* An Indian song stands in its own figures and comes back most often to its own movements. */
@@ -90,11 +91,11 @@ export function sectionAt(song, beat) {
     return { name: last >= 0 && pos - last < 32 * spb ? 'quiet' : unit % 4 === 3 ? 'lift' : 'verse', k: (beat % 8) / 8, start: unit * 8 }
   }
   const desi = song.taal // mukhda, antara and back; a banger returns to its hook at once, a bhajan climbs slowly
-  if (desi) { const S = song.energy >= 0.75 ? ['verse', 'build', 'drop', 'verse', 'build', 'drop', 'drop', 'quiet'] : desi.id === 'bhajani' ? ['verse', 'verse', 'lift', 'quiet', 'verse', 'lift', 'drop'] : desi.id === 'alaap' ? ['quiet', 'verse', 'lift', 'quiet', 'verse', 'lift', 'drop'] : ['verse', 'lift', 'verse', 'quiet', 'verse', 'lift', 'drop']; return { name: S[(unit - 1) % S.length], k: (beat % 8) / 8, start: unit * 8 } }
-  const shape = !song.sharp ? ['verse', 'lift', 'verse', 'quiet'] // a guessed beat: only flowing movements
-    : song.energy < 0.45 ? ['verse', 'lift', 'quiet', 'verse', 'lift', 'lift', 'quiet']
-      : song.energy < 0.75 ? ['verse', 'build', 'drop', 'verse', 'lift', 'build', 'drop', 'quiet']
-        : ['verse', 'build', 'drop', 'quiet', 'verse', 'build', 'drop', 'drop', 'quiet']
+  if (desi) { const S = song.energy >= 0.75 ? ['build', 'drop', 'verse', 'build', 'drop', 'drop', 'quiet'] : desi.id === 'bhajani' ? ['verse', 'lift', 'build', 'drop', 'verse', 'quiet'] : desi.id === 'alaap' ? ['quiet', 'verse', 'lift', 'build', 'drop'] : ['verse', 'build', 'drop', 'verse', 'lift', 'build', 'drop', 'quiet']; return { name: S[(unit - 1) % S.length], k: (beat % 8) / 8, start: unit * 8 } }
+  // Every song gathers and bursts again and again; how strongly is its energy's to say.
+  const shape = song.energy < 0.45 ? ['verse', 'lift', 'build', 'drop', 'quiet']
+    : song.energy < 0.75 ? ['verse', 'build', 'drop', 'verse', 'lift', 'build', 'drop', 'quiet']
+      : ['build', 'drop', 'verse', 'build', 'drop', 'drop', 'quiet']
   return { name: shape[(unit - 1) % shape.length], k: (beat % 8) / 8, start: unit * 8 }
 }
 
@@ -119,11 +120,11 @@ export class Director {
   /** A seek, a new song or a long wait: forget the plan, never the water already in the air. */
   reset() { this.queue.length = 0; this.planned = null; this.phrase = null; this.pos = null; this.lastHit = null }
 
-  /** Which kind of beat this is: soft (emotional), low (ordinary) or high (strong). */
+  /** Which kind of beat this is: soft (emotional), low (ordinary), high (strong) or burst (the beat has just gone up). */
   feelOf(song, name) {
     const calm = song.energy < 0.45 || song.taal?.id === 'alaap'
     if (name === 'intro' || name === 'quiet' || name === 'end') return 'soft'
-    if (name === 'drop') return calm ? 'low' : 'high'
+    if (name === 'drop') return calm ? 'low' : 'high' // the first bar of it is a burst: see pickPhrase and burst()
     if (name === 'lift') return calm ? 'soft' : song.energy > 0.6 ? 'high' : 'low'
     return calm ? 'soft' : 'low'
   }
@@ -139,8 +140,10 @@ export class Director {
     const D = song.taal && name !== 'end' ? DESI[song.taal.id] : null; const plan = { ...PLANS[name], ...(D && { forms: D.forms }) }; const salt = this.seed * 0.37 + beat * 1.93
     const feel = this.feelOf(song, name); const kinds = new Set(name === 'lift' || name === 'build' ? [feel, 'low'] : [feel])
     let pool = [...kinds].flatMap((k) => Object.keys(FLOWS[k]))
-    if (!song.sharp && !D) pool = GENTLE
-    else if (D && hash(salt * 3.3) > 0.45) pool = D.own
+    if (name === 'drop' && feel === 'high') pool = Object.keys(FLOWS.burst).concat(hash(salt * 2.1) > 0.6 ? pool : [])
+    else if (!song.sharp && !D) pool = GENTLE
+    else if (D && hash(salt * 3.3) > 0.55) pool = D.own
+    if (this.scene !== 'grand') return { form: 'line', look: this.rest(LOOKS[this.scene][feel], salt), move: 'breathe', feel, name, plan, start: beat, end: beat + len, turn: Math.floor(hash(beat + this.seed) * 4), flip: 1 }
     const forms = plan.forms.filter((f) => f !== this.next?.form); const form = this.rest(forms.length ? forms : plan.forms, salt); const move = this.rest(pool, salt * 1.7)
     return { form, move, feel, name, plan, start: beat, end: beat + len, turn: Math.floor(hash(beat + this.seed) * 4), flip: hash(beat * 3.1 + this.seed) > 0.5 ? 1 : -1 }
   }
@@ -152,11 +155,26 @@ export class Director {
   }
 
   /** A jet that is thrown: its top (or its landing) meets song time `at`. */
-  throwAt(at, j, h, { lean = 0, leanZ = 0, land = false, r = 1, dur = 0.42, spread = 0.05, form = null } = {}) {
-    const lead = land ? airTime(h) : riseTime(h)
+  throwAt(at, j, h, { lean = 0, leanZ = 0, land = false, out = false, r = 1, dur = 0.42, spread = 0.05, form = null } = {}) {
+    const lead = out ? 0 : land ? airTime(h) : riseTime(h) // out: it bursts from the pool on the beat itself
     dur *= 0.88 + 0.3 * hash(j * 5.3 + at) // no two jets stop together
     this.queue.push({ go: at - lead, at, j, h, lean, leanZ, r, dur, spread, form })
   }
+
+  /** One bar of the rise: the water gathers. Higher, closer and quicker as k goes 0 → 1; its last beat holds its breath. */
+  rise(song, k, ph, s) {
+    const far = clamp(s.k + 0.12); const name = this.rest(Object.keys(SHOTS.rise), this.seed + k * 0.83); const P = lerp(0.72, 1, song.energy) * this.top
+    const last = sectionAt(song, k + 4).name === 'drop' ? 3 : 4
+    for (const [b, j, h, how] of SHOT[name](ph.flip, hash(k * 1.1 + this.seed), far)) if (b < last) this.throwAt(song.timeOf(k + b), j, P * h, { form: ph.form, ...how })
+  }
+
+  /** The beat goes up: the water bursts out of the pool on it, wide spray first, and the towers climb behind. */
+  burst(song, k, ph, power = 1) {
+    const name = this.rest(Object.keys(SHOTS.burst), this.seed + k * 0.57); const P = power * lerp(0.7, 1, song.energy)
+    for (const [b, j, h, how] of SHOT[name](ph.flip, hash(k * 1.7 + this.seed))) this.throwAt(song.timeOf(k + b), j, this.top * h * P, { ...how, r: how.r * lerp(0.85, 1.1, P) })
+    this.boom(song.timeOf(k), P)
+  }
+  boom(at, power) { this.queue.push({ go: at, at, boom: power }) }
 
   place(form, j) { const p = FORMATIONS[form](j / (JETS - 1), j); return [p[0] * this.span, p[1] * this.depth] }
 
@@ -166,20 +184,20 @@ export class Director {
     if (!this.next || k >= this.next.end || this.next.name !== s.name || k < this.next.start) this.next = this.pickPhrase(s.name, song, k, len - (((k - s.start) % len) + len) % len)
     const ph = this.next; const T = this.top; const e = song.energy
     this.plan.push({ k, at, ph, s })
-    if (this.scene === 'grand' && song.taal && s.name !== 'end') { this.taalBeat(song, k, at, ph, s); return }
-    if (this.scene !== 'grand' || !song.sharp) {
-      if (this.scene === 'grand' && s.name === 'lift' && k % 4 === 0) for (const j of [6, 18, 29, 41]) this.throwAt(at, j, T * 0.55, { lean: ((j / 47) * 2 - 1) * -0.24, r: 0.8, dur: 0.5, form: ph.form })
+    const opens = s.name === 'drop' && k === s.start
+    if (this.scene !== 'grand') { if (opens) this.boom(at, lerp(0.6, 1, e)); return }
+    if (opens) { this.burst(song, k, ph); return }
+    if (s.name === 'build' && (k - s.start) % 4 === 0 && !(song.taal && s.k > 0.4 && e > 0.4)) this.rise(song, k, ph, s)
+    if (song.taal && s.name !== 'end') { this.taalBeat(song, k, at, ph, s); return }
+    if (s.name === 'build') return
+    if (!song.sharp && s.name !== 'end') { // the beat is a guess: bursts keep to the start of a bar, nothing small pretends to hit
+      if (s.name === 'drop' && (k - s.start) % 4 === 0) this.burst(song, k, ph, 0.8)
+      else if (s.name === 'lift' && k % 4 === 0) for (const j of [6, 18, 29, 41]) this.throwAt(at, j, T * 0.55, { lean: ((j / 47) * 2 - 1) * -0.24, r: 0.8, dur: 0.5, form: ph.form })
       return
     }
     if (s.name === 'end') { if (k === Math.ceil(song.indexAt(song.dur - 5.2))) for (let j = 0; j < 6; j++) this.throwAt(at, j, T * 1.12, { r: 1.6, dur: 1.3, spread: 0.06, form: 'centre' }); return }
-    if (s.name === 'build') {
-      // Each beat one step higher and one step closer together; the last beat holds its breath.
-      if (s.k < 0.93) { const n = 3 + Math.floor(s.k * 5); const w = lerp(1, 0.34, s.k); for (let q = 0; q < n * 2; q++) { const u = ((q + 0.5) / (n * 2)) * 2 - 1; this.throwAt(at, Math.round((u * w * 0.5 + 0.5) * 47), lerp(1.4, T * 0.72, s.k), { r: 0.85, dur: 0.24, form: 'line' }) } }
-      return
-    }
-    if (s.name === 'drop' && k === s.start) { this.openDrop(at); return }
     // Every bar has a figure of its own; strong songs answer it with short jets on the beats between.
-    if ((((k - s.start) % 4) + 4) % 4 === 0) { if (s.name !== 'intro') this.shoot(song, k, ph.feel, ph, s.name === 'drop' ? 1 : s.name === 'lift' ? 0.95 : 0.85) } else if (ph.feel === 'high' && e > 0.7) for (const j of [8, 16, 31, 39]) this.throwAt(at, j, 1.4, { r: 0.5, dur: 0.12, land: true, form: ph.form })
+    if ((((k - s.start) % 4) + 4) % 4 === 0) { if (s.name === 'drop' && ((k - s.start) / 4) % 2 === 0) this.burst(song, k, ph, 0.9); else if (s.name !== 'intro') this.shoot(song, k, ph.feel, ph, s.name === 'drop' ? 1 : s.name === 'lift' ? 0.95 : 0.85) } else if (ph.feel === 'high' && e > 0.7) for (const j of [8, 16, 31, 39]) this.throwAt(at, j, 1.4, { r: 0.5, dur: 0.12, land: true, form: ph.form })
   }
 
   /** One beat of a taal. Deep strokes are tall thick jets from the left hand and the middle, ringing ones thin quick jets from the right. */
@@ -190,13 +208,12 @@ export class Director {
     // Tihai: the phrase that is played three times and ends exactly on sam. It leads into every big part.
     const next = sectionAt(song, k + 4 - (k % 4)); const tihai = e > 0.4 && k % 8 >= 4 && next.name === 'drop' && s.name !== 'drop'
     if (tihai) { const q = k % 4; for (let i = 0; i < 9; i++) { const when = (Math.floor(i / 3) * 1.5 + (i % 3) * 0.5); if (Math.floor(when) !== q) continue; const u = (i % 3) - 1; for (const j of [23 + u * 9 - Math.floor(i / 3) * 3, 24 + u * 9 + Math.floor(i / 3) * 3]) this.throwAt(at + (when - q) * spb, j, T * (0.34 + 0.055 * i), { r: 0.85, dur: 0.2, form: ph.form }) } return }
-    if (p === B.sam && k === s.start && s.name === 'drop') { this.openDrop(at); return }
+    if (s.name === 'drop' && k % 4 === 0 && k !== s.start) { this.burst(song, k, ph, 0.88); return }
     // On sam everyone meets; every other bar a figure of the song's own temper is thrown from it.
-    if (part > 0.5 && k % 4 === 0 && (p !== B.sam || (k / 4) % 2)) this.shoot(song, k, ph.feel, ph, lerp(0.6, 1, part))
+    if (part > 0.5 && s.name !== 'build' && k % 4 === 0 && (p !== B.sam || (k / 4) % 2)) this.shoot(song, k, ph.feel, ph, lerp(0.6, 1, part))
     if (p === B.sam && part > 0.5) { // sam, the first beat: everyone meets here
       const H = T * lerp(0.55, 1, part) * lerp(0.75, 1, e)
-      if (B.id === 'bhajani' || B.id === 'alaap') { for (let j = 0; j < 6; j++) this.throwAt(at, j, H, { r: 1.25, dur: 0.95, spread: 0.06, form: 'centre' }); if (part > 0.7) for (let j = 0; j < JETS; j += 6) { const a = (j / 48) * 6.2832; this.throwAt(at + spb, j, H * 0.5, { lean: Math.cos(a) * 0.34, leanZ: Math.sin(a) * 0.3, r: 0.8, form: 'lotus' }) } } else if (part > 0.9) this.bigBeat(at, k, 0.9, ph, song, { start: -1 })
-      else for (const j of [15, 20, 27, 32]) this.throwAt(at, j, H * 0.8, { r: 1.1, dur: 0.5, form: ph.form })
+      if (B.id === 'bhajani' || B.id === 'alaap') { for (let j = 0; j < 6; j++) this.throwAt(at, j, H, { r: 1.25, dur: 0.95, spread: 0.06, form: 'centre' }); if (part > 0.7) for (let j = 0; j < JETS; j += 6) { const a = (j / 48) * 6.2832; this.throwAt(at + spb, j, H * 0.5, { lean: Math.cos(a) * 0.34, leanZ: Math.sin(a) * 0.3, r: 0.8, form: 'lotus' }) } } else for (const j of [15, 20, 27, 32]) this.throwAt(at, j, H * 0.8, { r: 1.1, dur: 0.5, form: ph.form })
       return
     }
     const quiet = p === B.khali ? 0.6 : 1 // khali, the empty beat: the left hand rests
@@ -208,16 +225,13 @@ export class Director {
     }
   }
 
-  /** The drop itself: the wall. */
-  openDrop(at) { for (let j = 0; j < JETS; j += 2) this.throwAt(at, j, this.top * (1.02 - 0.1 * Math.abs(j / 47 - 0.5)), { r: 1.4, dur: 1.5, spread: 0.055, form: 'line' }) }
-
   /**
    * One fixed step. song: { pos, bpm, sharp, running, dur, energy, timeOf(beat), indexAt(sec), builds, drops }.
-   * Fills jets, lamps and valves, and adds events: { t: 'shot' | 'land' | 'beat' | 'drop', … }.
+   * Fills jets, lamps and valves, and adds events: { t: 'shot' | 'land' | 'beat' | 'boom', … }.
    */
   step(dt, song) {
     this.clockTime += dt
-    this.events.length = 0
+    this.events.length = 0; this.booming = 0
     const playing = song.running && song.bpm > 0
     if (playing) {
       const last = this.pos
@@ -282,6 +296,7 @@ export class Director {
       if (song.pos < e.go) continue
       this.queue.splice(q, 1)
       if (song.pos > e.go + 0.035) continue // too late to land on the beat: leave it out
+      if (e.boom) { this.events.push({ t: 'boom', power: e.boom }); this.kickUp = this.booming = e.boom; continue }
       const [x, z] = this.place(e.form || this.phrase?.form || 'line', e.j); const v = speedFor(e.h)
       const s = { t: 'shot', j: e.j, x, z, vx: v * e.lean, vy: v, vz: v * e.leanZ, dur: e.dur, r: e.r, spread: e.spread, t0: this.clockTime, h: e.h, at: e.at }
       this.events.push(s); (this.throwing ||= []).push(s)
@@ -295,6 +310,7 @@ export class Director {
     const c = this.colours || (this.colours = lampColours('chill', 1))
     const part = this.part || 'intro'; const k = this.plan?.[0]?.s.k || 0
     const want = !playing ? 0.3 : { intro: 0.42, quiet: 0.5, verse: 0.78, lift: 0.92, build: lerp(0.6, 1, k), drop: 1.12, end: lerp(0.8, 0.35, k) }[part]
+    this.glow = Math.max((this.glow || 0) * (1 - dt * 1.5), this.kickUp || 0); this.kickUp = 0 // the lamps open with a burst and close slowly
     const turn = this.phrase ? this.phrase.turn : 0; const t = this.clockTime
     const beat = playing ? song.indexAt(song.pos) : 0
     if (this.scene === 'rain') { this.stage(dt, song, playing, c, beat); return }
@@ -307,7 +323,7 @@ export class Director {
       const s = Math.min(1, dt * 1.6)
       L.x += (x - L.x) * s; L.z += (z - L.z) * s; L.r = this.span * 0.36 + 0.7
       // The lamps breathe with every second beat, never as a flash.
-      const pulse = playing && song.sharp ? 1 + 0.14 * push(beat / 2) : 1
+      const pulse = (playing && song.sharp ? 1 + 0.14 * push(beat / 2) : 1) * (1 + 0.42 * this.glow)
       L.i += (want * pulse * (part === 'build' && back ? 0.8 : 1) - L.i) * Math.min(1, dt * 4)
       for (let q = 0; q < 3; q++) L.c[q] += (col[q] - L.c[q]) * Math.min(1, dt * (this.scene === 'curtain' ? 8 : jump ? 4 : 1.5))
     }
@@ -319,9 +335,13 @@ export class Director {
    */
   colour(dt, song, playing, c, beat) {
     const f = playing ? this.feelOf(song, this.part || 'intro') : 'soft'; const n = this.count; const T = this.clockTime; this.flash = (this.flash || 0) * (1 - dt * 3.2)
+    // How deep the colour is: pale and milky in slow, soft parts, dense and pure in fast, strong ones, and a little deeper on every beat.
+    const quick = clamp(((song.bpm || 90) - 70) / 80); const want = !playing ? 0.1 : clamp({ soft: 0.14, low: 0.42, high: 0.7 }[f] + 0.22 * quick + 0.24 * push(beat) * (f === 'soft' ? 0.3 : 1) + 0.3 * (this.glow || 0))
+    this.deep = (this.deep || 0) + (want - (this.deep || 0)) * Math.min(1, dt * 9)
     for (let i = 0; i < TINTS; i++) {
       const u = i / (TINTS - 1); let a; let g
       if (f === 'soft') { const k = 0.5 + 0.5 * Math.sin(T * 0.45 + u * 4.2 + this.seed); a = mix3(c[0], c[1 % c.length], k); const m = (a[0] + a[1] + a[2]) / 3; a = a.map((v) => lerp(m, v, 0.72)); g = playing ? 0.62 : 0.34 } else if (f === 'low') { a = c[(Math.floor(u * 2.99) + n) % c.length]; g = 0.72 } else { a = c[(n + (Math.abs(u - 0.5) > 0.3 ? 1 : 0)) % c.length]; g = 0.74 + 0.5 * this.flash }
+      const top = Math.max(a[0], a[1], a[2], 1e-4); a = a.map((v) => lerp(lerp(top, v, 0.55), top * (v / top) ** 1.7, this.deep)); g *= lerp(0.92, 1.16, this.deep)
       const s = Math.min(1, dt * (f === 'soft' ? 1.4 : f === 'low' ? 7 : 16)); const o = i * 3
       for (let q = 0; q < 3; q++) { this.hue[o + q] += (a[q] * g - this.hue[o + q]) * s; this.tint[i * 4 + q] = Math.sqrt(clamp(this.hue[o + q] / 1.3)) * 255 }
     }
@@ -355,6 +375,18 @@ export class Director {
     }
   }
 
+  /** The rain of this phrase (looks.js), eased from the one before: amount, speed, size and, for each place across, thickness, slant and bend. */
+  rain(dt, song, playing) {
+    const N = 16; const W = (this.wet ||= { amount: 0, speed: 4, size: 0.5, dens: new Float32Array(N), slant: new Float32Array(N), bend: new Float32Array(N), other: 0 })
+    const look = RAINS[this.phrase?.look]; const e = song.energy; const b = playing ? song.indexAt(song.pos + 0.4) : 0; const quick = clamp((song.bpm || 90) / 105, 0.8, 1.3)
+    const to = playing && look; const ease = (v, goal, r) => v + (goal - v) * Math.min(1, dt * r)
+    W.amount = ease(W.amount, to ? clamp(look.amount * lerp(0.75, 1.05, e) + 0.35 * (this.glow || 0)) : 0, playing ? 2.2 : 6)
+    if (!to) return W
+    W.speed = ease(W.speed, look.speed * (look.feel === 'soft' ? 1 : quick) + 3 * (this.glow || 0), 2.4); W.size = ease(W.size, look.size, 2)
+    for (let i = 0; i < N; i++) { const u = (i / (N - 1)) * 2 - 1; const [s, c, o] = look.way(b, u); W.dens[i] = ease(W.dens[i], look.at(b, u), 14); W.slant[i] = ease(W.slant[i], s, 3); W.bend[i] = ease(W.bend[i], c, 3); if (!i) W.other = ease(W.other, o, 3) }
+    return W
+  }
+
   /** What other scenes answer to: every beat as it arrives. */
   hits(song) {
     const b = Math.floor(song.indexAt(song.pos))
@@ -365,20 +397,23 @@ export class Director {
 
   /**
    * How much water leaves the lip, for each place along it, and how that changes with the beat. Soft: thin silk ribbons that wander.
-   * Low beats: a surge down one bed, left hand and right hand in turn. High beats: the whole lip opens and the surge runs along it,
+   * Which of the 100 falls (looks.js) is drawn is decided for every phrase. Low beats: a surge down one bed, left hand and right hand in turn. High beats: the whole lip opens and the surge runs along it,
    * so the falling water draws arrows, diagonals and gates. All of it is written early, to reach the rocks on the beat.
    */
   waterfall(dt, song, playing) {
     const V = this.valves; const p = this.part || 'intro'; const T = this.clockTime; const f = playing ? this.feelOf(song, p) : 'soft'
     const M = (this.blend ||= { soft: 1, low: 0, high: 0 }); for (const k in M) M[k] += ((k === f ? 1 : 0) - M[k]) * Math.min(1, dt * 1.8)
-    const want = !playing ? 0.40 : lerp(0.5, 0.8, song.energy) * { intro: 0.72, quiet: 0.72, verse: 0.9, lift: 0.95, build: 0.85, drop: 0.95, end: 0.7 }[p]
-    this.river = (this.river ?? 0.4) + (want - (this.river ?? 0.4)) * Math.min(1, dt * 1.3)
+    const want = !playing ? (this.trickle ? 0.4 : 0) : lerp(0.5, 0.8, song.energy) * { intro: 0.72, quiet: 0.72, verse: 0.9, lift: 0.95, build: 0.85, drop: 0.95, end: 0.7 }[p]
+    this.river = (this.river ?? 0) + (want - (this.river ?? 0)) * Math.min(1, dt * (playing ? 1.8 : 5)) // the music stops: the lip closes and the last water falls away
     this.surges = (this.surges || []).filter((s) => { s.x += s.v * dt; return (s.a *= 1 - dt * s.d) > 0.03 && Math.abs(s.x) < FALL + 1 })
+    const look = FALLS[this.phrase?.look] || null; if (look !== this.look) { this.wasLook = this.look; this.look = look; this.mixLook = 0 }
+    this.mixLook = Math.min(1, (this.mixLook ?? 1) + dt * 2.6); if (this.booming) this.surges.push({ x: 0, a: 1.2, w: 3.6, v: 0, d: 2.2 })
+    const at = playing ? song.indexAt(song.pos + 0.62) : 0
     if (playing) {
-      const b = song.indexAt(song.pos + 0.62); const step = Math.floor(b * 4)
+      const b = at; const step = Math.floor(b * 4)
       if (this.lastStep != null && step > this.lastStep && step - this.lastStep < 8) {
         const k = Math.floor(step / 4); const q = (step % 4) / 4; const L = song.taal ? strokes(song.taal, k).filter((h) => Math.abs(h[0] - q) < 0.13) : q === 0 ? [[0, k % 4 === 0 ? 1 : k % 2 === 0 ? 0.75 : 0.5, k % 2]] : []
-        const add = (x, a, w, v = 0, d = 5.5) => this.surges.push({ x, a: a * lerp(0.5, 1, song.energy), w, v, d })
+        const add = (x, a, w, v = 0, d = 5.5) => this.surges.push({ x, a: a * lerp(0.5, 1, song.energy) * (song.taal ? 0.55 : 0.32), w, v, d }) // the look draws the figure, the strokes only stir it
         for (const [, pow, hand] of L) {
           const r = hash(step * 1.3 + this.seed)
           if (f === 'soft') { if (pow > 0.6) { add(-1.2 + 2.4 * r, 0.22 * pow, 0.5, (r - 0.5) * 1.2, 1.6); this.count++ } } else if (f === 'high' && pow > 0.7) {
@@ -400,10 +435,11 @@ export class Director {
       const bed = Math.max(clamp((1.66 - Math.abs(x + 0.02)) * 2.4) * (0.72 + 0.28 * Math.sin(x * 5.1 + 0.8) * Math.sin(x * 2.3)), sides)
       let silk = 0; for (let r = 0; r < 5; r++) silk = Math.max(silk, Math.exp(-(((x - (r - 2) * 0.62 - 0.26 * Math.sin(T * 0.5 + r * 2.1)) / (0.17 + 0.05 * Math.sin(T * 0.7 + r))) ** 2)))
       const open = clamp((2.9 - Math.abs(x)) * 2.2)
-      let a = this.river * (0.86 + 0.14 * Math.sin(T * 2.1 + x * 3.7) + 0.1 * Math.sin(T * 5.3 - x * 9.1)) * (M.soft * Math.max(silk * 1.05, 0.30 * bed) + M.low * bed + M.high * 0.36 * Math.max(bed, open * 0.35))
-      const way = Math.max(bed, M.high * open)
+      let a = this.river * (0.86 + 0.14 * Math.sin(T * 2.1 + x * 3.7) + 0.1 * Math.sin(T * 5.3 - x * 9.1)) * (M.soft * Math.max(silk * 0.16, 0.05 * bed) + M.low * 0.07 * bed + M.high * 0.05 * bed + (this.trickle && !playing ? 0.8 * bed : 0)) // trickle: movement is switched off in the settings, so the fall just runs quietly
+      const way = Math.max(bed, M.high * open); const X = x / 2.9; const k = this.mixLook
+      if (playing) a += this.river * 1.5 * open * ((look ? look.at(at, X) * k : 0) + (this.wasLook ? this.wasLook.at(at, X) * (1 - k) : 0))
       for (const g of this.surges) a += g.a * Math.exp(-(((x - g.x) / g.w) ** 2)) * way
-      V[i] = clamp(a) * 255
+      V[i] = a < 0.03 ? 0 : clamp(a) * 255
     }
   }
 }

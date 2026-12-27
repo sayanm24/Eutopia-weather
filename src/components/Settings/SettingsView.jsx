@@ -250,7 +250,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
           </Section>
 
           {can('notifications') && <Section id="set-alerts" icon={Bell} title="Alerts" desc="Rain, storms, heat and air, before they reach you.">
-            <Suspense fallback={<div className="alert-intro" style={{ minHeight: 320 }} />}><AlertsSettings Row={Row} Switch={Switch} Segmented={Segmented} location={location} /></Suspense>
+            <Suspense fallback={<div className="alert-intro" style={{ minHeight: 140 }} />}><AlertsSettings Row={Row} location={location} /></Suspense>
           </Section>}
 
           <Section id="set-look" icon={MonitorSmartphone} title="Look" desc="Movement and detail on the screen.">

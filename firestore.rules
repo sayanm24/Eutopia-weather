@@ -195,6 +195,18 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/featureLog/$(request.resource.data.change))
         && getAfter(/databases/$(database)/documents/featureLog/$(request.resource.data.change)).data.by == request.auth.uid;
     }
+    // How alerts go out to everyone (admin panel → Alerts). The server applies it to every subscription.
+    match /siteConfig/alerts {
+      function validAlerts() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['lang', 'tone', 'rain', 'morning', 'extras', 'serious', 'seriousNight', 'by', 'name', 'updatedAt'])
+          && (d.lang in ['hinglish', 'english', 'hindi']) && (d.tone in ['funny', 'flirty', 'simple'])
+          && d.rain is bool && d.morning is bool && d.extras is bool && d.serious is bool && d.seriousNight is bool
+          && d.by == request.auth.uid && d.name is string && d.name.size() <= 80 && d.updatedAt == request.time;
+      }
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && validAlerts();
+    }
     match /featureLog/{id} {
       allow read: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['by', 'name', 'feature', 'from', 'to', 'at'])

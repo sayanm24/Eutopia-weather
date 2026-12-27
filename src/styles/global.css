@@ -516,6 +516,17 @@ html:has(.view.music) .yt-dock { bottom: 24px; }
 .scene-grid button.active svg { color: #f5c451; }
 .scene-grid button.live.active svg { color: var(--accent); }
 
+/* The options panel sits in the middle of the screen; the section list stands beside it. */
+@media (min-width: 1101px) {
+  .set-layout { grid-template-columns: 180px minmax(0, 1fr) 180px; gap: 20px; }
+  .settings .set-savebar { margin-inline: 200px; }
+}
+@media (min-width: 1400px) {
+  .set-layout { grid-template-columns: 220px minmax(0, 1fr) 220px; gap: 28px; margin-inline: -124px; }
+  .settings .set-savebar { margin-inline: 124px; }
+  .settings .view-head { padding-left: 128px; }
+}
+
 /* ───────── Responsive ───────── */
 @media (max-width: 900px) {
   .split { grid-template-columns: 1fr; }

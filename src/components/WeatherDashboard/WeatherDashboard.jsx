@@ -223,13 +223,12 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
       {alerts && <AlertNudge onOpen={onOpenAlerts} />}
       <HourlyForecast hourly={hourly} nowTemp={current?.temp} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
       <Suspense fallback={<BoardSkeleton />}>
-        <CardBoard data={data} aq={aq} isNight={live.isNight} units={units} h12={h12} sky={sky} onForecast={onOpenForecast}>
-          <div className="split">
-            <WeeklyForecast daily={daily} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
-            <SkySound data={data} resolved={resolved} simulated={simulated} onOpenMusic={onOpenMusic} />
-          </div>
-        </CardBoard>
+        <CardBoard data={data} aq={aq} isNight={live.isNight} units={units} h12={h12} sky={sky} onForecast={onOpenForecast} />
       </Suspense>
+      <div className="split">
+        <WeeklyForecast daily={daily} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
+        <SkySound data={data} resolved={resolved} simulated={simulated} onOpenMusic={onOpenMusic} />
+      </div>
       {onOpenWalls && <Suspense fallback={<div className="moment is-wait" />}><MomentWall data={data} env={live.baseEnv} aqi={aq?.now?.usAqi} onOpen={onOpenWalls} /></Suspense>}
 
       <footer className="source">
