@@ -101,6 +101,15 @@ function lights(s, frame, aspect) {
   }
 }
 
+/** Is this much light impossible for the sun's height? Wide limits: only a broken picture falls outside. Exported for tests. */
+export function wrongLight({ mean, lo, hi, sunAlt, flash = 0 }) {
+  if (hi < 0.012) return 'black'
+  if (lo > 0.94) return 'white'
+  if (sunAlt < -8 && flash < 0.05 && mean > 0.55) return 'day at night'
+  if (sunAlt > 8 && mean < 0.05) return 'night by day'
+  return ''
+}
+
 export class SkyEngine {
   /**
    * opts: quality ('ultra'|'high'|'medium'|'lite'), scene (SCENES), seed, still (render on demand), onReady, onStrike(delay),
@@ -215,9 +224,11 @@ export class SkyEngine {
   }
 
   setParallax(x, y) { this.parTo = [clamp(x, -1, 1), clamp(y, -1, 1)] }
-  setPaused(p) { this.paused = p; if (p) this.stop(); else this.start() }
+  setPaused(p) { this.paused = p; if (p || this.cap < 0) this.stop(); else this.start() }
+  /** A calmer rate while something else needs the graphics chip: 0 = own rate, -1 = hold the picture. */
+  setCap(fps) { this.cap = fps; this.slow = { n: 0, sum: 0 }; if (fps < 0 && this.ready) this.stop(); else if (!this.paused) this.start() }
   start() {
-    if (!this.ok || this.running || this.paused || this.lost || document.hidden || this.opts.still) return
+    if (!this.ok || this.running || this.paused || (this.cap < 0 && this.ready) || this.lost || document.hidden || this.opts.still) return
     this.running = true
     this.last = performance.now()
     this.slow = { n: 0, sum: 0 }
@@ -229,12 +240,13 @@ export class SkyEngine {
     if (!this.running) return
     this.raf = requestAnimationFrame(this.frame)
     const gap = now - this.last
-    if (this.q.fps && gap < 1000 / this.q.fps - 4) return
+    const cap = this.cap || this.q.fps
+    if (cap && gap < 1000 / cap - 4) return
     this.last = now
     try { this.step(Math.min(0.1, gap / 1000)) } catch (err) { if (!this.lost) { this.stop(); this.opts.onError?.(err) } return }
     if (!this.ready) return
     // Live frame times: a phone that can't hold the rate is reported once per window of about 2.5 s.
-    if (gap < 400) { this.slow.n++; this.slow.sum += gap }
+    if (gap < 400 && !this.cap) { this.slow.n++; this.slow.sum += gap }
     if (this.slow.sum > 2500) {
       const fps = (this.slow.n * 1000) / this.slow.sum
       this.fps = fps
@@ -405,7 +417,25 @@ export class SkyEngine {
       uGrain: g.grain ?? 0.028, uBloomA: (g.bloom ?? 0.42) * (1 + this.beat * 0.5), uRaysA: rays * 0.42, uLeaves: opts.leaves && s.gust > 0.38 && !s.rain && !s.snow ? smooth(0.38, 0.6, s.gust) : 0,
       uSat: g.sat ?? 1.1, uVig: g.vignette ?? 0.42, uContrast: g.contrast ?? 0.24, uTint: g.tint || [1, 1, 1], uLift: g.lift || 0, uDim: g.dim || 1, uLevels: L.level,
     })
+    // Some phone chips accept the shaders and still paint a white or empty picture: look before anyone sees it, and twice more.
+    if (opts.check && [0, 40, 200].includes(this.seen = (this.seen ?? -1) + 1)) { const bad = this.wrong(s); if (bad) throw new Error(`wrong picture: ${bad}`) }
     if (!this.ready) { this.ready = true; opts.onReady?.() }
+  }
+
+  /** What is wrong with the picture just drawn, or '' when it can be true for this sky. */
+  wrong(s) {
+    const { gl } = this
+    const row = new Uint8Array(this.w * 4)
+    let sum = 0
+    let n = 0
+    let lo = 255
+    let hi = 0
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    for (const y of [0.15, 0.35, 0.55, 0.75, 0.92]) {
+      gl.readPixels(0, Math.floor(this.h * y), this.w, 1, gl.RGBA, gl.UNSIGNED_BYTE, row)
+      for (let i = 0; i < row.length; i += 28) { const v = (row[i] + row[i + 1] + row[i + 2]) / 3; sum += v; n++; if (v < lo) lo = v; if (v > hi) hi = v }
+    }
+    return wrongLight({ mean: sum / n / 255, lo: lo / 255, hi: hi / 255, sunAlt: s.sunAlt, flash: this.flash.a })
   }
 
   /** One finished picture now (exports, previews, Lite): settles the clouds over `frames` passes. */

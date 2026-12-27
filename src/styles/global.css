@@ -49,6 +49,14 @@ img { display: block; max-width: 100%; }
 .atmosphere { position: fixed; inset: 0; height: 100vh; height: 100lvh; z-index: 0; pointer-events: none; background: linear-gradient(180deg, var(--sky-top), var(--sky-bottom)); }
 .atmosphere canvas { width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.1s var(--ease); }
 .atmosphere.is-ready canvas { opacity: 1; }
+/* Films of the same sky, for chips that can't draw it live. */
+.sky-film, .sky-film img, .sky-film video, .sky-flash { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sky-film { opacity: 0; transition: opacity 1.4s var(--ease); }
+.sky-film.is-shown { opacity: 1; }
+.sky-film img, .sky-film video { object-fit: cover; object-position: 50% 100%; }
+.sky-film video { opacity: 0; transition: opacity 0.9s linear; }
+.sky-film video.is-moving { opacity: 1; }
+.sky-flash { background: linear-gradient(180deg, #dfe8ff, #9fb4e6 60%, transparent); opacity: 0; }
 /* Keeps text legible over any sky without hiding it. */
 .atmosphere-scrim {
   position: absolute; inset: 0;

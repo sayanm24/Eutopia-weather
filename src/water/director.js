@@ -3,11 +3,14 @@
 // to fall on the beat. The song is planned in phrases of 4, 8 and 16 beats, and big moments always follow a calm one.
 
 import { strokes } from '../music/taal.js'
+import { FLOW, FLOWS, GENTLE, hash, push, SHOT, SHOTS, swing } from './moves.js'
 
 export const G = 5 // a little slower than real, so jets a few units tall feel as tall as buildings
 export const JETS = 48
 export const STRIDE = 8 // x z · vx vy vz · flow radius spare
 export const VALVES = 128
+export const TINTS = 8 // colours across the lip of the waterfall
+export const BEAMS = 8 // stage lights over the speakers
 /* The waterfall: half its width, and the shelves of rock it meets [x, half width, height]. The rendered cliff has the same. */
 export const FALL = 3.4
 export const LEDGE = [[-0.95, 0.62, 2.42], [0.95, 0.78, 1.62], [-2.55, 0.42, 1.25], [2.75, 0.42, 2.15], [0.05, 0.35, 2.95]]
@@ -15,14 +18,9 @@ export const riseTime = (h) => Math.sqrt((2 * h) / G)
 export const speedFor = (h) => Math.sqrt(2 * G * Math.max(0, h))
 export const airTime = (h) => 2 * riseTime(h)
 
+const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 const lerp = (a, b, t) => a + (b - a) * t
-const ease = (t) => t * t * (3 - 2 * t)
-/** Swings to and fro like something with weight: it leans into each end and passes the middle quickly. */
-const swing = (b) => { const p = b - Math.floor(b); return (p < 0.5 ? ease(ease(p * 2)) : 1 - ease(ease(p * 2 - 1))) * 2 - 1 }
-/** One push per beat: up at once, falling away. */
-const push = (b) => { const p = b - Math.floor(b); return Math.exp(-p * 3.2) }
-const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
 
 /* Where the nozzles stand, -1..1 across and in depth. i = 0..1 along the row, j = number. */
 export const FORMATIONS = {
@@ -34,47 +32,35 @@ export const FORMATIONS = {
   wave: (i) => [i * 2 - 1, Math.sin(i * 9.42) * 0.55],
   swords: (i, j) => [(j % 2 ? 1 : -1) * (0.95 - Math.floor(j / 2) / 24 * 0.75), (j % 4) * 0.22 - 0.33],
   lotus: (i) => { const a = i * 6.2832; const r = 0.34 + 0.5 * Math.abs(Math.cos(a * 4)); return [Math.cos(a) * r, Math.sin(a) * r] },
+  diamond: (i) => { const p = i * 4; const q = Math.floor(p) % 4; const t = p - Math.floor(p); const C = [[-0.85, 0], [0, 0.8], [0.85, 0], [0, -0.8]]; const a = C[q]; const b = C[(q + 1) % 4]; return [lerp(a[0], b[0], t), lerp(a[1], b[1], t)] },
+  star: (i) => { const a = i * 6.2832 - 1.5708; const r = 0.42 + 0.44 * (1 - Math.abs(((i * 5) % 1) * 2 - 1)); return [Math.cos(a) * r, Math.sin(a) * r] },
+  heart: (i) => { const a = i * 6.2832; return [Math.sin(a) ** 3 * 0.86, -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17 * 0.85] },
+  infinity: (i) => { const a = i * 6.2832; const d = 1 + Math.sin(a) ** 2; return [Math.cos(a) / d * 0.96, Math.sin(a) * Math.cos(a) / d * 1.9] },
+  rows: (i, j) => [(Math.floor(j / 3) / 15) * 2 - 1, ((j % 3) - 1) * 0.6],
+  chevron: (i) => [i * 2 - 1, 0.7 - 1.3 * Math.abs(i * 2 - 1)],
   curtain: (i, j) => [i * 2 - 1, j % 2 ? -0.32 : -0.5],
   centre: (i, j) => { const ring = j < 6 ? 0.05 : j < 18 ? 0.24 : 0.62; const n = j < 6 ? 6 : j < 18 ? 12 : 30; const a = ((j < 6 ? j : j < 18 ? j - 6 : j - 18) / n) * 6.2832; return [Math.cos(a) * ring, Math.sin(a) * ring] },
 }
 
-/* What flowing jets do. b = beats, seen early by the time the water needs to rise. Returns [height, lean x, lean z]. */
-const MOVES = {
-  sway: (c) => [c.h * (0.78 + 0.22 * push(c.b / 2)), swing(c.b / 4) * 0.34, 0],
-  breathe: (c) => [c.h * (0.5 + 0.5 * ease(0.5 + 0.5 * swing(c.b / 8 + Math.abs(c.u) * 0.35))), 0, 0],
-  travel: (c) => [c.h * (0.32 + 0.68 * push(c.b / 2 - c.i * 1.5)), 0.06, 0],
-  fanout: (c) => [c.h * (0.9 - 0.25 * Math.abs(c.u)), c.u * (0.42 + 0.2 * swing(c.b / 8)), 0],
-  cross: (c) => [c.h, (c.j % 2 ? -1 : 1) * (0.3 + 0.16 * swing(c.b / 8)), 0],
-  bow: (c) => [c.h * (0.62 + 0.38 * (1 - c.u * c.u)), -c.u * 0.4 * ease(0.5 + 0.5 * swing(c.b / 8)), 0],
-  whirl: (c) => { const a = c.i * 6.2832 + c.b * 0.785; return [c.h * (0.75 + 0.25 * push(c.b / 2 - c.i)), Math.cos(a) * 0.3, Math.sin(a) * 0.3] },
-  pairs: (c) => [c.h * (Math.floor(c.b / 2) % 2 === c.j % 2 ? 1 : 0.34), swing(c.b / 4) * 0.12, 0],
-}
-/* Indian songs have movements of their own: the lamp carried round in an aarti, the two hands of a dhol, a long glide of the voice. */
-Object.assign(MOVES, {
-  aarti: (c) => { const d = Math.cos((c.i - c.b / 8) * 6.2832); return [c.h * (0.42 + 0.58 * Math.max(0, d) ** 3), Math.cos(c.i * 6.2832) * 0.12, Math.sin(c.i * 6.2832) * 0.12] },
-  dholak: (c) => { const left = c.u < 0; const p = c.b / 2 + (left ? 0 : 0.5); return [c.h * ((left ? 0.5 : 0.36) + (left ? 0.55 : 0.4) * push(p)), (left ? 1 : -1) * 0.1 * push(p), 0] },
-  meend: (c) => [c.h * (0.45 + 0.55 * ease(0.5 + 0.5 * Math.sin(c.b * 0.39 - c.u * 2.4))), 0.22 * Math.sin(c.b * 0.196 + c.u), 0],
-})
-/* Which pairs suit which part of a song, and the jets shot on its strong beats. */
+/* What each part of a song asks for: where the nozzles stand, which kinds of movement (moves.js), how high, how many of them. */
 const PLANS = {
-  intro: { forms: ['centre', 'circle', 'arc'], moves: ['breathe'], h: 0.5, some: 0.2, shots: null },
-  quiet: { forms: ['centre', 'arc', 'spiral', 'circle', 'wave'], moves: ['breathe', 'sway'], h: 0.75, some: 0.34, shots: null },
-  verse: { forms: ['line', 'arc', 'circle', 'spiral', 'wave', 'fan', 'swords', 'centre'], moves: ['sway', 'travel', 'fanout', 'cross', 'bow', 'whirl', 'pairs'], h: 1.7, some: 1, shots: 'small' },
-  lift: { forms: ['arc', 'line', 'circle', 'fan', 'swords', 'wave'], moves: ['sway', 'bow', 'fanout', 'whirl'], h: 2.6, some: 1, shots: 'arcs' },
-  build: { forms: ['line', 'arc', 'wave', 'circle'], moves: ['pairs', 'travel', 'sway'], h: 2.0, some: 1, shots: 'steps' },
-  drop: { forms: ['line', 'curtain', 'circle', 'centre', 'swords', 'arc', 'wave', 'spiral'], moves: ['cross', 'fanout', 'whirl', 'travel', 'bow'], h: 1.9, some: 0.75, shots: 'big' },
-  end: { forms: ['centre'], moves: ['breathe'], h: 0.9, some: 0.3, shots: null },
+  intro: { forms: ['centre', 'circle', 'arc', 'heart', 'lotus'], feel: ['soft'], h: 1.1, some: 0.4 },
+  quiet: { forms: ['centre', 'arc', 'spiral', 'circle', 'wave', 'heart', 'infinity', 'lotus'], feel: ['soft'], h: 1.55, some: 0.7 },
+  verse: { forms: ['line', 'arc', 'circle', 'spiral', 'wave', 'fan', 'swords', 'centre', 'diamond', 'infinity', 'rows', 'chevron'], feel: ['low'], h: 2.3, some: 1 },
+  lift: { forms: ['arc', 'line', 'circle', 'fan', 'swords', 'wave', 'star', 'chevron', 'lotus'], feel: ['low', 'high'], h: 2.9, some: 1 },
+  build: { forms: ['line', 'arc', 'wave', 'circle', 'rows'], feel: ['low'], h: 2.3, some: 1 },
+  drop: { forms: ['line', 'curtain', 'circle', 'centre', 'swords', 'arc', 'wave', 'spiral', 'star', 'diamond', 'rows', 'chevron'], feel: ['high'], h: 2.8, some: 0.9 },
+  end: { forms: ['centre'], feel: ['soft'], h: 0.9, some: 0.3 },
 }
-/* The same parts for an Indian song, by its cycle. */
+/* An Indian song stands in its own figures and comes back most often to its own movements. */
 const DESI = {
-  bhajani: { verse: { forms: ['lotus', 'circle', 'centre', 'arc'], moves: ['aarti', 'breathe', 'bow'], h: 1.7 }, lift: { forms: ['lotus', 'circle', 'arc'], moves: ['aarti', 'bow', 'fanout'], h: 2.5 }, drop: { forms: ['lotus', 'circle', 'centre'], moves: ['aarti', 'whirl'], h: 2.4 } },
-  dhol: { verse: { forms: ['swords', 'line', 'arc', 'wave'], moves: ['dholak', 'pairs', 'travel'], h: 1.8 }, lift: { forms: ['line', 'fan', 'arc'], moves: ['dholak', 'cross', 'fanout'], h: 2.6 }, drop: { forms: ['swords', 'line', 'circle', 'wave'], moves: ['dholak', 'cross', 'whirl', 'pairs'], h: 2.1 } },
-  tasha: { verse: { forms: ['swords', 'line', 'centre'], moves: ['dholak', 'pairs'], h: 1.9 }, lift: { forms: ['swords', 'fan', 'line'], moves: ['cross', 'dholak'], h: 2.8 }, drop: { forms: ['swords', 'line', 'circle', 'centre'], moves: ['cross', 'dholak', 'whirl'], h: 2.3 } },
-  alaap: { verse: { forms: ['arc', 'wave', 'centre'], moves: ['meend', 'breathe'], h: 1.5 }, lift: { forms: ['arc', 'line', 'lotus'], moves: ['meend', 'bow'], h: 2.7 }, drop: { forms: ['arc', 'lotus', 'wave'], moves: ['meend', 'sway'], h: 2.5 } },
-  keherwa: { verse: { forms: ['arc', 'line', 'lotus', 'wave', 'fan'], moves: ['sway', 'dholak', 'bow', 'meend'], h: 1.7 }, lift: { forms: ['arc', 'lotus', 'fan', 'circle'], moves: ['sway', 'bow', 'fanout', 'whirl'], h: 2.6 } },
-  dadra: { verse: { forms: ['arc', 'circle', 'lotus', 'wave'], moves: ['sway', 'whirl', 'bow'], h: 1.7 }, lift: { forms: ['circle', 'lotus', 'arc'], moves: ['whirl', 'sway', 'fanout'], h: 2.6 } },
+  bhajani: { forms: ['lotus', 'circle', 'centre', 'arc', 'star'], own: ['aarti', 'breathe', 'bow', 'prayer', 'halo', 'lanterns', 'candle'], feel: ['soft', 'low'] },
+  dhol: { forms: ['swords', 'line', 'arc', 'wave', 'rows', 'chevron'], own: ['dholak', 'bhangra', 'thumka', 'pistons', 'dhamaal', 'latkan'] },
+  tasha: { forms: ['swords', 'line', 'circle', 'centre', 'chevron', 'star'], own: ['nagada', 'dholak', 'cannon', 'hammer', 'tornado', 'quake'] },
+  alaap: { forms: ['arc', 'wave', 'centre', 'lotus', 'heart', 'infinity'], own: ['meend', 'breathe', 'sigh', 'willow', 'tanpura', 'memory', 'tide'], feel: ['soft'] },
+  keherwa: { forms: ['arc', 'line', 'lotus', 'wave', 'fan', 'diamond', 'infinity'], own: ['sway', 'dholak', 'jhoola', 'meend', 'thumka', 'chakri'] },
+  dadra: { forms: ['arc', 'circle', 'lotus', 'wave', 'heart'], own: ['whirl', 'chakri', 'jhoola', 'pendulum', 'helix', 'compass'] },
 }
-const BIG = ['wall', 'ring', 'chase', 'crossfire', 'crown', 'inout']
 
 const hsl = (h, s, l) => { const f = (n) => { const k = (n + h * 12) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)) }; return [f(0), f(8), f(4)].map((v) => v ** 2.2) }
 // Lamp hues for each mood, chosen so neighbours blend into a third clean colour and never into grey.
@@ -120,7 +106,10 @@ export class Director {
     this.lamps = Array.from({ length: 8 }, () => ({ x: 0, z: 0, r: 2, i: 0, c: [0, 0, 0] }))
     this.valves = new Uint8Array(VALVES)
     this.queue = [] // things already decided, by the song time at which they leave
-    this.used = [] // [name, song time], so the same sequence doesn't come back within a minute
+    this.seen = new Map() // how often each movement and figure has been used
+    this.tint = new Uint8Array(TINTS * 4); this.hue = new Float32Array(TINTS * 3); this.fell = [] // colour of the water at the lip, and what has reached the foot
+    this.beams = Array.from({ length: BEAMS }, (_, i) => ({ s: [(i - 3.5) * 1.5, 8.3, -6.8], i: 0 })) // stage lights: where they hang
+    this.feel = 'soft'; this.count = 0
     this.events = [] // for the engine, emptied by it every step
     this.span = 4; this.depth = 1.7; this.top = 4.6
     this.power = 0; this.scene = 'grand'; this.clockTime = 0; this.beatsSeen = 0
@@ -130,20 +119,36 @@ export class Director {
   /** A seek, a new song or a long wait: forget the plan, never the water already in the air. */
   reset() { this.queue.length = 0; this.planned = null; this.phrase = null; this.pos = null; this.lastHit = null }
 
+  /** Which kind of beat this is: soft (emotional), low (ordinary) or high (strong). */
+  feelOf(song, name) {
+    const calm = song.energy < 0.45 || song.taal?.id === 'alaap'
+    if (name === 'intro' || name === 'quiet' || name === 'end') return 'soft'
+    if (name === 'drop') return calm ? 'low' : 'high'
+    if (name === 'lift') return calm ? 'soft' : song.energy > 0.6 ? 'high' : 'low'
+    return calm ? 'soft' : 'low'
+  }
+
+  /** The movement of this list that has rested longest, so a song walks through the whole vocabulary before it repeats one. */
+  rest(list, salt) {
+    let best = list[0]; let least = Infinity
+    for (let n = 0; n < list.length; n++) { const v = (this.seen.get(list[n]) || 0) + hash(salt + n * 7.7) * 0.9; if (v < least) { least = v; best = list[n] } }
+    this.seen.set(best, (this.seen.get(best) || 0) + 1); return best
+  }
+
   pickPhrase(name, song, beat, len) {
-    const plan = song.taal ? { ...PLANS[name], ...DESI[song.taal.id]?.[name] } : PLANS[name]; const t = song.timeOf(beat)
-    this.used = this.used.filter((u) => t - u[1] < 60 && t >= u[1])
-    let best = null
-    for (let n = 0; n < 40; n++) {
-      const r = hash(this.seed * 0.37 + beat * 1.93 + n * 7.7)
-      const form = plan.forms[Math.floor(r * plan.forms.length)]; const move = plan.moves[Math.floor(hash(r * 991) * plan.moves.length)]
-      const big = plan.shots === 'big' ? BIG[Math.floor(hash(r * 313) * BIG.length)] : plan.shots || '-'
-      const key = `${name[0]}${form}.${move}.${big}`
-      if (!best) best = { form, move, big, key }
-      if (form !== this.phrase?.form && !this.used.some((u) => u[0] === key)) { best = { form, move, big, key }; break }
-    }
-    this.used.push([best.key, t])
-    return { ...best, name, plan, start: beat, end: beat + len, turn: Math.floor(hash(beat + this.seed) * 4), flip: hash(beat * 3.1 + this.seed) > 0.5 ? 1 : -1 }
+    const D = song.taal && name !== 'end' ? DESI[song.taal.id] : null; const plan = { ...PLANS[name], ...(D && { forms: D.forms }) }; const salt = this.seed * 0.37 + beat * 1.93
+    const feel = this.feelOf(song, name); const kinds = new Set(name === 'lift' || name === 'build' ? [feel, 'low'] : [feel])
+    let pool = [...kinds].flatMap((k) => Object.keys(FLOWS[k]))
+    if (!song.sharp && !D) pool = GENTLE
+    else if (D && hash(salt * 3.3) > 0.45) pool = D.own
+    const forms = plan.forms.filter((f) => f !== this.next?.form); const form = this.rest(forms.length ? forms : plan.forms, salt); const move = this.rest(pool, salt * 1.7)
+    return { form, move, feel, name, plan, start: beat, end: beat + len, turn: Math.floor(hash(beat + this.seed) * 4), flip: hash(beat * 3.1 + this.seed) > 0.5 ? 1 : -1 }
+  }
+
+  /** A figure thrown over one bar. */
+  shoot(song, k, feel, ph, power = 1) {
+    const name = this.rest(Object.keys(SHOTS[feel]), this.seed + k * 0.71); const H = this.top * power * lerp(0.84, 1, song.energy)
+    for (const [b, j, h, how] of SHOT[name](ph.flip, hash(k * 1.3 + this.seed))) this.throwAt(song.timeOf(k + b), j, H * h, { form: ph.form, ...how })
   }
 
   /** A jet that is thrown: its top (or its landing) meets song time `at`. */
@@ -157,27 +162,24 @@ export class Director {
 
   planBeat(song, k) {
     const s = sectionAt(song, k); const at = song.timeOf(k)
-    const len = s.name === 'drop' ? 4 : s.name === 'verse' || s.name === 'build' ? 8 : 16
+    const len = s.name === 'drop' ? 4 : s.name === 'end' ? 16 : 8
     if (!this.next || k >= this.next.end || this.next.name !== s.name || k < this.next.start) this.next = this.pickPhrase(s.name, song, k, len - (((k - s.start) % len) + len) % len)
-    const ph = this.next; const f = ph.form; const T = this.top; const e = song.energy
+    const ph = this.next; const T = this.top; const e = song.energy
     this.plan.push({ k, at, ph, s })
     if (this.scene === 'grand' && song.taal && s.name !== 'end') { this.taalBeat(song, k, at, ph, s); return }
     if (this.scene !== 'grand' || !song.sharp) {
-      if (this.scene === 'grand' && s.name === 'lift' && k % 4 === 0) for (const j of [6, 18, 29, 41]) this.throwAt(at, j, T * 0.55, { lean: ((j / 47) * 2 - 1) * -0.24, r: 0.8, dur: 0.5, form: f })
+      if (this.scene === 'grand' && s.name === 'lift' && k % 4 === 0) for (const j of [6, 18, 29, 41]) this.throwAt(at, j, T * 0.55, { lean: ((j / 47) * 2 - 1) * -0.24, r: 0.8, dur: 0.5, form: ph.form })
       return
     }
-    const kick = k % 2 === 0
-    if (s.name === 'end') { if (k === Math.ceil(song.indexAt(song.dur - 5.2))) for (let j = 0; j < 6; j++) this.throwAt(at, j, T * 1.12, { r: 1.6, dur: 1.3, spread: 0.06, form: 'centre' }) } else if (ph.big === 'small') {
-      // Light beats: a few short jets. The first beat of a phrase opens it.
-      if (k % 4 === 0) for (const j of ph.flip > 0 ? [4, 14, 33, 43] : [9, 23, 24, 38]) this.throwAt(at, j, 2.1 + e * 0.7, { r: 0.75, form: f })
-      else if (!kick && e > 0.5) for (const j of [12, 35]) this.throwAt(at, j, 1.5, { r: 0.5, dur: 0.12, land: true, form: f })
-    } else if (ph.big === 'arcs') {
-      if (k % 4 === 0) for (let j = 3; j < JETS; j += 7) this.throwAt(at, j, T * 0.7, { lean: ((j / 47) * 2 - 1) * -0.3 * ph.flip, r: 0.95, dur: 0.42, form: f })
-    } else if (ph.big === 'steps') {
+    if (s.name === 'end') { if (k === Math.ceil(song.indexAt(song.dur - 5.2))) for (let j = 0; j < 6; j++) this.throwAt(at, j, T * 1.12, { r: 1.6, dur: 1.3, spread: 0.06, form: 'centre' }); return }
+    if (s.name === 'build') {
       // Each beat one step higher and one step closer together; the last beat holds its breath.
-      if (s.k < 0.93) { const n = 3 + Math.floor(s.k * 5); const w = lerp(1, 0.34, s.k); for (let q = 0; q < n * 2; q++) { const u = ((q + 0.5) / (n * 2)) * 2 - 1; this.throwAt(at, Math.round((u * w * 0.5 + 0.5) * 47), lerp(1.3, T * 0.86, s.k), { r: lerp(0.6, 1, s.k), form: f }) } }
-    } else if (kick || e > 0.85) this.bigBeat(at, k, k === s.start || (k - s.start) % 8 === 0 ? 1 : 0.76, ph, song, s)
-    else for (const j of [8, 16, 31, 39]) this.throwAt(at, j, 1.4, { r: 0.5, dur: 0.12, land: true, form: f })
+      if (s.k < 0.93) { const n = 3 + Math.floor(s.k * 5); const w = lerp(1, 0.34, s.k); for (let q = 0; q < n * 2; q++) { const u = ((q + 0.5) / (n * 2)) * 2 - 1; this.throwAt(at, Math.round((u * w * 0.5 + 0.5) * 47), lerp(1.4, T * 0.72, s.k), { r: 0.85, dur: 0.24, form: 'line' }) } }
+      return
+    }
+    if (s.name === 'drop' && k === s.start) { this.openDrop(at); return }
+    // Every bar has a figure of its own; strong songs answer it with short jets on the beats between.
+    if ((((k - s.start) % 4) + 4) % 4 === 0) { if (s.name !== 'intro') this.shoot(song, k, ph.feel, ph, s.name === 'drop' ? 1 : s.name === 'lift' ? 0.95 : 0.85) } else if (ph.feel === 'high' && e > 0.7) for (const j of [8, 16, 31, 39]) this.throwAt(at, j, 1.4, { r: 0.5, dur: 0.12, land: true, form: ph.form })
   }
 
   /** One beat of a taal. Deep strokes are tall thick jets from the left hand and the middle, ringing ones thin quick jets from the right. */
@@ -188,7 +190,9 @@ export class Director {
     // Tihai: the phrase that is played three times and ends exactly on sam. It leads into every big part.
     const next = sectionAt(song, k + 4 - (k % 4)); const tihai = e > 0.4 && k % 8 >= 4 && next.name === 'drop' && s.name !== 'drop'
     if (tihai) { const q = k % 4; for (let i = 0; i < 9; i++) { const when = (Math.floor(i / 3) * 1.5 + (i % 3) * 0.5); if (Math.floor(when) !== q) continue; const u = (i % 3) - 1; for (const j of [23 + u * 9 - Math.floor(i / 3) * 3, 24 + u * 9 + Math.floor(i / 3) * 3]) this.throwAt(at + (when - q) * spb, j, T * (0.34 + 0.055 * i), { r: 0.85, dur: 0.2, form: ph.form }) } return }
-    if (p === B.sam && k === s.start && s.name === 'drop') { this.bigBeat(at, k, 1, ph, song, s); return }
+    if (p === B.sam && k === s.start && s.name === 'drop') { this.openDrop(at); return }
+    // On sam everyone meets; every other bar a figure of the song's own temper is thrown from it.
+    if (part > 0.5 && k % 4 === 0 && (p !== B.sam || (k / 4) % 2)) this.shoot(song, k, ph.feel, ph, lerp(0.6, 1, part))
     if (p === B.sam && part > 0.5) { // sam, the first beat: everyone meets here
       const H = T * lerp(0.55, 1, part) * lerp(0.75, 1, e)
       if (B.id === 'bhajani' || B.id === 'alaap') { for (let j = 0; j < 6; j++) this.throwAt(at, j, H, { r: 1.25, dur: 0.95, spread: 0.06, form: 'centre' }); if (part > 0.7) for (let j = 0; j < JETS; j += 6) { const a = (j / 48) * 6.2832; this.throwAt(at + spb, j, H * 0.5, { lean: Math.cos(a) * 0.34, leanZ: Math.sin(a) * 0.3, r: 0.8, form: 'lotus' }) } } else if (part > 0.9) this.bigBeat(at, k, 0.9, ph, song, { start: -1 })
@@ -204,17 +208,8 @@ export class Director {
     }
   }
 
-  bigBeat(at, k, power, ph, song, s) {
-    const T = this.top; const spb = 60 / song.bpm; const H = T * power * lerp(0.86, 1, song.energy)
-    const f = ph.form
-    if (k === s.start) { // the drop itself: the wall
-      for (let j = 0; j < JETS; j += 2) this.throwAt(at, j, T * (1.02 - 0.1 * Math.abs(j / 47 - 0.5)), { r: 1.4, dur: 1.5, spread: 0.055, form: 'line' })
-      return
-    }
-    if (ph.big === 'wall') for (let j = 1; j < JETS; j += 3) this.throwAt(at, j, H * 0.94, { r: 1.15, dur: 0.7, form: 'line' })
-    else if (ph.big === 'ring') for (let j = 0; j < JETS; j += 3) { const a = (j / 48) * 6.2832; this.throwAt(at, j, H * 0.72, { lean: Math.cos(a) * 0.32, leanZ: Math.sin(a) * 0.3, r: 1.05, form: 'circle' }) } else if (ph.big === 'chase') for (let q = 0; q < 12; q++) { const j = ph.flip > 0 ? q * 4 : 47 - q * 4; this.throwAt(at + (q / 12) * spb * (song.energy > 0.7 ? 1 : 2), j, H * (0.55 + 0.4 * Math.sin((q / 11) * 3.14)), { r: 1, dur: 0.36, form: f }) } else if (ph.big === 'crossfire') for (let j = 0; j < 20; j++) this.throwAt(at, j, H * 0.72, { lean: (j % 2 ? -1 : 1) * 0.5, r: 1, dur: 0.5, form: 'swords' })
-    else if (ph.big === 'crown') { for (let j = 0; j < 6; j++) this.throwAt(at, j, H * 1.08, { r: 1.4, dur: 0.75, form: 'centre' }); for (let j = 18; j < JETS; j += 2) { const a = ((j - 18) / 30) * 6.2832; this.throwAt(at + spb, j, H * 0.5, { lean: Math.cos(a) * 0.4, leanZ: Math.sin(a) * 0.35, r: 0.8, form: 'centre' }) } } else for (let q = 0; q < 8; q++) for (const j of [23 - q * 3, 24 + q * 3]) this.throwAt(at + q * spb * 0.125, j, H * (1 - q * 0.07), { r: 1.1, dur: 0.4, form: f })
-  }
+  /** The drop itself: the wall. */
+  openDrop(at) { for (let j = 0; j < JETS; j += 2) this.throwAt(at, j, this.top * (1.02 - 0.1 * Math.abs(j / 47 - 0.5)), { r: 1.4, dur: 1.5, spread: 0.055, form: 'line' }) }
 
   /**
    * One fixed step. song: { pos, bpm, sharp, running, dur, energy, timeOf(beat), indexAt(sec), builds, drops }.
@@ -255,7 +250,7 @@ export class Director {
         const wanted = n.gate < ph.plan.some
         const breath = this.part === 'build' && this.plan[0].s.k > 0.9 // silence before the drop
         const leaving = here > ph.end - 0.45 && this.next && this.next.form !== ph.form
-        if (wanted && !breath && !leaving && from > -0.6) { const m = MOVES[ph.move]({ b: song.taal?.n % 3 === 0 ? b * 4 / 3 : b, i, u: i * 2 - 1, j, h: base }); h = m[0]; lx = m[1] * ph.flip; lz = m[2] }
+        if (wanted && !breath && !leaving && from > -0.6) { const m = FLOW[ph.move](song.taal?.n % 3 === 0 ? b * 4 / 3 : b, i, i * 2 - 1, j); h = base * m[0]; lx = m[1] * ph.flip; lz = m[2] }
       }
       // A nozzle moves only once it's dry; water that has left keeps its own way.
       const form = playing && ph ? this.place(ph.form, j) : null
@@ -302,8 +297,11 @@ export class Director {
     const want = !playing ? 0.3 : { intro: 0.42, quiet: 0.5, verse: 0.78, lift: 0.92, build: lerp(0.6, 1, k), drop: 1.12, end: lerp(0.8, 0.35, k) }[part]
     const turn = this.phrase ? this.phrase.turn : 0; const t = this.clockTime
     const beat = playing ? song.indexAt(song.pos) : 0
+    if (this.scene === 'rain') { this.stage(dt, song, playing, c, beat); return }
+    if (this.scene === 'curtain') this.colour(dt, song, playing, c, beat)
+    const jump = part === 'drop' && song.sharp ? Math.floor(beat / 4) : 0 // strong parts change colour every bar
     for (let i = 0; i < 8; i++) {
-      const L = this.lamps[i]; const col = c[(i + turn) % c.length]
+      const L = this.lamps[i]; const col = this.scene === 'curtain' ? this.foot(i) : c[(i + turn + jump) % c.length]
       const u = (i % 4) / 3 * 2 - 1; const back = i > 3
       const x = this.span * (u * (back ? 0.72 : 0.98) + 0.1 * Math.sin(t * 0.21 + i * 1.7)); const z = this.depth * (back ? -0.95 : 0.35) + 0.2 * Math.sin(t * 0.17 + i * 2.3)
       const s = Math.min(1, dt * 1.6)
@@ -311,7 +309,49 @@ export class Director {
       // The lamps breathe with every second beat, never as a flash.
       const pulse = playing && song.sharp ? 1 + 0.14 * push(beat / 2) : 1
       L.i += (want * pulse * (part === 'build' && back ? 0.8 : 1) - L.i) * Math.min(1, dt * 4)
-      for (let q = 0; q < 3; q++) L.c[q] += (col[q] - L.c[q]) * Math.min(1, dt * 1.5)
+      for (let q = 0; q < 3; q++) L.c[q] += (col[q] - L.c[q]) * Math.min(1, dt * (this.scene === 'curtain' ? 8 : jump ? 4 : 1.5))
+    }
+  }
+
+  /**
+   * The waterfall's colour is given to the water at the lip and falls with it. Soft parts: two pale colours drift into each other.
+   * Low beats: the colours change sides. High beats: the whole lip jumps to the next colour, brighter where the surge is.
+   */
+  colour(dt, song, playing, c, beat) {
+    const f = playing ? this.feelOf(song, this.part || 'intro') : 'soft'; const n = this.count; const T = this.clockTime; this.flash = (this.flash || 0) * (1 - dt * 3.2)
+    for (let i = 0; i < TINTS; i++) {
+      const u = i / (TINTS - 1); let a; let g
+      if (f === 'soft') { const k = 0.5 + 0.5 * Math.sin(T * 0.45 + u * 4.2 + this.seed); a = mix3(c[0], c[1 % c.length], k); const m = (a[0] + a[1] + a[2]) / 3; a = a.map((v) => lerp(m, v, 0.72)); g = playing ? 0.62 : 0.34 } else if (f === 'low') { a = c[(Math.floor(u * 2.99) + n) % c.length]; g = 0.72 } else { a = c[(n + (Math.abs(u - 0.5) > 0.3 ? 1 : 0)) % c.length]; g = 0.74 + 0.5 * this.flash }
+      const s = Math.min(1, dt * (f === 'soft' ? 1.4 : f === 'low' ? 7 : 16)); const o = i * 3
+      for (let q = 0; q < 3; q++) { this.hue[o + q] += (a[q] * g - this.hue[o + q]) * s; this.tint[i * 4 + q] = Math.sqrt(clamp(this.hue[o + q] / 1.3)) * 255 }
+    }
+    this.fell.push(Float32Array.from(this.hue)); if (this.fell.length > 72) this.fell.shift()
+  }
+
+  /** The colour of the water that is arriving at the foot now, a good second after it left. */
+  foot(i) { const h = this.fell[0] || this.hue; const o = Math.round(((i % 4) / 3) * (TINTS - 1)) * 3; return [h[o] * 1.35, h[o + 1] * 1.35, h[o + 2] * 1.35] }
+
+  /**
+   * The stage lights: eight moving heads under the roof. Where a beam meets the water is a lamp of the pool, so the light on the
+   * water, in the drops and in the splashes always comes from the head you see. High beats: quick chases; soft parts: one slow wash.
+   */
+  stage(dt, song, playing, c, beat) {
+    const f = playing ? this.feelOf(song, this.part || 'intro') : 'off'; const T = this.clockTime; const bar = Math.floor(beat / (f === 'high' ? 4 : 8)); const look = f === 'high' ? Math.floor(hash(bar + this.seed) * 5) : Math.floor(hash(bar * 1.7 + this.seed) * 3); const b2 = Math.floor(beat)
+    this.hit = Math.max((this.hit || 0) * (1 - dt * 4.5), this.kick || 0); this.kick = 0
+    for (let i = 0; i < BEAMS; i++) {
+      const L = this.lamps[i]; const B = this.beams[i]; const u = (i - 3.5) / 3.5; let x; let z; let col; let on = 1
+      if (f === 'high') {
+        [x, z] = [[u * 0.9, -1.2 + 1.8 * swing(beat / 2 + i * 0.125)], [-u * 0.8, -0.6 + 1.6 * Math.abs(u)], [u * 0.5 + 0.5 * swing(beat / 4 + i / 8), -1], [Math.cos(beat * 0.785 + i * 0.785) * 0.8, -0.8 + Math.sin(beat * 0.785 + i * 0.785) * 1.6], [(i % 2 ? 0.7 : -0.7) * swing(beat / 4) + u * 0.3, i % 2 ? 0.8 : -2]][look]
+        col = c[(i + b2) % c.length]; on = look === 3 || (i + b2) % 4 !== 3 ? 1 : 0.25
+      } else if (f === 'low') {
+        [x, z] = [[u * 0.95 + 0.12 * swing(beat / 4), -1.4 + 1.1 * swing(beat / 8 + (i % 2) * 0.5)], [u * 0.7 + 0.24 * swing(beat / 8), -0.6], [u * (0.55 + 0.4 * swing(beat / 8)), -1.8 + 1.6 * Math.abs(u)]][look]
+        col = c[((i % 2) + Math.floor(beat / 2)) % c.length]; on = (i + Math.floor(beat / 4)) % 4 === 3 ? 0.45 : 1
+      } else { x = u * 0.9 + 0.1 * Math.sin(T * 0.23 + i); z = -1.4 + 0.9 * Math.sin(T * 0.17 + i * 1.3); col = mix3(c[0], c[1 % c.length], 0.5 + 0.5 * Math.sin(T * 0.3 + i * 0.5)); on = f === 'off' ? 0.12 : i % 2 ? 0.3 : 0.72 }
+      const s = Math.min(1, dt * (f === 'high' ? 7 : f === 'low' ? 3 : 1.2)); const w = Math.max(2.4, this.span * 1.05)
+      L.x += (x * w - L.x) * s; L.z += (z + 1.5 - L.z) * s; L.r = 1.15
+      const want = on * (f === 'high' ? 0.95 + 0.55 * this.hit : f === 'low' ? 0.72 + 0.3 * this.hit : 0.6)
+      B.i += (want - B.i) * Math.min(1, dt * (want > B.i ? 9 : 5)); L.i = B.i; B.s[0] = u * Math.max(3.2, Math.min(6, this.span * 1.25))
+      for (let q = 0; q < 3; q++) L.c[q] += (col[q] - L.c[q]) * Math.min(1, dt * (f === 'high' ? 14 : f === 'low' ? 6 : 1.2))
     }
   }
 
@@ -324,28 +364,46 @@ export class Director {
 
 
   /**
-   * How much water leaves the lip, for each place along it. The river has three beds; every stroke of the drum sends a surge down
-   * one of them. It is written a little early, so the surge reaches the shelves of rock on the beat.
+   * How much water leaves the lip, for each place along it, and how that changes with the beat. Soft: thin silk ribbons that wander.
+   * Low beats: a surge down one bed, left hand and right hand in turn. High beats: the whole lip opens and the surge runs along it,
+   * so the falling water draws arrows, diagonals and gates. All of it is written early, to reach the rocks on the beat.
    */
   waterfall(dt, song, playing) {
-    const V = this.valves; const p = this.part || 'intro'; const T = this.clockTime
-    const want = !playing ? 0.40 : lerp(0.5, 0.8, song.energy) * { intro: 0.72, quiet: 0.72, verse: 0.92, lift: 1, build: 0.9, drop: 1.2, end: 0.7 }[p]
+    const V = this.valves; const p = this.part || 'intro'; const T = this.clockTime; const f = playing ? this.feelOf(song, p) : 'soft'
+    const M = (this.blend ||= { soft: 1, low: 0, high: 0 }); for (const k in M) M[k] += ((k === f ? 1 : 0) - M[k]) * Math.min(1, dt * 1.8)
+    const want = !playing ? 0.40 : lerp(0.5, 0.8, song.energy) * { intro: 0.72, quiet: 0.72, verse: 0.9, lift: 0.95, build: 0.85, drop: 0.95, end: 0.7 }[p]
     this.river = (this.river ?? 0.4) + (want - (this.river ?? 0.4)) * Math.min(1, dt * 1.3)
-    this.surges = (this.surges || []).filter((s) => (s.a *= 1 - dt * 5.5) > 0.03)
+    this.surges = (this.surges || []).filter((s) => { s.x += s.v * dt; return (s.a *= 1 - dt * s.d) > 0.03 && Math.abs(s.x) < FALL + 1 })
     if (playing) {
       const b = song.indexAt(song.pos + 0.62); const step = Math.floor(b * 4)
       if (this.lastStep != null && step > this.lastStep && step - this.lastStep < 8) {
         const k = Math.floor(step / 4); const q = (step % 4) / 4; const L = song.taal ? strokes(song.taal, k).filter((h) => Math.abs(h[0] - q) < 0.13) : q === 0 ? [[0, k % 4 === 0 ? 1 : k % 2 === 0 ? 0.75 : 0.5, k % 2]] : []
-        for (const [, pow, hand] of L) { const r = hash(step * 1.3 + this.seed); const x = pow > 0.9 ? 0 : hand ? (r < 0.4 ? 2.75 : 0.5 + r * 1.1) : (r < 0.4 ? -2.55 : -0.3 - r * 1.1); this.surges.push({ x, a: pow * lerp(0.35, 0.75, song.energy), w: pow > 0.9 ? 1.7 : 0.42 }) }
+        const add = (x, a, w, v = 0, d = 5.5) => this.surges.push({ x, a: a * lerp(0.5, 1, song.energy), w, v, d })
+        for (const [, pow, hand] of L) {
+          const r = hash(step * 1.3 + this.seed)
+          if (f === 'soft') { if (pow > 0.6) { add(-1.2 + 2.4 * r, 0.22 * pow, 0.5, (r - 0.5) * 1.2, 1.6); this.count++ } } else if (f === 'high' && pow > 0.7) {
+            this.count++; this.flash = pow; const way = Math.floor(hash(Math.floor(k / 4) * 2.9 + this.seed) * 6)
+            if (way === 0) add(0, 1, 3.4, 0, 6) // the whole lip
+            else if (way === 1) { add(0, 1, 0.4, 5.5, 1.6); add(0, 1, 0.4, -5.5, 1.6) } // an arrow
+            else if (way === 2) add(k % 2 ? -FALL : FALL, 1, 0.6, k % 2 ? 9 : -9, 0.8) // a diagonal
+            else if (way === 3) { add(-FALL, 1, 0.5, 6, 1); add(FALL, 1, 0.5, -6, 1) } // from both sides to the middle
+            else if (way === 4) for (const x of [-2.55, -0.8, 0.8, 2.75]) add(x, 1, 0.3, 0, 5) // four columns
+            else for (const x of [-1.5, 0, 1.5]) add(x + (k % 2 ? 0.5 : -0.5), 0.95, 0.24, k % 2 ? 1.5 : -1.5, 3.4) // braids
+          } else { if (pow > 0.6 && !hand) this.count++; add(pow > 0.9 ? 0 : hand ? (r < 0.4 ? 2.75 : 0.5 + r * 1.1) : (r < 0.4 ? -2.55 : -0.3 - r * 1.1), pow * 0.7, pow > 0.9 ? 1.1 : 0.42) }
+        }
       }
       this.lastStep = step
     } else this.lastStep = null
     for (let i = 0; i < VALVES; i++) {
       const x = ((i / (VALVES - 1)) * 2 - 1) * FALL
-      const bed = Math.max(clamp((1.66 - Math.abs(x + 0.02)) * 2.4) * (0.72 + 0.28 * Math.sin(x * 5.1 + 0.8) * Math.sin(x * 2.3)), Math.exp(-(((x + 2.55) / 0.3) ** 4)) * 0.8, Math.exp(-(((x - 2.75) / 0.3) ** 4)) * 0.8)
-      let a = this.river * (0.86 + 0.14 * Math.sin(T * 2.1 + x * 3.7) + 0.1 * Math.sin(T * 5.3 - x * 9.1))
-      for (const s of this.surges) a += s.a * Math.exp(-(((x - s.x) / s.w) ** 2))
-      V[i] = clamp(a * bed) * 255
+      const sides = Math.exp(-(((x + 2.55) / 0.3) ** 4)) * 0.8 + Math.exp(-(((x - 2.75) / 0.3) ** 4)) * 0.8
+      const bed = Math.max(clamp((1.66 - Math.abs(x + 0.02)) * 2.4) * (0.72 + 0.28 * Math.sin(x * 5.1 + 0.8) * Math.sin(x * 2.3)), sides)
+      let silk = 0; for (let r = 0; r < 5; r++) silk = Math.max(silk, Math.exp(-(((x - (r - 2) * 0.62 - 0.26 * Math.sin(T * 0.5 + r * 2.1)) / (0.17 + 0.05 * Math.sin(T * 0.7 + r))) ** 2)))
+      const open = clamp((2.9 - Math.abs(x)) * 2.2)
+      let a = this.river * (0.86 + 0.14 * Math.sin(T * 2.1 + x * 3.7) + 0.1 * Math.sin(T * 5.3 - x * 9.1)) * (M.soft * Math.max(silk * 1.05, 0.30 * bed) + M.low * bed + M.high * 0.36 * Math.max(bed, open * 0.35))
+      const way = Math.max(bed, M.high * open)
+      for (const g of this.surges) a += g.a * Math.exp(-(((x - g.x) / g.w) ** 2)) * way
+      V[i] = clamp(a) * 255
     }
   }
 }

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { load, save } from '../utils/storage.js'
 import { poolSky, SCENE_INFO, songFeed } from './song.js'
+import { isTight, shareSky } from '../sky/share.js'
 import LiteWater from './LiteWater.jsx'
 
 const DOWN = { ultra: 'high', high: 'medium', medium: 'lite' }
@@ -51,7 +52,7 @@ export default function WaterShow({ scene, mode, seed, level, auto = true, calm 
         const fps = n / sum; const need = now === 'medium' ? 23 : 44; n = 0; sum = 0
         window.__waterFps = fps
         if (fps >= need) bad = 0
-        else if (++bad >= 2 || fps < need * 0.55) { bad = 0; if (e.res > 0.75) { e.res = 0.72; e.resize(); idle = ms } else lower() }
+        else if (++bad >= 2 || fps < need * 0.55) { bad = 0; if (!isTight()) { shareSky({ tight: true }); idle = ms } else if (e.res > 0.75) { e.res = 0.72; e.resize(); idle = ms } else lower() }
       }
     }
     import('./engine.js').then(({ WaterEngine }) => {

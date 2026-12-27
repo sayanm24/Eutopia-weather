@@ -25,7 +25,7 @@ export function WallThumb({ recipe, eager = false, first = false }) {
   return (
     <span className={`wall-thumb${pic ? ' is-ready' : ''}`} ref={box}>
       {pic && <img src={pic.url} alt="" draggable="false" />}
-      {pic === null && <span className="wall-none">{styleOf(recipe.style).name} needs a newer browser on this device</span>}
+      {pic === null && <><img src="/sky/partly-dusk.webp" alt="" draggable="false" /><span className="wall-none">No {styleOf(recipe.style).name} preview on this phone</span></>}
     </span>
   )
 }

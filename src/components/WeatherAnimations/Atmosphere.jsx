@@ -1,29 +1,32 @@
+import SkyFilm from '../../sky/SkyFilm.jsx'
+import { onShare, skyRate } from '../../sky/share.js'
 import { useEffect, useRef, useState } from 'react'
 import { onBeat } from '../../music/beatClock.js'
 import { playThunder } from '../../audio/thunder.js'
 import { useSettings } from '../../hooks/useSettings.jsx'
 
 const loadEngine = () => import('../../sky/engine.js')
-const loadClassic = () => import('../../engines/animationEngine.js')
 
 /**
- * Full-screen living sky. The WebGL2 engine draws it; the Canvas 2D engine takes over where WebGL2 is missing or
- * fails. Lite and reduced motion show a finished still that is renewed once a minute.
+ * Full-screen living sky. The WebGL2 engine draws it; films of the same sky take over where WebGL2 is missing, breaks
+ * or paints a wrong picture. Lite and reduced motion show a finished still that is renewed once a minute.
  * A CSS gradient in the colours of the moment is visible until the first frame is ready, so nothing pops in.
  */
-export default function Atmosphere({ state, scene, waiting = false, paused = false, scrubbing = false }) {
+export default function Atmosphere({ state, waiting = false, paused = false, scrubbing = false }) {
   const box = useRef(null)
   const engine = useRef(null)
-  const { settings, level, reducedMotion, reportFps } = useSettings()
-  const [classic, setClassic] = useState(false)
+  const { settings, level, films, useFilms, reducedMotion, reportFps } = useSettings()
   const [ready, setReady] = useState(false)
   const now = useRef({})
-  now.current = { settings, state, scene, paused, waiting }
+  now.current = { settings, state, paused, waiting }
   const still = level === 'lite' || reducedMotion
 
   useEffect(() => {
+    if (films) return undefined
     let gone = false
     let e = null
+    let lost = 0
+    let losses = 0
     const canvas = document.createElement('canvas')
     box.current.prepend(canvas)
     const onStrike = (delay) => {
@@ -32,32 +35,24 @@ export default function Atmosphere({ state, scene, waiting = false, paused = fal
     }
     const size = () => {
       const r = box.current.getBoundingClientRect()
-      if (classic) return
       e?.resize(Math.round(r.width), Math.round(r.height), window.devicePixelRatio || 1)
-      if (still) e?.settle()
+      if (still || e?.cap < 0) e?.settle()
     }
     setReady(false)
     const start = async () => {
       // A weak phone shows the weather first; the sky is painted once the numbers are on screen.
       if (level === 'lite') { const t0 = Date.now(); while (!gone && now.current.waiting && Date.now() - t0 < 8000) await new Promise((r) => { setTimeout(r, 120) }); await new Promise((r) => { setTimeout(r, 350) }); if (gone) return }
-      if (classic) {
-        const { AtmosphereEngine } = await loadClassic()
-        if (gone) return
-        e = new AtmosphereEngine(canvas, { lowPower: level === 'lite' || level === 'medium', reducedMotion, onStrike })
-        engine.current = e
-        e.setTarget(classicScene(now.current.scene, now.current.state))
-        e.setPaused(now.current.paused)
-        setReady(true)
-        return
-      }
       const { SkyEngine } = await loadEngine()
       if (gone) return
       e = new SkyEngine(canvas, {
-        quality: level, still, onStrike, onFps: reportFps,
+        quality: level, still, check: true, onStrike, onFps: reportFps,
         onReady: () => { if (!gone) setReady(true) },
-        onError: (err) => { console.warn('Sky engine:', err.message); if (!gone) setClassic(true) },
+        onError: (err) => { console.warn('Sky engine:', err.message); if (!gone) useFilms() },
+        // A phone may take the chip away while the page is hidden and give it back; one that stays away, or goes twice, is broken.
+        onLost: () => { if (gone) return; losses++; setReady(false); const wait = () => { lost = setTimeout(() => { if (document.hidden) wait(); else if (!gone) useFilms(false) }, 2500) }; if (losses > 1 && !document.hidden) useFilms(); else wait() },
+        onRestored: () => clearTimeout(lost),
       })
-      if (!e.ok) { setClassic(true); return }
+      if (!e.ok) { useFilms(false); return }
       engine.current = e
       e.setState(now.current.state, { glide: !still })
       size()
@@ -73,31 +68,34 @@ export default function Atmosphere({ state, scene, waiting = false, paused = fal
       gone = true
       ;(window.cancelIdleCallback || clearTimeout)(id)
       clearTimeout(t)
+      clearTimeout(lost)
       window.removeEventListener('resize', onResize)
       e?.destroy()
       engine.current = null
       canvas.remove()
     }
-  }, [level, still, classic, reducedMotion, reportFps])
+  }, [level, still, films, useFilms, reducedMotion, reportFps])
 
   useEffect(() => {
     const e = engine.current
     if (!e) return
-    if (classic) e.setTarget(classicScene(scene, state))
-    else if (still) { e.setState(state, { snap: true }); if (!paused) e.settle() } else e.setState(state, { tau: scrubbing ? 0.12 : 1.5 })
-  }, [state, scene, classic, still, scrubbing, paused])
+    if (still) { e.setState(state, { snap: true }); if (!paused) e.settle() } else e.setState(state, { tau: scrubbing ? 0.12 : 1.5 })
+  }, [state, still, scrubbing, paused])
 
-  useEffect(() => { engine.current?.setPaused(paused) }, [paused, classic])
+  useEffect(() => { engine.current?.setPaused(paused) }, [paused])
+
+  // Beside the water show the sky takes a smaller share of the graphics chip.
+  useEffect(() => (still ? undefined : onShare((s) => { engine.current?.setCap?.(skyRate(s, level)) })), [still, level, ready])
 
   // The sky swells very slightly with the music, unless that is switched off.
   useEffect(() => {
-    if (still || classic || !settings.pulse) return undefined
+    if (still || !settings.pulse) return undefined
     return onBeat(({ sharp }) => { const e = engine.current; if (e) e.beat = Math.max(e.beat || 0, sharp ? 0.32 : 0.16) })
-  }, [still, classic, settings.pulse])
+  }, [still, settings.pulse])
 
   // Depth: the land moves a little more than the sky as the page scrolls or the pointer moves; tilt when allowed.
   useEffect(() => {
-    if (still || classic) return undefined
+    if (still) return undefined
     let px = 0
     let py = 0
     const send = () => engine.current?.setParallax(px, py - Math.min(1, window.scrollY / 900))
@@ -112,21 +110,12 @@ export default function Atmosphere({ state, scene, waiting = false, paused = fal
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('deviceorientation', onTilt)
     }
-  }, [still, classic, settings.tilt])
+  }, [still, settings.tilt])
 
   return (
     <div ref={box} className={`atmosphere${ready ? ' is-ready' : ''}`} aria-hidden="true" style={paused ? { visibility: 'hidden' } : undefined}>
+      {films && <SkyFilm state={state} waiting={waiting} still={reducedMotion || Boolean(navigator.connection?.saveData)} paused={paused} sound={settings.thunderSound} volume={settings.thunderVolume} onReady={() => setReady(true)} />}
       <div className="atmosphere-scrim" />
     </div>
   )
-}
-
-/** The Canvas 2D engine's scene with the sun and moon where they really are. */
-function classicScene(scene, s) {
-  if (!s) return scene
-  const day = s.sunAlt > -4
-  return {
-    ...scene, sunX: s.sunX, sunY: 0.82 - 0.78 * Math.max(-0.1, s.sunY), moonX: s.moonX, moonY: 0.82 - 0.78 * s.moonY, moonPhase: s.moonPhase,
-    sun: day ? scene.sun : 0, moon: s.moonAlt > -1 ? (s.night > 0.5 ? scene.moon : 0.25 * (1 - s.cloud)) : 0,
-  }
 }

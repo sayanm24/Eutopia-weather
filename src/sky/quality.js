@@ -12,6 +12,11 @@ export const LEVEL_INFO = {
   ultra: ['Ultra', 'Everything, at full detail'],
 }
 const WEEK = 7 * 86400e3
+const LOOK = 1 // bump when the shaders are fixed, so phones that failed try the live sky again
+
+/** This device's graphics chip broke the live sky lately: films are shown instead (sky/SkyFilm.jsx). */
+export const chipFailed = () => { const f = load('skyChip', null); return Boolean(f && f.look === LOOK && Date.now() - f.at < 3 * 86400e3) }
+export const chipFail = () => save('skyChip', { look: LOOK, at: Date.now() })
 
 function probe() {
   try {
@@ -50,6 +55,7 @@ export function deviceInfo() {
 
 /** Level to start this visit with, for the Auto setting. */
 export function autoLevel() {
+  if (chipFailed()) return 'lite'
   const d = deviceInfo()
   const base = guessLevel(d)
   if (!d.gl2) return base

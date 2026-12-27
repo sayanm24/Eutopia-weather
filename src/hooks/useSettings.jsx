@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { load, onSaved, save } from '../utils/storage.js'
-import { autoLevel, LEVELS, QualityWatch } from '../sky/quality.js'
+import { autoLevel, chipFail, chipFailed, LEVELS, QualityWatch } from '../sky/quality.js'
 
 const DEFAULTS = {
   units: 'metric', // metric | imperial
@@ -71,19 +71,22 @@ export function SettingsProvider({ children }) {
   const prefersReduced = useMediaQuery('(prefers-reduced-motion: reduce)')
   // Auto: a guess at the start of the visit that live frame times can only lower (sky/quality.js).
   const [auto, setAuto] = useState(autoLevel)
-  const level = LEVELS.includes(settings.quality) ? settings.quality : auto
+  // A graphics chip that broke the live sky gets the films everywhere, whatever level is chosen.
+  const [films, setFilms] = useState(chipFailed)
+  const level = films ? 'lite' : LEVELS.includes(settings.quality) ? settings.quality : auto
   const watch = useRef(null)
   if (!watch.current || watch.current.level !== level || watch.current.auto !== (settings.quality === 'auto')) {
     watch.current = new QualityWatch(level, setAuto, settings.quality === 'auto')
   }
   const reportFps = useCallback((fps) => watch.current.report(fps), [])
+  const useFilms = useCallback((keep = true) => { if (keep) chipFail(); setFilms(true) }, [])
   useEffect(() => { document.documentElement.dataset.level = level }, [level])
   const lowPower = level === 'lite' || level === 'medium' || (settings.quality === 'auto' && smallScreen)
   const reducedMotion = settings.motion === 'reduced' || prefersReduced
 
   const value = useMemo(
-    () => ({ settings, update, keep, dirty, saveSettings, discardSettings, resetSettings, sim, setSim, lowPower, level, reportFps, reducedMotion, prefersReduced }),
-    [settings, update, keep, dirty, saveSettings, discardSettings, resetSettings, sim, lowPower, level, reportFps, reducedMotion, prefersReduced],
+    () => ({ settings, update, keep, dirty, saveSettings, discardSettings, resetSettings, sim, setSim, lowPower, level, films, useFilms, reportFps, reducedMotion, prefersReduced }),
+    [settings, update, keep, dirty, saveSettings, discardSettings, resetSettings, sim, lowPower, level, films, useFilms, reportFps, reducedMotion, prefersReduced],
   )
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }

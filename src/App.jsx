@@ -180,7 +180,7 @@ export default function App({ initialView = 'home' }) {
 
   return (
     <div className="app">
-      <Atmosphere waiting={!weather.data && !weather.error} scene={resolved.scene} state={skyNow} scrubbing={scrubbing} paused={view === 'map' || (view === 'music' && can('waterShow'))} />
+      <Atmosphere waiting={!weather.data && !weather.error} state={skyNow} scrubbing={scrubbing} paused={view === 'map'} />
       <Navigation
         view={view} onChange={changeView} walls={walls}
         account={enabled ? <AccountMenu onSettings={() => changeView('settings')} onAlerts={can('notifications') ? () => { changeView('settings'); setSettingsFocus('set-alerts') } : null} />

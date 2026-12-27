@@ -92,7 +92,7 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;vec2 u=shift(uv);vec4 g=texture(uG0,u);
  float fg=max(uFog,uMist*.8);if(fg>.01){float y=uv.y-uHz;for(int i=0;i<3;i++){float f=float(i);vec2 p=vec2((uv.x*uAspect)*(1.1+f*.8)+uTime*(.008+.006*f)*(uWind>=0.?1.:-1.),y*(3.2-f*.6)+f*.7);float n=texture(uN3,vec3(p*.3,.2+f*.27+uTime*.0022)).b*.62+texture(uN3,vec3(p*.85,.5+f*.1)).r*.45;float b=exp(-pow((y-(.02-f*.075))*(uMist>uFog?5.2:3.1),2.));float a=smoothstep(.34,.86,n)*b;if(g.w>.5&&g.z<.95+f)a*=.55;c=mix(c,air*(1.04+.12*uNight)+uLCol*.05,a*fg*.62);}
   c=mix(c,air*mix(.86,1.08,sat((uv.y-uHz)*1.6+.4)),uFog*(g.w<.5?.62:.2));}
  if(uDust>.01){float n=texture(uN3,vec3(uv.x*uAspect*.5-uTime*.05*sign(uWind+.01),uv.y*1.4,uTime*.02)).b;c=mix(c,air*vec3(1.05,.86,.62),uDust*(.25+.5*n)*smoothstep(.75,.0,uv.y-uHz));}
- o=vec4(max(c,0.),1.);}`
+ o=vec4(clamp(c,0.,200.),1.);}`
 
 // ── Bloom and light rays ──
 export const DOWN = HEAD + `uniform sampler2D uT;uniform float uCut;out vec4 o;

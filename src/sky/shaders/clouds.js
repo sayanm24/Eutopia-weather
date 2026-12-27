@@ -54,5 +54,7 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;
  // distance: far clouds sink into the colour of the air
  float dist=ms>0.?md/ms:t0;float air=1.-exp(-dist*mix(.021,.06,uHaze));vec3 sky=textureLod(uLut,vec2(uv.x,max(uv.y,uHz+.01)),0.).rgb+uAmb*.8*mix(1.,belly,.6);
  S=mix(S,sky*(1.-tr),air);float f=smoothstep(.012,.05,v.y);S*=f;tr=mix(1.,tr,f);
- vec4 now=vec4(S,tr);
- o=mix(now,hist,uKeep);}`
+ vec4 now=vec4(clamp(S,0.,64.),sat(tr));
+ // a broken pixel in the last frame is dropped, not mixed in
+ bool good=hist.a>=0.&&hist.a<=1.01&&hist.r>=0.&&hist.r<=65.&&hist.g>=0.&&hist.g<=65.&&hist.b>=0.&&hist.b<=65.;
+ o=good?mix(now,hist,uKeep):now;}`

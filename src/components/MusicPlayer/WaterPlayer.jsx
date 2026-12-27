@@ -12,6 +12,7 @@ import { MODES } from '../../music/modes.js'
 import { chooseMode, onSongMode, songMode } from '../../music/songMode.js'
 import { onTune, tuneOf } from '../../music/songTune.js'
 import { taalOf } from '../../music/taal.js'
+import { shareSky } from '../../sky/share.js'
 import WaterShow from '../../water/WaterShow.jsx'
 import { autoScene, SCENE_INFO } from '../../water/song.js'
 import { seedOf } from './seed.js'
@@ -63,6 +64,8 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
   const close = () => { setFull(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }
   const open = () => { setFull(true); document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) } // iPhones have no such call: the page itself fills the screen
   useEffect(() => { if (!full) return undefined; const on = () => { if (!document.fullscreenElement) setFull(false) }; const id = setTimeout(() => document.addEventListener('fullscreenchange', on), 600); return () => { clearTimeout(id); document.removeEventListener('fullscreenchange', on) } }, [full])
+  useEffect(() => { shareSky({ show: true, full }) }, [full])
+  useEffect(() => () => shareSky({ show: false, full: false }), [])
   const show = (p) => setPanel(panel === p ? null : p)
 
   const body = (
@@ -74,7 +77,7 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
           <span><Droplets size={15} aria-hidden="true" /> {pick === 'auto' ? `Auto: ${SCENE_INFO[scene]}` : SCENE_INFO[scene]}</span>
           <button className="icon-btn" onClick={() => step(1)} aria-label="Next water scene"><ChevronRight size={20} aria-hidden="true" /></button>
         </div>
-        {track && <button className="icon-btn ws-expand" onClick={full ? close : open} aria-label={full ? 'Leave full screen' : 'Full screen'}>{full ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={19} aria-hidden="true" />}</button>}
+        <button className="icon-btn ws-expand" onClick={full ? close : open} aria-label={full ? 'Leave full screen' : 'Full screen'}>{full ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={19} aria-hidden="true" />}</button>
       </div>
       <p className={`ws-said${said ? ' on' : ''}`} role="status">{said}</p>
       <div className="ws-band">

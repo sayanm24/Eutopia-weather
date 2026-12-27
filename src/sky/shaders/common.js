@@ -13,7 +13,8 @@ uniform vec2 uRes;
 uniform float uAspect,uHz,uFov,uTime;
 vec3 rayDir(vec2 uv){return normalize(vec3((uv.x-.5)*uAspect*uFov,(uv.y-uHz)*uFov,1.));}
 vec2 dirUv(vec3 d){return vec2(d.x/(d.z*uAspect*uFov)+.5,d.y/(d.z*uFov)+uHz);}
-float remap(float v,float a,float b,float c,float d){return c+(clamp(v,a,b)-a)/(b-a)*(d-c);}
+/* a may meet b (no cloud at all): never divide by nothing, one bad pixel would live on in the cloud history */
+float remap(float v,float a,float b,float c,float d){a=min(a,b-1e-4);return c+(clamp(v,a,b)-a)/(b-a)*(d-c);}
 uint uh(uint x){x^=x>>16;x*=0x7feb352dU;x^=x>>15;x*=0x846ca68bU;x^=x>>16;return x;}
 float h11(float p){return float(uh(floatBitsToUint(p+.137)))/4294967295.;}
 float h21(vec2 p){ivec2 i=ivec2(floor(p));return float(uh(uint(i.x*374761393+i.y*668265263)))/4294967295.;}
@@ -29,7 +30,7 @@ float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 // ── Tileable 3D noise: r = puffy Perlin–Worley (cloud shapes), g = fine Worley (edges), b = broad variation ──
 export const NOISE3D = HEAD + `
 uniform float uSlice,uSize;out vec4 o;
-vec3 g3(vec3 p,float n){p=mod(p,n);float a=h31(p)*6.2832,b=h31(p+37.)*2.-1.;float r=sqrt(1.-b*b);return vec3(cos(a)*r,sin(a)*r,b);}
+vec3 g3(vec3 p,float n){p=mod(p,n);float a=h31(p)*6.2832,b=h31(p+37.)*2.-1.;float r=sqrt(max(0.,1.-b*b));return vec3(cos(a)*r,sin(a)*r,b);}
 float perlin(vec3 p,float n){p*=n;vec3 i=floor(p),f=p-i,u=f*f*f*(f*(f*6.-15.)+10.);float v[8];
  for(int k=0;k<8;k++){vec3 c=vec3(k&1,(k>>1)&1,k>>2);v[k]=dot(g3(i+c,n),f-c);}
  return mix(mix(mix(v[0],v[1],u.x),mix(v[2],v[3],u.x),u.y),mix(mix(v[4],v[5],u.x),mix(v[6],v[7],u.x),u.y),u.z);}
@@ -75,7 +76,7 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;vec3 v=rayDir(uv);
  // haze whitens the low sky and dims the blue; storms go slate
  float gy=lum(col);col=mix(col,vec3(gy)*vec3(1.05,1.,.93),uHaze*.5*exp(-v.y*3.));
  col=mix(col,vec3(gy)*vec3(.78,.88,1.)*.55,uDense*.72);
- o=vec4(col,1.);}`
+ o=vec4(clamp(col,0.,64.),1.);}`
 
 export const SMOOTH = `float S(float a,float b,float t){return smoothstep(a,b,t);}
 `

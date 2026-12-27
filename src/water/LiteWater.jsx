@@ -10,8 +10,10 @@ const LONG = 4 // every film is 8 beats at 120 beats a minute
 export default function LiteWater({ scene, mode, playing }) {
   const show = useRef(null); const pool = useRef(null); const top = useRef(null)
   const [ok, setOk] = useState(false)
-  const tone = TONE[mode] || 'cool'
-  const still = scene === 'ink' ? `calm-${tone}` : `calm-${scene}` // the same place at rest: no rain, no jets, the fall running thin
+  const [wide, setWide] = useState(() => window.innerWidth > window.innerHeight * 1.05) // a weak laptop gets the film shot for its own shape
+  useEffect(() => { const box = pool.current.parentElement; const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width > e.contentRect.height * 1.05)); ro.observe(box); return () => ro.disconnect() }, [])
+  const tone = TONE[mode] || 'cool'; const cut = wide && scene !== 'ink' ? '-w' : ''
+  const still = scene === 'ink' ? `calm-${tone}` : `calm-${scene}${cut}` // the same place at rest: no rain, no jets, the fall running thin
   // The show keeps moving after the music stops until the calm pool has taken over: never a frozen picture.
   useEffect(() => {
     const v = show.current; let off = 0
@@ -27,7 +29,7 @@ export default function LiteWater({ scene, mode, playing }) {
       v.playbackRate = clock.sharp ? Math.min(2, Math.max(0.4, rate + d * 0.6)) : Math.min(1, rate)
     }, 400)
     return () => clearInterval(id)
-  }, [playing, scene, tone])
+  }, [playing, scene, tone, cut])
 
   useEffect(() => {
     const c = top.current; const g = c.getContext('2d'); let rings = []; let raf = 0; let last = 0
@@ -59,7 +61,7 @@ export default function LiteWater({ scene, mode, playing }) {
   return (
     <div className="ws-lite">
       <video key={still} ref={pool} {...film(still)} />
-      <video key={`${scene}-${tone}`} ref={show} {...film(`${scene}-${tone}`)} className={ok && playing ? 'on' : ''} onPlaying={() => setOk(true)} />
+      <video key={`${scene}-${tone}${cut}`} ref={show} {...film(`${scene}-${tone}${cut}`)} className={ok && playing ? 'on' : ''} onPlaying={() => setOk(true)} />
       <canvas ref={top} />
     </div>
   )
