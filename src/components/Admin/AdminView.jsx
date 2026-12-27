@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Heart, Loader2, RotateCw, Search, ShieldAlert, SkipForward, X } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useAuth } from '../../hooks/useAuth.jsx'
@@ -6,18 +6,21 @@ import { Link, navigate, usePath } from '../../utils/route.jsx'
 import { Logo } from '../Navigation/Navigation.jsx'
 import FeedbackAdmin from './FeedbackAdmin.jsx'
 import SpotifyRequestsAdmin from './SpotifyRequestsAdmin.jsx'
-import WallpapersAdmin from './WallpapersAdmin.jsx'
+import FeaturesAdmin from './FeaturesAdmin.jsx'
 import { dayKey } from '../../services/tracking.js'
 import {
   EMPTY_USER, daily, fmtDate, fmtDateTime, fmtMinutes, hours, loadOverview, loadUserDays, perUser, shortDay, songs, userLabel } from './adminData.js'
 import { topMisses } from '../../services/searchMisses.js'
+
+const WallpapersAdmin = lazy(() => import('./WallpapersAdmin.jsx'))
+const SongTuner = lazy(() => import('./SongTuner.jsx'))
 
 // /admin — only for accounts with an admins/{uid} document (role "admin"). Firestore rules enforce it;
 // this screen only hides itself from everyone else.
 // Every screen has its own address (/admin, /admin/users, /admin/users/<uid>, /admin/music, /admin/time), so the
 // browser's / phone's Back steps user → list → previous tab → app instead of leaving the panel at once.
 
-const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent'], ['feedback', 'Feedback'], ['requests', 'Requests'], ['wallpapers', 'Wallpapers']]
+const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent'], ['feedback', 'Feedback'], ['requests', 'Requests'], ['features', 'Features'], ['tuner', 'Song Tuner'], ['wallpapers', 'Wallpapers']]
 const RANGES = [7, 30, 90]
 const SOURCES = [['', 'All'], ['youtube', 'YouTube'], ['spotify', 'Spotify']]
 const SERVICE = { youtube: 'YouTube', spotify: 'Spotify' }
@@ -432,13 +435,15 @@ export default function AdminView() {
             <p className="adm-empty">No user with UID {uid}.</p>
           </div>
         )}
+        {!uid && tab === 'features' && <FeaturesAdmin firebase={firebase} />}
         {data && !uid && tab === 'overview' && <Overview data={data} range={range} />}
         {data && !uid && tab === 'users' && <Users data={data} onOpen={openUser} q={q} setQ={setQ} sort={sort} setSort={setSort} />}
         {data && !uid && tab === 'music' && <Music data={data} range={range} source={source} setSource={setSource} />}
         {data && !uid && tab === 'time' && <Time data={data} range={range} />}
         {data && !uid && tab === 'feedback' && <FeedbackAdmin firebase={firebase} />}
         {data && !uid && tab === 'requests' && <SpotifyRequestsAdmin firebase={firebase} />}
-        {data && !uid && tab === 'wallpapers' && <WallpapersAdmin firebase={firebase} />}
+        {data && !uid && tab === 'wallpapers' && <Suspense fallback={<p className="adm-empty">Loading…</p>}><WallpapersAdmin firebase={firebase} /></Suspense>}
+        {data && !uid && tab === 'tuner' && <Suspense fallback={<p className="adm-empty">Loading…</p>}><SongTuner firebase={firebase} days={data.days} /></Suspense>}
       </main>
     </div>
   )

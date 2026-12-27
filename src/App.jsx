@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { FlaskConical, WifiOff, TriangleAlert, RotateCw, Search, LocateFixed, Loader2, CloudOff } from 'lucide-react'
+import { Eye, FlaskConical, Settings, WifiOff, TriangleAlert, RotateCw, Search, LocateFixed, Loader2, CloudOff } from 'lucide-react'
 import Atmosphere from './components/WeatherAnimations/Atmosphere.jsx'
 import Navigation, { Logo } from './components/Navigation/Navigation.jsx'
 import LocationSearch from './components/LocationSearch/LocationSearch.jsx'
@@ -9,6 +9,8 @@ import WeatherDashboard, { DashboardSkeleton } from './components/WeatherDashboa
 import { MiniPlayer } from './components/MusicPlayer/parts.jsx'
 import AccountMenu from './components/Account/AccountMenu.jsx'
 import { useAuth } from './hooks/useAuth.jsx'
+import { useFeatures } from './hooks/useFeatures.jsx'
+import { navigate } from './utils/route.jsx'
 import { useSettings } from './hooks/useSettings.jsx'
 import { useLocation } from './hooks/useLocation.js'
 import { useWeather } from './hooks/useWeather.js'
@@ -30,7 +32,7 @@ const ForecastView = lazy(() => import('./components/WeatherDashboard/ForecastVi
 const WallpapersPage = lazy(() => import('./components/Wallpapers/WallpapersPage.jsx'))
 const MusicView = lazy(() => import('./components/MusicPlayer/MusicView.jsx'))
 const SettingsView = lazy(() => import('./components/Settings/SettingsView.jsx'))
-const FirstChoice = lazy(() => import('./components/Wallpapers/FirstChoice.jsx'))
+const FirstChoice = lazy(() => import('./components/Wallpapers/FirstChoice.jsx')) // switched off: admin panel → Features → Wallpaper questions
 
 function Welcome({ geo, onSearch, onLocate }) {
   const locating = geo.status === 'locating'
@@ -65,7 +67,9 @@ function ErrorState({ error, onRetry, onSearch }) {
 
 export default function App({ initialView = 'home' }) {
   const { settings, sim, setSim } = useSettings()
-  const { user, sync } = useAuth()
+  const { user, sync, enabled } = useAuth()
+  const { can, asUser, viewAsUser } = useFeatures()
+  const walls = can('wallpapers')
   const {
     location, setLocation, locate, geo, recents, favourites, isFavourite, toggleFavourite, removeFavourite,
     pinned, togglePin, adjust, suggestion, acceptSuggestion, dismissSuggestion,
@@ -73,9 +77,10 @@ export default function App({ initialView = 'home' }) {
   const [adjusting, setAdjusting] = useState(false)
   const weather = useWeather(location, settings.refreshMin)
   const { data } = weather
-  const [view, setView] = useState(initialView)
+  const [asked, setView] = useState(initialView)
+  const view = asked === 'wallpapers' && !walls ? 'home' : asked // hidden until the admin check has passed
   const [settingsFocus, setSettingsFocus] = useState(null)
-  const [wallFocus, setWallFocus] = useState(null) // 'form' opens the choice form
+  const [wallFocus, setWallFocus] = useState(null)
   const [searchFocus, setSearchFocus] = useState(0) // bump to focus the search bar
 
   // Re-run classification every minute so sunrise / sunset / nightfall arrive on time.
@@ -134,7 +139,8 @@ export default function App({ initialView = 'home' }) {
         data={data} live={live} resolved={resolved} simulated={simulated}
         units={settings.units} h12={settings.h12}
         refreshing={weather.refreshing} onRefresh={weather.refresh} onOpenMusic={() => changeView('music')} onOpenForecast={openForecast}
-        aq={aq} sky={skyNow} onOpenWalls={(pick) => { changeView('wallpapers'); setWallFocus({ recipe: pick.recipe }) }}
+        aq={aq} sky={skyNow} onOpenWalls={walls ? (pick) => { changeView('wallpapers'); setWallFocus({ recipe: pick.recipe }) } : null}
+        alerts={can('notifications')}
         locationStatus={(
           <LocationStatus location={location} geo={geo} pinned={pinned} onRetry={locate} onTogglePin={() => togglePin(data.location)} onAdjust={() => setAdjusting(true)} />
         )}
@@ -157,7 +163,7 @@ export default function App({ initialView = 'home' }) {
       </Suspense>
     )
   } else if (view === 'music') {
-    content = <Suspense fallback={<div className="view"><div className="skeleton" style={{ height: 380, borderRadius: 26 }} /></div>}><MusicView resolved={resolved} simulated={simulated} override={musicMood} data={data} /></Suspense>
+    content = <Suspense fallback={<div className="view"><div className="skeleton" style={{ height: 380, borderRadius: 26 }} /></div>}><MusicView sky={skyNow} resolved={resolved} simulated={simulated} override={musicMood} data={data} /></Suspense>
   } else if (view === 'wallpapers') {
     content = (
       <Suspense fallback={<div className="view walls"><div className="wall-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton wall-skel" />)}</div></div>}>
@@ -166,7 +172,7 @@ export default function App({ initialView = 'home' }) {
     )
   } else {
     content = (
-      <Suspense fallback={<div className="view"><div className="skeleton" style={{ height: 380, borderRadius: 26 }} /></div>}><SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} onWallChoices={() => { changeView('wallpapers'); setWallFocus('form') }} focus={settingsFocus} onFocused={() => setSettingsFocus(null)} /></Suspense>
+      <Suspense fallback={<div className="view"><div className="skeleton" style={{ height: 380, borderRadius: 26 }} /></div>}><SettingsView data={data} liveLabel={live?.label} location={location} geo={geo} onLocate={locate} onSearch={openSearch} focus={settingsFocus} onFocused={() => setSettingsFocus(null)} /></Suspense>
     )
   }
 
@@ -174,9 +180,12 @@ export default function App({ initialView = 'home' }) {
 
   return (
     <div className="app">
-      <Atmosphere waiting={!weather.data && !weather.error} scene={resolved.scene} state={skyNow} scrubbing={scrubbing} paused={view === 'map'} />
+      <Atmosphere waiting={!weather.data && !weather.error} scene={resolved.scene} state={skyNow} scrubbing={scrubbing} paused={view === 'map' || (view === 'music' && can('waterShow'))} />
       <Navigation
-        view={view} onChange={changeView} account={<AccountMenu onSettings={() => changeView('settings')} />}        search={(
+        view={view} onChange={changeView} walls={walls}
+        account={enabled ? <AccountMenu onSettings={() => changeView('settings')} onAlerts={can('notifications') ? () => { changeView('settings'); setSettingsFocus('set-alerts') } : null} />
+          : <button className="btn btn-ghost nav-settings" onClick={() => changeView('settings')}><Settings size={16} aria-hidden="true" /> Settings</button>}
+        search={(
           <LocationSearch
             onSelect={setLocation} onLocate={locate} geo={geo}
             recents={recents} favourites={favourites}
@@ -187,6 +196,13 @@ export default function App({ initialView = 'home' }) {
 
       <main className={view === 'map' ? 'main-map' : undefined}>
         <div className="banners" aria-live="polite">
+          {asUser && (
+            <div className="banner">
+              <Eye size={15} aria-hidden="true" />
+              <span><strong>Viewing as a normal user.</strong> This is what people without admin rights see.</span>
+              <button className="btn btn-ghost" onClick={() => { viewAsUser(false); if (enabled) navigate('/admin/features') }}>Back to admin</button>
+            </div>
+          )}
           {simulated && (
             <div className="banner banner-sim">
               <FlaskConical size={15} aria-hidden="true" />
@@ -231,8 +247,7 @@ export default function App({ initialView = 'home' }) {
           <AdjustMap location={location} onClose={() => setAdjusting(false)} onSave={(lat, lon) => { adjust(lat, lon); setAdjusting(false) }} />
         </Suspense>
       )}
-      {/* Once, after sign-in and the welcome screen, when the account's own choices have arrived. */}
-      {user && sync === 'saved' && view === 'home' && data && !simulated && <Suspense fallback={null}><FirstChoice data={data} env={sky?.baseEnv} location={location} aqi={aq?.now?.usAqi} onDone={() => changeView('wallpapers')} /></Suspense>}
+      {walls && can('wallQuestions') && user && sync === 'saved' && view === 'home' && data && !simulated && <Suspense fallback={null}><FirstChoice data={data} env={sky?.baseEnv} location={location} aqi={aq?.now?.usAqi} onDone={() => changeView('wallpapers')} /></Suspense>}
       <FeedbackDialog city={data?.location?.name || ''} />
 
       {view !== 'music' && view !== 'map' && <MiniPlayer onOpen={() => changeView('music')} />}

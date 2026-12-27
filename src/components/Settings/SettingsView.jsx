@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
-  SlidersHorizontal, MonitorSmartphone, Volume2, Clapperboard, ShieldCheck, Info, UserRound,
-  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw, Save, Check, Image as ImageIcon, Bell,
+  ChevronDown, CloudSun, Music2, MonitorSmartphone, Volume2, UserRound,
+  LocateFixed, Search, MapPin, Navigation2, Trash2, Play, Radio, RotateCcw, Save, Check, Bell,
 } from 'lucide-react'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { ENVIRONMENTS, THEMES } from '../../engines/weatherThemeEngine.js'
@@ -9,7 +9,7 @@ import { playThunder, unlockThunder } from '../../audio/thunder.js'
 import { clearAll } from '../../utils/storage.js'
 import { blockedSongs, unblock } from '../../utils/musicTaste.js'
 import { LEVELS, LEVEL_INFO } from '../../sky/quality.js'
-import { prefs as wallStore, usePrefs } from '../../wallpapers/store.js'
+import { useFeatures } from '../../hooks/useFeatures.jsx'
 import { openFeedback } from '../Feedback/FeedbackDialog.jsx'
 import WeatherGlyph from '../WeatherCards/WeatherGlyph.jsx'
 import { placeName } from '../../utils/format.js'
@@ -38,15 +38,11 @@ function BlockedSongs({ Row }) {
 }
 
 const SECTIONS = [
-  { id: 'set-general', label: 'General', icon: SlidersHorizontal },
-  { id: 'set-display', label: 'Display & motion', icon: MonitorSmartphone },
-  { id: 'set-walls', label: 'Wallpapers', icon: ImageIcon },
+  { id: 'set-weather', label: 'Weather', icon: CloudSun },
+  { id: 'set-music', label: 'Music', icon: Music2 },
   { id: 'set-alerts', label: 'Alerts', icon: Bell },
-  { id: 'set-sound', label: 'Sound', icon: Volume2 },
-  { id: 'set-preview', label: 'Scene preview', icon: Clapperboard },
+  { id: 'set-look', label: 'Look', icon: MonitorSmartphone },
   { id: 'set-account', label: 'Account', icon: UserRound },
-  { id: 'set-privacy', label: 'Privacy & data', icon: ShieldCheck },
-  { id: 'set-about', label: 'About', icon: Info },
 ]
 
 const sceneName = (id) => (id === 'golden' ? 'Golden hour' : THEMES[id].label)
@@ -167,9 +163,9 @@ function useActiveSection(navRef) {
   return [active, select]
 }
 
-export default function SettingsView({ data, liveLabel, location, geo, onLocate, onSearch, onWallChoices, focus = null, onFocused }) {
+export default function SettingsView({ data, liveLabel, location, geo, onLocate, onSearch, focus = null, onFocused }) {
   const { settings, update, sim, setSim, prefersReduced, level } = useSettings()
-  const wallPrefs = usePrefs()
+  const { can } = useFeatures()
   const navRef = useRef(null)
   const [active, go] = useActiveSection(navRef)
   const [confirmClear, setConfirmClear] = useState(false)
@@ -188,12 +184,12 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
     <div className="view settings">
       <header className="view-head">
         <h1>Settings</h1>
-        <p>Choose how SkyHaze measures, looks, sounds and updates.</p>
+        <p>Everything has a good default. Change only what you want.</p>
       </header>
 
       <div className="set-layout">
         <nav className="set-nav glass" aria-label="Settings sections" ref={navRef}>
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
+          {SECTIONS.filter((x) => x.id !== 'set-alerts' || can('notifications')).map(({ id, label, icon: Icon }) => (
             <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'true' : undefined} onClick={() => go(id)}
               aria-label={label} title={label}>
               <Icon size={15} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
@@ -202,7 +198,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
         </nav>
 
         <div className="set-sections">
-          <Section id="set-general" icon={SlidersHorizontal} title="General" desc="Your location, units and how often the weather updates.">
+          <Section id="set-weather" icon={CloudSun} title="Weather" desc="Your place and how readings are shown.">
             <div className="set-row set-location">
               <span className="set-loc-icon" aria-hidden="true">
                 {location?.isGeo ? <Navigation2 size={16} /> : <MapPin size={16} />}
@@ -228,17 +224,46 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
               <Segmented label="Time format" value={settings.h12} onChange={(h12) => update({ h12 })}
                 options={[{ value: false, label: '24-hour' }, { value: true, label: '12-hour' }]} />
             </Row>
+            <details className="set-more">
+              <summary>More<ChevronDown size={17} aria-hidden="true" /></summary>
             <Row title="Auto-refresh" hint="How often the weather updates while SkyHaze is open.">
               <Segmented label="Auto-refresh interval" value={settings.refreshMin} onChange={(refreshMin) => update({ refreshMin })}
                 options={[5, 10, 15, 30, 60].map((m) => ({ value: m, label: `${m} min` }))} />
             </Row>
+            </details>
           </Section>
 
-          <Section id="set-display" icon={MonitorSmartphone} title="Display & motion" desc="Balance visual richness against battery and comfort.">
+          <Section id="set-music" icon={Music2} title="Music" desc="What we learn, and what the screen does while a song plays.">
+            <Row title="Move with the music" hint="The sky and the player move with the song.">
+              <Switch on={settings.pulse} label="Move with the music" onChange={() => update({ pulse: !settings.pulse })} />
+            </Row>
+            <Row title="Learn from my listening" hint="Songs you finish, skip and like shape your picks. Off means nothing is learned and no For you mix is made.">
+              <Switch on={settings.personal} label="Learn from my listening" onChange={() => update({ personal: !settings.personal })} />
+            </Row>
+            <details className="set-more">
+              <summary>More<ChevronDown size={17} aria-hidden="true" /></summary>
+            <BlockedSongs Row={Row} />
+            <Row title="Count searches that find nothing" hint="Only the words are counted, never who searched. It shows us which songs are missing.">
+              <Switch on={settings.countMisses} label="Count searches that find nothing" onChange={() => update({ countMisses: !settings.countMisses })} />
+            </Row>
+            </details>
+          </Section>
+
+          {can('notifications') && <Section id="set-alerts" icon={Bell} title="Alerts" desc="Rain, storms, heat and air, before they reach you.">
+            <Suspense fallback={<div className="alert-intro" style={{ minHeight: 320 }} />}><AlertsSettings Row={Row} Switch={Switch} Segmented={Segmented} location={location} /></Suspense>
+          </Section>}
+
+          <Section id="set-look" icon={MonitorSmartphone} title="Look" desc="Movement and detail on the screen.">
             <Row title="Animation quality" hint={settings.quality === 'auto' ? `${LEVEL_INFO.auto[1]}. Now: ${LEVEL_INFO[level][0]}.` : `${LEVEL_INFO[settings.quality]?.[1]}.`}>
               <Segmented label="Animation quality" value={settings.quality} onChange={(quality) => update({ quality })}
                 options={['auto', ...LEVELS].map((value) => ({ value, label: LEVEL_INFO[value][0] }))} />
             </Row>
+            <Row title="Reduce motion" hint={prefersReduced ? 'On because your device asks for reduced motion.' : 'Pauses rain, snow, drifting clouds and lightning.'}>
+              <Switch on={reduced} disabled={prefersReduced} label="Reduce motion"
+                onChange={() => update({ motion: settings.motion === 'reduced' ? 'auto' : 'reduced' })} />
+            </Row>
+            <details className="set-more">
+              <summary>More<ChevronDown size={17} aria-hidden="true" /></summary>
             <Row title="Tilt" hint="The sky shifts a little as you tilt your phone. Off until you turn it on.">
               <Switch on={settings.tilt} label="Tilt" onChange={async () => {
                 // iPhones ask once before a page may read the motion sensor.
@@ -247,33 +272,10 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
                 update({ tilt: !settings.tilt })
               }} />
             </Row>
-            <Row title="Move with the music" hint="Sky, wallpapers and the player pulse gently with the song.">
-              <Switch on={settings.pulse} label="Move with the music" onChange={() => update({ pulse: !settings.pulse })} />
-            </Row>
-            <Row title="Reduce motion" hint={prefersReduced ? 'On because your device asks for reduced motion.' : 'Pauses rain, snow, drifting clouds and lightning.'}>
-              <Switch on={reduced} disabled={prefersReduced} label="Reduce motion"
-                onChange={() => update({ motion: settings.motion === 'reduced' ? 'auto' : 'reduced' })} />
-            </Row>
-          </Section>
-
-          <Section id="set-walls" icon={ImageIcon} title="Wallpapers" desc="What the Wallpapers tab makes for you.">
-            <Row title="Your choices" hint="Styles, moods, colours, places and screen size.">
-              <button className="btn btn-ghost" onClick={onWallChoices}>Change choices</button>
-            </Row>
-            {[['weather', 'Follow the weather'], ['time', 'Follow the time of day'], ['music', 'Follow your music'], ['festival', 'Festival wallpapers']].map(([k, title]) => (
-              <Row key={k} title={title}><Switch on={Boolean(wallPrefs.follow?.[k])} label={title} onChange={() => wallStore.set({ ...wallPrefs, follow: { ...wallPrefs.follow, [k]: !wallPrefs.follow?.[k] } })} /></Row>
-            ))}
-          </Section>
-
-          <Section id="set-alerts" icon={Bell} title="Alerts" desc="Rain, storms, heat and air, before they reach you.">
-            <Suspense fallback={<div className="alert-intro" style={{ minHeight: 320 }} />}><AlertsSettings Row={Row} Switch={Switch} Segmented={Segmented} location={location} /></Suspense>
-          </Section>
-
-          <Section id="set-sound" icon={Volume2} title="Sound" desc="Ambient audio that follows the weather.">
             <Row title="Thunder" hint="A distant rumble after each lightning strike during storms.">
               <Switch on={settings.thunderSound} onChange={toggleThunder} label="Thunder sound" />
             </Row>
-            <Row title="Volume">
+            <Row title="Thunder volume">
               <label className="volume">
                 <Volume2 size={16} aria-hidden="true" />
                 <input type="range" min="0" max="1" step="0.05" value={settings.thunderVolume} disabled={!settings.thunderSound}
@@ -285,13 +287,9 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
                 <Play size={13} aria-hidden="true" /> Preview
               </button>
             </Row>
-          </Section>
-
-          <Section id="set-preview" icon={Clapperboard} title="Scene preview"
-            desc="See how SkyHaze looks in other weather. Only the scenery changes; every reading stays live.">
             <div className="set-row stack">
               <div className="set-label">
-                <h3>Scene</h3>
+                <h3>Preview other weather</h3>
                 <p>{sim.env ? <>Previewing <strong>{sceneName(sim.env)}</strong>. Live weather is {liveLabel ? liveLabel.toLowerCase() : 'unavailable'}.</> : `Showing the live sky${liveLabel ? ` · ${liveLabel}` : ''}.`}</p>
               </div>
               <div className="scene-grid" role="radiogroup" aria-label="Scene">
@@ -313,21 +311,14 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
                 <button className="btn btn-ghost" onClick={() => setSim({ env: null, time: 'day' })}><RotateCcw size={13} aria-hidden="true" /> Back to live</button>
               )}
             </Row>
+            </details>
           </Section>
 
-          <Section id="set-account" icon={UserRound} title="Account" desc="Your sign-in and password.">
+          <Section id="set-account" icon={UserRound} title="Account" desc="Your sign-in, your data and help.">
             <AccountSettings Row={Row} />
-          </Section>
-
-          <Section id="set-privacy" icon={ShieldCheck} title="Privacy & data" desc="What SkyHaze remembers, and how to change it.">
-            <Row title="Device location" hint="Used only to look up the weather where you are. Your position is never saved in your account." />
-            <Row title="Learn from my listening" hint="Songs you finish, skip and like shape your picks. Off means nothing is learned and no For you mix is made.">
-              <Switch on={settings.personal} label="Learn from my listening" onChange={() => update({ personal: !settings.personal })} />
+            <Row title="Feedback" hint="Tell us what you like and what should be better.">
+              <button className="btn btn-ghost" onClick={openFeedback}>Send feedback</button>
             </Row>
-            <Row title="Count searches that find nothing" hint="Only the words are counted, never who searched. It shows us which songs are missing.">
-              <Switch on={settings.countMisses} label="Count searches that find nothing" onChange={() => update({ countMisses: !settings.countMisses })} />
-            </Row>
-            <BlockedSongs Row={Row} />
             <Row title="Saved data" hint="Your location, recent searches, favourites and preferences.">
               {confirmClear ? (
                 <>
@@ -341,16 +332,14 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
                 <button className="btn btn-ghost" onClick={() => setConfirmClear(true)}><Trash2 size={14} aria-hidden="true" /> Clear saved data</button>
               )}
             </Row>
-          </Section>
-
-          <Section id="set-about" icon={Info} title="About">
+            <details className="set-more">
+              <summary>More, and about SkyHaze<ChevronDown size={17} aria-hidden="true" /></summary>
+            <Row title="Device location" hint="Used only to look up the weather where you are. Your position is never saved in your account." />
             <Row title="SkyHaze" hint="Experience the weather, don’t just forecast it.">
               <span className="set-version">Version {pkg.version}</span>
             </Row>
-            <Row title="Feedback" hint="Tell us what you like and what should be better.">
-              <button className="btn btn-ghost" onClick={openFeedback}>Send feedback</button>
-            </Row>
             <Row title="Weather data" hint="OpenWeather · Open-Meteo (CC BY 4.0) · RainViewer radar · Map © OpenStreetMap contributors · Music: Spotify, YouTube" />
+            </details>
           </Section>
         </div>
       </div>

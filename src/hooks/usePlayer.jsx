@@ -5,6 +5,7 @@ import SeekBar from '../components/MusicPlayer/SeekBar.jsx'
 import { markBlocked } from '../utils/ytBlocked.js'
 import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
 import { beatFor, clock, wakeBeats } from '../music/beatClock.js'
+import { loadTune, onTune, tuneOf } from '../music/songTune.js'
 import { autoBeat, lookUp, onAutoBeat } from '../music/autoBeat.js'
 import { MODES } from '../music/modes.js'
 import { learnMode, onSongMode, songMode } from '../music/songMode.js'
@@ -576,10 +577,12 @@ export function PlayerProvider({ children }) {
   // The beat clock follows the song and its state (YouTube also reports buffering and speed above).
   const refreshBeat = useCallback(() => {
     const t = queueRef.current[indexRef.current]
-    if (t) clock.song(beatFor(t, MODES[songMode(t).id].bpm, autoBeat(t))); else clock.song({ bpm: 0 })
+    if (t) clock.song(beatFor(t, MODES[songMode(t).id].bpm, autoBeat(t), tuneOf(t))); else clock.song({ bpm: 0 })
   }, [])
   useEffect(() => { clock.sync(0); clock.setRate(1); refreshBeat() }, [track?.id, refreshBeat])
   useEffect(() => { clock.setRunning(playing); wakeBeats() }, [playing])
+  useEffect(() => onTune(refreshBeat), [refreshBeat])
+  useEffect(() => { if (playing) loadTune(track) }, [playing, track?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // The real beat is looked up once the length is known; it takes over as soon as it arrives.
   const beatDur = Math.round(progress.duration || 0)
   useEffect(() => { if (playing && track && beatDur) lookUp(track, beatDur) }, [playing, track?.id, beatDur]) // eslint-disable-line react-hooks/exhaustive-deps

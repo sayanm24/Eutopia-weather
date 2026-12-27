@@ -2,10 +2,12 @@ import { ArrowLeft } from 'lucide-react'
 import { Logo } from '../Navigation/Navigation.jsx'
 import { COOKIES_UPDATED, COOKIES_VERSION, LEGAL, TERMS_VERSION } from '../../legal.js'
 import { Link } from '../../utils/route.jsx'
+import { useFeatures } from '../../hooks/useFeatures.jsx'
 
 const Mail = () => <a href={`mailto:${LEGAL.contact}`}>{LEGAL.contact}</a>
 
 function Privacy() {
+  const walls = useFeatures().can('wallpapers')
   return (
     <>
       <h1>Privacy Policy</h1>
@@ -13,7 +15,7 @@ function Privacy() {
 
       <p>
         This policy explains what {LEGAL.operator} (“we”, “us”) collects when you use the {LEGAL.site} at {LEGAL.url},
-        why, who can see it and how long it is kept. SkyHaze shows live weather, makes wallpapers from it and plays
+        why, who can see it and how long it is kept. SkyHaze shows live weather and plays
         music that suits it. SkyHaze was called EUTOPIA until December 2026; your account, places and songs carry over.
         To use it you must sign in, and while you are signed in we keep a record of how you use the app,
         described in full under “What we record” below. We are the data fiduciary for this information under
@@ -76,6 +78,7 @@ function Privacy() {
         opening SkyHaze for 90 days.
       </p>
 
+      {walls && <>
       <h2 id="wallpapers">Wallpapers and photos</h2>
       <p>
         Wallpapers are drawn on your device. Your style choices and saved wallpapers are kept in your account so they
@@ -84,6 +87,7 @@ function Privacy() {
         inside a photo is removed from anything you save or share. The optional depth effect downloads a model file from
         Hugging Face and jsDelivr, which see your internet address but not your photo.
       </p>
+      </>}
 
       <h2 id="google">YouTube API Services and your Google account</h2>
       <p>
@@ -120,7 +124,7 @@ function Privacy() {
 
       <h2>Other information we keep in your account</h2>
       <ul>
-        <li>Your settings, favourite places, preferred song languages, chosen music service, liked songs, taste profile, Home card layout, wallpaper choices and saved wallpapers, so they follow you to every device.</li>
+        <li>Your settings, favourite places, preferred song languages, chosen music service, liked songs, taste profile, Home card layout{walls ? ', wallpaper choices and saved wallpapers' : ' and look preferences you saved'}, so they follow you to every device.</li>
       </ul>
 
       <h2>Information that stays on your device</h2>
@@ -201,7 +205,7 @@ function Cookies() {
         <li><strong>Settings and places (local storage, “eutopia.”):</strong> your settings, favourite and last-viewed places, recent searches, song languages, chosen music service, volume and player position. Settings, favourites, song languages and music service are also saved in your account so they follow you to other devices.</li>
         <li><strong>Music (local storage):</strong> the taste profile that tunes music picks, YouTube playlists you added by link, beats you tapped, and recent YouTube search results (kept up to 3 days) so the app does not search again.</li>
         <li><strong>Spotify login (local and session storage):</strong> only if you connect Spotify. Your Spotify tokens, top artists and playlists stay in your browser and are never sent to our server.</li>
-        <li><strong>Wallpapers (local storage):</strong> your choices and saved wallpaper recipes. If you use the depth effect in Create, your browser also keeps the model file so it isn’t downloaded again.</li>
+        {useFeatures().can('wallpapers') ? <li><strong>Wallpapers (local storage):</strong> your choices and saved wallpaper recipes. If you use the depth effect in Create, your browser also keeps the model file so it isn’t downloaded again.</li> : <li><strong>Look preferences (local storage):</strong> choices about how SkyHaze looks, if you saved any.</li>}
         <li><strong>Alerts (local storage and IndexedDB, only if you turn them on):</strong> your choices and the browser’s push address.</li>
         <li><strong>Google access:</strong> if you connect Google, the permission stays in the page’s memory and is gone when you close it.</li>
         <li><strong>Cookie notice:</strong> remembers that you have seen the notice, so it is not shown again on this device.</li>

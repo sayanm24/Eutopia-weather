@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { ChevronDown, Loader2, LogOut, MailCheck } from 'lucide-react'
+import { Loader2, LogOut, MailCheck } from 'lucide-react'
 import { Logo } from '../Navigation/Navigation.jsx'
-import AuthForm, { PasswordPair, passwordProblem } from './AuthForm.jsx'
+import AuthForm from './AuthForm.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { Link } from '../../utils/route.jsx'
 import ChristmasLoader from '../Festive/ChristmasLoader.jsx'
@@ -68,8 +68,8 @@ export function VerifyEmail() {
             <MailCheck size={26} aria-hidden="true" />
             <h2>Verify your email</h2>
             <p>
-              We sent a link to <strong>{user?.email}</strong>. Open it to confirm it’s you, then come back here.
-              Can’t find it? Check your spam folder.
+              Your account is created. One step left: open the link we sent to <strong>{user?.email}</strong>.
+              Can’t find it? Check your spam folder. You can close this page and sign in again later.
             </p>
           </div>
           {note && <p className="account-note" role="status">{note}</p>}
@@ -93,28 +93,21 @@ export function VerifyEmail() {
 }
 
 /**
- * After the first sign-in, and again whenever the Terms or Privacy Policy change (TERMS_VERSION). Accounts made
- * with Google can also set a password here (optional), to sign in with email + password too.
+ * After the first sign-in, and again whenever the Terms or Privacy Policy change (TERMS_VERSION). It never
+ * asks for a password (#87): Google accounts can add one later in Settings → Account.
  */
 export function WelcomeTerms() {
-  const { user, acceptTerms, setPassword, signOut } = useAuth()
+  const { user, acceptTerms, signOut } = useAuth()
   const [agreed, setAgreed] = useState(false)
   const [adult, setAdult] = useState(false)
-  const [pw, setPw] = useState('')
-  const [pw2, setPw2] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const first = (user?.name || '').split(' ')[0]
-  const offerPassword = Boolean(user && !user.withPassword)
 
   const go = async () => {
-    const wantsPw = offerPassword && Boolean(pw || pw2)
-    const problem = wantsPw && passwordProblem(pw, pw2)
-    if (problem) { setError(problem); return }
     setBusy(true)
     setError('')
     try {
-      if (wantsPw) await setPassword(pw) // done once: the account then has a password and this section goes
       await acceptTerms()
     } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
@@ -136,16 +129,6 @@ export function WelcomeTerms() {
             <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
             <span>I am 18 years of age or older.</span>
           </label>
-          {offerPassword && (
-            <details className="welcome-pw" open>
-              <summary><ChevronDown size={16} className="welcome-pw-arrow" aria-hidden="true" /> Set a password <span className="muted">(optional)</span></summary>
-              {/* A <details> ignores grid gaps, so the spacing lives on this wrapper (bug #65). */}
-              <div className="welcome-pw-body">
-                <p className="muted">Sign in with {user.email} and this password too, not only with Google.</p>
-                <PasswordPair password={pw} confirm={pw2} onPassword={setPw} onConfirm={setPw2} required={false} />
-              </div>
-            </details>
-          )}
           {error && <p className="auth-error" role="alert">{error}</p>}
           <button className="btn btn-accent auth-submit" disabled={!agreed || !adult || busy} onClick={go}>
             {busy && <Loader2 size={16} className="spin" aria-hidden="true" />} Continue

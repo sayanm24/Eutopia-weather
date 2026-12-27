@@ -1,4 +1,5 @@
 // The wallpaper that suits this place right now, on Home. One tap opens it large.
+import '../../styles/wallpapers.css'
 import { useMemo } from 'react'
 import { useWallContext, useFestival } from './wallContext.js'
 import { STYLES } from '../../wallpapers/styles/index.js'

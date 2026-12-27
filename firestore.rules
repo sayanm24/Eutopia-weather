@@ -16,6 +16,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin';
     }
 
+    // siteConfig/features says who may use what. Without that document only admins see wallpapers.
+    function wallpapersOpen() {
+      return isAdmin() || (exists(/databases/$(database)/documents/siteConfig/features)
+        && get(/databases/$(database)/documents/siteConfig/features).data.wallpapers == 'all');
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       // Deleting an account doesn't delete this document: it's replaced by an anonymous copy with deletedAt
@@ -138,7 +144,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Wallpapers the admin uploads. Anyone may see them; only admins add or remove. The bytes are split into parts
+    // Wallpapers the admin uploads. Only admins see them until Wallpapers is open to everyone; only admins add or remove. The bytes are split into parts
     // (a document holds at most 1 MB), written before the listing so a half upload never shows.
     match /wallLibrary/{id} {
       function validWall() {
@@ -154,12 +160,12 @@ service cloud.firestore {
           && d.w is int && d.w >= 1 && d.w <= 10000 && d.h is int && d.h >= 1 && d.h <= 10000
           && d.createdAt == request.time;
       }
-      allow read: if true;
+      allow read: if wallpapersOpen();
       allow create: if isAdmin() && validWall();
       allow delete: if isAdmin();
 
       match /parts/{n} {
-        allow read: if true;
+        allow read: if wallpapersOpen();
         allow create: if isAdmin() && n.matches('^([0-9]|1[0-7])$')
           && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is bytes
           && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 900000;
@@ -169,10 +175,52 @@ service cloud.firestore {
 
     // Built-in wallpapers the admin has hidden from everyone ("style/scene" or "festival/id").
     match /siteConfig/wallpapers {
-      allow read: if true;
+      allow read: if wallpapersOpen();
       allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['removed'])
         && request.resource.data.removed is list && request.resource.data.removed.size() <= 300
         && request.resource.data.removed.join(',').matches('^([a-z0-9_-]{1,30}/[a-z0-9_-]{1,30}(,|$))*$');
+    }
+
+    // Feature control (admin panel → Features). Everyone reads the states; admins write valid ones, always together with
+    // a line in featureLog that says who changed what (batch: change = that line's id).
+    match /siteConfig/features {
+      function level(v) { return v in ['off', 'admins', 'all']; }
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['wallpapers', 'wallQuestions', 'waterShow', 'notifications', 'change', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['wallpapers', 'wallQuestions', 'waterShow', 'notifications', 'change', 'updatedAt'])
+        && level(request.resource.data.wallpapers) && level(request.resource.data.wallQuestions)
+        && level(request.resource.data.waterShow) && level(request.resource.data.notifications)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.change is string && request.resource.data.change.matches('^[A-Za-z0-9]{10,40}$')
+        && !exists(/databases/$(database)/documents/featureLog/$(request.resource.data.change))
+        && getAfter(/databases/$(database)/documents/featureLog/$(request.resource.data.change)).data.by == request.auth.uid;
+    }
+    match /featureLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['by', 'name', 'feature', 'from', 'to', 'at'])
+        && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.feature in ['wallpapers', 'wallQuestions', 'waterShow', 'notifications']
+        && request.resource.data.from in ['off', 'admins', 'all'] && request.resource.data.to in ['off', 'admins', 'all'];
+      allow update, delete: if false;
+    }
+
+    // Song Tuner: the true tempo, first beat, build-ups and drops of a song, set by an admin. Everyone's show follows them.
+    match /songTunes/{id} {
+      function validTune() {
+        let d = request.resource.data;
+        return id.matches('^(yt|sp)_[A-Za-z0-9_-]{6,40}$')
+          && d.keys().hasOnly(['title', 'artist', 'bpm', 'first', 'builds', 'drops', 'by', 'updatedAt'])
+          && d.keys().hasAll(['title', 'artist', 'bpm', 'first', 'builds', 'drops', 'by', 'updatedAt'])
+          && d.title is string && d.title.size() <= 200 && d.artist is string && d.artist.size() <= 200
+          && d.bpm is number && d.bpm >= 40 && d.bpm <= 220 && d.first is number && d.first >= 0 && d.first <= 120
+          && d.builds is list && d.builds.size() <= 24 && d.drops is list && d.drops.size() <= 24
+          && d.by == request.auth.uid && d.updatedAt == request.time;
+      }
+      allow read: if true;
+      allow create, update: if isAdmin() && validTune();
+      allow delete: if isAdmin();
     }
 
     match /admins/{uid} {

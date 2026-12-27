@@ -37,11 +37,9 @@ function LocalClock({ tzOffset, h12 }) {
   )
 }
 
-/** Panes in the shape of the cards that are coming; only the slim row when none have been added. */
+/** Panes in the shape of the cards that are coming. */
 const BoardSkeleton = () => {
-  const saved = load('homeCards', null)
-  if (!(saved?.v === 2 && saved.order?.length > saved.hidden?.length)) return <div className="wc-bar is-none" aria-hidden="true" />
-  return <div className="wc-board wc-wait" aria-hidden="true">{['w', 's', 's', 'w', 's', 's', 's', 's'].map((s, i) => <div key={i} className={`wc size-${s}`}><div className="wc-pane" /></div>)}</div>
+  return <div className="wc-board wc-wait" aria-hidden="true">{['s', 'w', 's', 'w', 's', 's'].map((s, i) => <div key={i} className={`wc size-${s}`}><div className="wc-pane" /></div>)}</div>
 }
 
 export function DashboardSkeleton() {
@@ -162,7 +160,7 @@ function SkySound({ data, resolved, simulated, onOpenMusic }) {
 }
 const homeCache = new Map()
 
-export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite, locationStatus, aq, sky, onOpenWalls, onOpenAlerts }) {
+export default function WeatherDashboard({ data, live, resolved, simulated, units, h12, refreshing, onRefresh, onOpenMusic, onOpenForecast, isFavourite, onToggleFavourite, locationStatus, aq, sky, onOpenWalls, onOpenAlerts, alerts }) {
   const { current, location, tzOffset, hourly, daily } = data
   const today = daily.find((d) => fmt.sameLocalDay(d.dt, Date.now() / 1000, tzOffset))
   const tempValue = fmt.temp(current.temp, units)
@@ -222,17 +220,17 @@ export default function WeatherDashboard({ data, live, resolved, simulated, unit
       </section>
 
       <Notices list={list} time={(s) => fmt.time(s, tzOffset, h12)} />
-      <AlertNudge onOpen={onOpenAlerts} />
-      <Suspense fallback={<div className="moment is-wait" />}><MomentWall data={data} env={live.baseEnv} aqi={aq?.now?.usAqi} onOpen={onOpenWalls} /></Suspense>
-      <Suspense fallback={<BoardSkeleton />}>
-        <CardBoard data={data} aq={aq} isNight={live.isNight} units={units} h12={h12} sky={sky} onForecast={onOpenForecast} />
-      </Suspense>
+      {alerts && <AlertNudge onOpen={onOpenAlerts} />}
       <HourlyForecast hourly={hourly} nowTemp={current?.temp} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
-
-      <div className="split">
-        <WeeklyForecast daily={daily} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
-        <SkySound data={data} resolved={resolved} simulated={simulated} onOpenMusic={onOpenMusic} />
-      </div>
+      <Suspense fallback={<BoardSkeleton />}>
+        <CardBoard data={data} aq={aq} isNight={live.isNight} units={units} h12={h12} sky={sky} onForecast={onOpenForecast}>
+          <div className="split">
+            <WeeklyForecast daily={daily} tzOffset={tzOffset} units={units} h12={h12} onOpen={onOpenForecast} />
+            <SkySound data={data} resolved={resolved} simulated={simulated} onOpenMusic={onOpenMusic} />
+          </div>
+        </CardBoard>
+      </Suspense>
+      {onOpenWalls && <Suspense fallback={<div className="moment is-wait" />}><MomentWall data={data} env={live.baseEnv} aqi={aq?.now?.usAqi} onOpen={onOpenWalls} /></Suspense>}
 
       <footer className="source">
         <span>

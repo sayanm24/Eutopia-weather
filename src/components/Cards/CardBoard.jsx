@@ -1,7 +1,7 @@
 // The board of glass instruments on Home. Twenty cards; the listener chooses which, how large and in what order.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, ChevronLeft, ChevronRight, EyeOff, GripVertical, LayoutGrid, Maximize2, Plus, RotateCcw } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, EyeOff, GripVertical, LayoutGrid, Maximize2, Plus, RotateCcw } from 'lucide-react'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { classifyForecast } from '../../engines/weatherClassifier.js'
 import { upcomingFestivals } from '../../engines/festivals.js'
@@ -16,18 +16,20 @@ const SIZES = ['s', 'w', 'l']
 const SIZE_NAME = { s: 'small', w: 'wide', l: 'large' }
 const ALL = CARDS.map((c) => c.id)
 const USUAL = CARDS.filter((c) => c.on).map((c) => c.id)
-// Cards are opt-in: nothing shows until it is added. `v: 2` marks a layout saved under that rule.
-const STANDARD = { v: 2, order: ALL, hidden: ALL, size: {} }
+// Six cards show; the rest wait behind "See all details". `v: 3` marks a layout saved under that rule.
+const SIX = ['feels', 'nextrain', 'air', 'goout', 'uv', 'wear']
+const ORDER = [...SIX, ...ALL.filter((id) => !SIX.includes(id))]
+const STANDARD = { v: 3, order: ORDER, hidden: ORDER.filter((id) => !SIX.includes(id)), size: {} }
 
-/** Saved layouts can be older or newer than this version: unknown cards are dropped, new ones join at the end, hidden. Before v2 everything starts hidden. */
+/** Saved layouts can be older or newer than this version: unknown cards are dropped, new ones join at the end, hidden. An older layout with cards someone chose is kept as it is; an empty one becomes the six. */
 export function cleanLayout(v) {
-  if (!v || !Array.isArray(v.order)) return STANDARD
+  if (!v || !Array.isArray(v.order) || !(v.v >= 2) || (v.v === 2 && v.order.every((id) => (v.hidden || []).includes(id)))) return STANDARD
   const order = [...new Set(v.order.filter((id) => cardInfo[id]))]
   const added = ALL.filter((id) => !order.includes(id))
   order.push(...added)
   const size = {}
   for (const [id, s] of Object.entries(v.size || {})) if (cardInfo[id] && SIZES.includes(s)) size[id] = s
-  return { v: 2, order, hidden: v.v === 2 ? [...(v.hidden || []).filter((id) => cardInfo[id]), ...added] : order, size }
+  return { v: 3, order, hidden: [...(v.hidden || []).filter((id) => cardInfo[id]), ...added], size }
 }
 
 function useLayout() {
@@ -78,11 +80,12 @@ const Card = memo(function Card({ id, card, size, edit, dragging, onOpen, onDrag
   )
 })
 
-export default function CardBoard({ data, aq, isNight, units, h12, sky, onForecast }) {
+export default function CardBoard({ data, aq, isNight, units, h12, sky, onForecast, children }) {
   const { reducedMotion: reduced, level } = useSettings()
   const still = Boolean(reduced) || level === 'lite'
   const [layout, change] = useLayout()
   const [edit, setEdit] = useState(false)
+  const [all, setAll] = useState(false)
   const [drag, setDrag] = useState(null)
   const [open, setOpen] = useState(null)
   const [said, setSaid] = useState('')
@@ -138,7 +141,7 @@ export default function CardBoard({ data, aq, isNight, units, h12, sky, onForeca
   const up = (sky?.sunAlt ?? 10) > -3
   const light = { '--lx': `${Math.round((up ? sky?.sunX : sky?.moonX) * 100 || 50)}%`, '--lc': !up ? '205 220 255' : (sky?.sunAlt ?? 30) < 9 ? '255 205 150' : '255 250 235' }
   const none = shown.length === 0
-  const same = none && !Object.keys(layout.size).length && layout.order.join() === ALL.join()
+  const same = none && !Object.keys(layout.size).length && layout.order.join() === ORDER.join()
   const slim = none && !edit
   // Buttons that disappear once pressed hand focus on, so the keyboard is never dropped.
   const main = useRef(null)
@@ -168,7 +171,15 @@ export default function CardBoard({ data, aq, isNight, units, h12, sky, onForeca
       {edit && hidden.length > 0 && (
         <div className="wc-more"><h3>Add a card</h3>{hidden.map((id) => <button key={id} onClick={(e) => { const b = e.currentTarget; const prev = b.previousElementSibling; (b.nextElementSibling || (prev?.tagName === 'BUTTON' ? prev : main.current)).focus(); add([id], `${cardInfo[id].label} added`) }}><Plus size={15} aria-hidden="true" />{cardInfo[id].label}</button>)}</div>
       )}
-      {!edit && hidden.length > 0 && shown.length > 0 && <button className="wc-hidden" onClick={() => setEdit(true)}>{hidden.length} more card{hidden.length === 1 ? '' : 's'} to add</button>}
+      {!edit && <button className="btn btn-ghost wc-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'See all details'} <ChevronDown size={16} aria-hidden="true" /></button>}
+      {!edit && all && (
+        <div className="wc-rest">
+          <div className="wc-board" style={light}>
+            {hidden.map((id) => <Card key={id} id={id} card={cards[id]} size={sizeOf(id)} still={still} onOpen={onOpen} onDragStart={onDragStart} onStep={onStep} onSize={onSize} onHide={onHide} />)}
+          </div>
+          {children}
+        </div>
+      )}
       <p className="sr-only" role="status">{said}</p>
       <AnimatePresence>{open && <CardSheet key={open.id} id={open.id} label={cardInfo[open.id].label} card={cards[open.id]} from={open.from} still={still} time={(s) => fmt.time(s, tz, h12)} onClose={() => setOpen(null)} onForecast={onForecast} />}</AnimatePresence>
     </section>

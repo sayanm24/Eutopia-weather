@@ -1,0 +1,54 @@
+/* The water show: a dark stage, the water in full view, the song in a calm band at its foot. */
+.ws { position: relative; isolation: isolate; overflow: hidden; border-radius: 32px; height: min(80dvh, 780px); min-height: 560px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; background: #02040b; box-shadow: 0 30px 60px -30px rgba(2, 5, 16, 0.9); animation: ws-dark 1.6s var(--ease); }
+@keyframes ws-dark { from { filter: brightness(0.15); } }
+.ws.is-idle { height: min(64dvh, 560px); min-height: 440px; }
+.ws-water { position: absolute; inset: 0; z-index: -2; touch-action: pan-y; cursor: pointer; }
+.ws.is-full .ws-water { touch-action: none; }
+.ws-water > canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; } .ws-water > canvas.on { opacity: 1; }
+.ws::before { content: ''; position: absolute; z-index: -1; inset: auto 0 0; height: min(62%, 400px); pointer-events: none; background: linear-gradient(0deg, rgba(2, 4, 11, 0.9), rgba(2, 4, 11, 0.72) 58%, transparent); transition: opacity 0.9s var(--ease); }
+.ws-lite, .ws-lite > * { position: absolute; inset: 0; width: 100%; height: 100%; } .ws-lite video { object-fit: cover; object-position: 50% 62%; } .ws-lite video + video { opacity: 0; transition: opacity 1.4s linear; } .ws-lite video.on { opacity: 1; } .ws-lite { pointer-events: none; }
+.ws-top { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 2; pointer-events: none; } .ws-top > * { pointer-events: auto; }
+.ws-scene { display: flex; align-items: center; border-radius: 99px; background: rgba(3, 6, 16, 0.55); font-size: 14px; } .ws-scene span { display: inline-flex; align-items: center; gap: 7px; min-width: 164px; justify-content: center; }
+.ws-top .icon-btn { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; color: #fff; } .ws-expand { margin-left: auto; background: rgba(3, 6, 16, 0.55); }
+.ws-said { position: absolute; top: 34%; left: 0; right: 0; text-align: center; font: 400 clamp(26px, 4vw, 44px)/1.2 var(--display); text-shadow: 0 2px 24px #000; opacity: 0; transition: opacity 0.5s var(--ease); pointer-events: none; } .ws-said.on { opacity: 1; }
+.ws-band { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; align-items: end; padding: 24px 28px 26px; } .is-idle .ws-band { grid-template-columns: 1fr; }
+.ws-cover { width: 132px; aspect-ratio: 1; border-radius: 18px; overflow: hidden; display: grid; place-items: center; background: rgba(8, 12, 26, 0.6); } .ws-cover img { width: 100%; height: 100%; object-fit: cover; }
+.ws-cover.is-video { width: 360px; aspect-ratio: 16 / 9; min-height: 202px; background: #000; }
+.ws-info { display: grid; gap: 8px; min-width: 0; text-shadow: 0 1px 12px rgba(0, 2, 12, 0.8); }
+.ws-info h2 { font: 400 clamp(21px, 2.3vw, 30px)/1.2 var(--display); letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 2px; }
+.ws-by { color: rgba(255, 255, 255, 0.86); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .is-idle .ws-by, .is-idle .ws-info h2 { white-space: normal; }
+.ws-start { justify-self: start; min-height: 48px; padding: 0 26px; margin-top: 6px; }
+.ws-keys { display: flex; align-items: center; justify-content: space-between; gap: 6px 18px; flex-wrap: wrap; } .ws-keys > span { display: flex; align-items: center; gap: 4px; } .ws-keys .icon-btn { min-width: 44px; min-height: 44px; } .ws-keys .play-btn { width: 58px; height: 58px; }
+.ws-word { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px; border-radius: 99px; font-size: 14.5px; } .ws-word:hover, .ws-word[aria-expanded='true'] { background: rgba(255, 255, 255, 0.14); }
+.ws-info, .ws-top, .ws-cover:not(.is-video) { transition: opacity 0.9s var(--ease); }
+.ws.is-away :is(.ws-info, .ws-top, .ws-cover:not(.is-video)) { opacity: 0; } .ws.is-away::before { opacity: 0; }
+.ws.is-away :is(.ws-info, .ws-top):focus-within { opacity: 1; }
+.ws > .queue, .ws > .tap-sync, .ws-more { margin: 0 28px 24px; } .ws > .queue ol { max-height: 220px; }
+.ws-more { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 16px 18px; border-radius: 20px; background: rgba(4, 8, 20, 0.78); } .ws-more .btn { min-height: 44px; } .ws-more .volume { width: 170px; } .ws-beat { flex: 1 0 100%; font-size: 14px; color: rgba(255, 255, 255, 0.82); }
+.ws.is-full { height: 100dvh; min-height: 0; border-radius: 0; box-shadow: none; padding-bottom: env(safe-area-inset-bottom); }
+.np-full:has(.ws) { overflow: hidden; }
+.tap-sync { margin-top: 24px; display: grid; gap: 12px; justify-items: start; padding: 16px; border-radius: 22px; background: rgba(4, 8, 20, 0.8); }
+.tap-pad { width: 100%; min-height: 92px; border-radius: 16px; display: grid; place-content: center; gap: 4px; text-align: center; background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 1.4px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.35); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.tap-pad strong { font: 500 22px var(--display); } .tap-pad span { font-size: 14px; color: rgba(255, 255, 255, 0.88); }
+.tap-sync > p:empty { display: none; } .tap-sync > p { font-size: 14px; } .tap-sync > div { display: flex; flex-wrap: wrap; gap: 8px; } .tap-sync .btn { min-height: 44px; }
+.mini-water { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; border-radius: inherit; opacity: 0.8; }
+.music-more { margin-top: 8px; } .music-more > div { display: grid; gap: 18px; padding: 8px 0 20px; }
+@media (max-width: 760px) {
+  .ws { height: calc(100dvh - 150px); min-height: 600px; border-radius: 26px; } .ws.is-idle { height: 62dvh; min-height: 420px; }
+  .ws-band { grid-template-columns: 1fr; gap: 14px; padding: 16px 18px 18px; justify-items: center; } .ws-info { width: 100%; text-align: center; } .is-idle .ws-info { text-align: left; }
+  /* On a phone the video stands at the top of the stage and the water plays below it. */
+  .ws.is-yt { justify-content: flex-start; } .ws.is-yt .ws-band { flex: 1; width: 100%; grid-template-rows: auto 1fr; } .ws.is-yt .ws-info { align-self: end; }
+  .ws-cover.is-video { width: 100%; max-width: 420px; margin-top: 54px; min-height: 200px; } .ws-cover:not(.is-video) { width: 84px; }
+  .ws-keys { justify-content: center; } .ws > .queue, .ws > .tap-sync, .ws-more { margin: 0 14px 16px; } .ws.is-yt > :is(.queue, .tap-sync, .ws-more) { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; background: rgba(4, 8, 20, 0.94); max-height: 52%; overflow: auto; }
+}
+@media (max-height: 520px) and (orientation: landscape) { .ws.is-full .ws-band { padding: 10px 16px; gap: 16px; } .ws.is-full .ws-cover.is-video { width: 356px; } }
+
+/* Admin: Song Tuner */
+.tn-find, .tn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; } .tn-find input { flex: 1; min-width: 200px; } .tn-find input, .tn-row input { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 14, 30, 0.6); color: inherit; font: inherit; } .tn-row input { width: 104px; margin-left: 8px; } .tn-row .seekbar { flex: 1; min-width: 200px; }
+.tn-desk { display: grid; gap: 14px; margin-top: 18px; } .tn-show { position: relative; height: 340px; border-radius: 20px; overflow: hidden; background: #02040b; isolation: isolate; } .tn-tap { min-width: 180px; min-height: 60px; touch-action: manipulation; } .tn-desk .btn { min-height: 44px; } .tn-msg { padding: 10px 0; }
+.tn-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .tn-marks span { display: inline-flex; border-radius: 99px; background: rgba(255, 255, 255, 0.1); } .tn-marks span button { min-width: 40px; min-height: 44px; padding: 0 12px; display: inline-grid; place-items: center; }
+.tn-list { list-style: none; margin: 0; padding: 0; max-height: 460px; overflow: auto; } .tn-list li + li { border-top: 1px solid var(--line); } .tn-list button { width: 100%; min-height: 52px; padding: 8px 4px; display: grid; text-align: left; } .tn-list small { color: var(--text-3); }
+/* Beside a YouTube video the picture is framed wider and moves up and to the right, so the video never hides the fountain. */
+@media (min-width: 761px) { .ws.is-yt .ws-water > canvas { width: 118%; height: 116%; inset: -19% auto auto 0; } .ws.is-yt [data-scene='curtain'] > canvas { inset: -7% auto auto 0; } .ws.is-yt::before { opacity: 1; background: linear-gradient(0deg, #02040b 20px, rgba(2, 4, 11, 0.86) 34%, rgba(2, 4, 11, 0.74) 66%, transparent); } .ws.is-yt.is-away::before { height: 90px; } }
+/* The clip sits on every layer: browsers drop the stage's round corners while a layer inside it fades. */
+.ws > .ws-water { border-radius: inherit; overflow: hidden; } .ws::before { border-radius: 0 0 32px 32px; } .ws.is-full::before { border-radius: 0; } @media (max-width: 760px) { .ws:not(.is-full)::before { border-radius: 0 0 26px 26px; } }

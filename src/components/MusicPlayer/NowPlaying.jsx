@@ -9,13 +9,14 @@ import { browserPlaybackSupported } from '../../services/spotify.js'
 import { SOURCE_LABEL } from '../../services/musicApi.js'
 import { MODES } from '../../music/modes.js'
 import { chooseMode, onSongMode, songMode } from '../../music/songMode.js'
-import MusicScene, { seedOf } from './MusicScene.jsx'
+import MusicScene from './MusicScene.jsx'
+import { seedOf } from './seed.js'
 import QueuePanel from './QueuePanel.jsx'
 import SeekBar from './SeekBar.jsx'
 import { LikeButton, PlayerControls } from './parts.jsx'
 
 /** Keeps YouTube's video over `ref` while at least half of it can be seen; otherwise the video floats again. */
-function useVideoSlot(ref, active, fixed) {
+export function useVideoSlot(ref, active, fixed) {
   const { setVideoSlot } = usePlayer()
   useLayoutEffect(() => {
     const el = ref.current
@@ -32,14 +33,15 @@ function useVideoSlot(ref, active, fixed) {
     io.observe(el)
     const ro = new ResizeObserver(place)
     ro.observe(el); ro.observe(document.body)
+    const mo = new MutationObserver(place); const stage = el.closest('.ws'); if (stage) mo.observe(stage, { childList: true }) // a panel opening moves the video without resizing it
     const box = fixed ? el.closest('.np-full') : null
     window.addEventListener('resize', place); box?.addEventListener('scroll', place)
     place()
-    return () => { io.disconnect(); ro.disconnect(); window.removeEventListener('resize', place); box?.removeEventListener('scroll', place); setVideoSlot(null) }
+    return () => { io.disconnect(); ro.disconnect(); mo.disconnect(); window.removeEventListener('resize', place); box?.removeEventListener('scroll', place); setVideoSlot(null) }
   }, [ref, active, fixed, setVideoSlot])
 }
 
-function Full({ children, onClose }) {
+export function Full({ children, onClose }) {
   const ref = useDialog(onClose)
   return createPortal(<div className="np-full" role="dialog" aria-modal="true" aria-label="Player" ref={ref} tabIndex={-1}>{children}</div>, document.body)
 }

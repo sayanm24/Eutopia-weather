@@ -44,13 +44,13 @@ float tn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);ivec2 a=ivec2(i)&255,b=(a
 `
 
 export class Prog {
-  constructor(gl, frag, name = '') {
+  constructor(gl, frag, name = '', vert = VERT) {
     const kept = gl.programs?.get(frag)
     if (kept) return kept
     gl.programs?.set(frag, this)
     this.gl = gl
     this.name = name
-    this.vs = this.shader(gl.VERTEX_SHADER, VERT)
+    this.vs = this.shader(gl.VERTEX_SHADER, vert)
     this.fs = this.shader(gl.FRAGMENT_SHADER, frag)
     this.p = gl.createProgram()
     gl.attachShader(this.p, this.vs)
@@ -71,7 +71,7 @@ export class Prog {
     if (!this.locs) {
       if (!gl.getProgramParameter(this.p, gl.LINK_STATUS)) {
         if (gl.isContextLost()) throw new Error('context lost')
-        throw new Error(`${this.name}: ${gl.getShaderInfoLog(this.fs) || gl.getProgramInfoLog(this.p)}`)
+        throw new Error(`${this.name}: ${gl.getShaderInfoLog(this.vs) || gl.getShaderInfoLog(this.fs) || gl.getProgramInfoLog(this.p)}`)
       }
       this.locs = {}
       const n = gl.getProgramParameter(this.p, gl.ACTIVE_UNIFORMS)

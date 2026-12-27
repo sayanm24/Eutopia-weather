@@ -1,13 +1,17 @@
 // Pieces of the player used outside the Music tab too (Home, the mini player), so the tab itself can load later.
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Play, Pause, SkipBack, SkipForward, ListMusic, Heart, Shuffle, Repeat, Repeat1, SlidersHorizontal } from 'lucide-react'
 import { SOURCE_LABEL } from '../../services/musicApi.js'
 import { saveToSpotifyLibrary } from '../../services/spotify.js'
 import { isLiked, onLikesChanged, toggleLike, tuned } from '../../utils/musicTaste.js'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
 import { useSettings } from '../../hooks/useSettings.jsx'
+import { useFeatures } from '../../hooks/useFeatures.jsx'
+import { songMode } from '../../music/songMode.js'
+import { seedOf } from './seed.js'
 import { Dropped, TuneRow, useTuning, Why } from './Tune.jsx'
 
+const MiniWater = lazy(() => import('../../water/MiniWater.jsx'))
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 export function PlayerControls({ compact = false }) {
@@ -128,10 +132,12 @@ export function TrackList({ tracks, onPlay, bucket, tune = false }) {
 export function MiniPlayer({ onOpen }) {
   const { track, progress, playing } = usePlayer()
   const { settings, reducedMotion } = useSettings()
+  const water = useFeatures().can('waterShow') && settings.pulse && !reducedMotion
   if (!track) return null
   const pct = progress.duration ? (progress.time / progress.duration) * 100 : 0
   return (
-    <div className={`mini-player glass-strong${playing && settings.pulse && !reducedMotion ? ' is-moving' : ''}`} role="region" aria-label="Mini player">
+    <div className={`mini-player glass-strong${playing && settings.pulse && !reducedMotion && !water ? ' is-moving' : ''}`} role="region" aria-label="Mini player">
+      {water && <Suspense fallback={null}><MiniWater mode={songMode(track).id} seed={seedOf(track)} playing={playing} /></Suspense>}
       <button className="mini-info" onClick={onOpen} aria-label="Open music">
         {track.artworkSmall ? <img src={track.artworkSmall} alt="" /> : <ListMusic size={18} aria-hidden="true" />}
         <span><strong>{track.title}</strong><small>{track.artist}</small></span>

@@ -539,13 +539,13 @@ html:has(.view.music) .yt-dock { bottom: 24px; }
   .nav-desktop { display: none; }
   .nav-mobile {
     position: fixed; z-index: 40; left: 0; right: 0; bottom: 0;
-    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     background: rgba(var(--glass-rgb), 0.78); border-top: 1px solid var(--line);
     -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%);
     transition: background-color 2.5s var(--ease);
   }
-  .nav-mobile button { display: grid; justify-items: center; gap: 3px; padding: 7px 2px; border-radius: 12px; font-size: 10.5px; color: var(--text-3); min-height: 48px; }
+  .nav-mobile button { display: grid; justify-items: center; gap: 3px; padding: 7px 2px; border-radius: 12px; font-size: 11.5px; color: var(--text-3); min-height: 48px; }
   .nav-mobile button.active { color: var(--text); }
   .nav-mobile button.active svg { color: var(--accent); }
   main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
@@ -592,7 +592,7 @@ html:has(.view.music) .yt-dock { bottom: 24px; }
 @media (max-width: 359px) {
   /* Six tabs at 320 px: "Wallpapers" must stay inside its column. */
   .nav-mobile { padding-left: 2px; padding-right: 2px; }
-  .nav-mobile button { padding-left: 0; padding-right: 0; font-size: 9.5px; letter-spacing: -0.02em; }
+  .nav-mobile button { padding-left: 0; padding-right: 0; font-size: 11px; letter-spacing: -0.02em; }
   .set-nav { padding: 8px 8px; }
   .set-nav button { padding: 8px 6px; gap: 5px; font-size: 12px; }
   .set-control { justify-content: flex-start; }
@@ -681,15 +681,6 @@ html.native .topbar { padding-top: var(--sat); }
 
 /* Account: verify email, 18+ / optional password on the welcome screen, set a password (Google accounts) */
 .auth-mismatch { color: #ffb4a8 !important; }
-.welcome-pw { font-size: 14px; }
-.welcome-pw summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; color: var(--text); }
-.welcome-pw summary::-webkit-details-marker { display: none; }
-.welcome-pw summary .muted { margin-left: -2px; }
-.welcome-pw-arrow { flex: none; color: var(--text-2); transform: rotate(-90deg); transition: transform 0.2s; }
-.welcome-pw[open] .welcome-pw-arrow { transform: none; }
-.welcome-pw-body { display: grid; gap: 16px; margin-top: 12px; }
-.welcome-pw-body .auth-field { gap: 8px; }
-.welcome-pw p { margin: 0; font-size: 13px; line-height: 1.5; }
 /* #65: room between the Spotify card's text and its button. */
 .spotify-connect .muted { margin-bottom: 18px; }
 .account-pw { display: grid; gap: 10px; }
@@ -742,3 +733,24 @@ html.native .topbar { padding-top: var(--sat); }
 
 /* Very narrow phones: a smaller logo leaves room for the place name in the search box. */
 @media (max-width: 360px) { .topbar { gap: 8px; padding: 0 12px; } .logo img { height: 18px; } }
+
+/* Rare options stay one tap away */
+.set-more { border-top: 1px solid var(--line); }
+.set-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; list-style: none; cursor: pointer; color: var(--text-2); font-size: 14.5px; }
+.set-more > summary::-webkit-details-marker { display: none; }
+.set-more > summary:hover { color: var(--text); }
+.set-more > summary svg { transition: transform 0.2s var(--ease); } .set-more[open] > summary svg { transform: rotate(180deg); }
+.set-more[open] > summary + .set-row { border-top: 1px solid var(--line); }
+.nav-settings { min-height: 44px; }
+.wall-admin { display: inline-block; margin-bottom: 10px; padding: 4px 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); font-size: 13px; color: var(--text); }
+
+/* Admin panel: Features */
+.ft-list, .ft-log { list-style: none; margin: 0; padding: 0; display: grid; }
+.ft-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 18px 0; } .ft-list li + li, .ft-log li + li { border-top: 1px solid var(--line); }
+.ft-list h3 { font: 500 16px var(--display); } .ft-list p { font-size: 14px; color: var(--text-2); } .ft-list small, .ft-log small { display: block; margin-top: 4px; font-size: 13px; color: var(--text-3); }
+.ft-ask { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.09); } .ft-ask p { flex: 1; min-width: 180px; color: var(--text); }
+.ft-log li { padding: 12px 0; font-size: 14px; } .ft-log { max-height: 420px; overflow: auto; }
+/* Bright clouds can stand behind these words; a soft dark edge keeps them readable. */
+.hero-sub, .hero-time, .hero-line, .hero-cond { text-shadow: 0 0 2px rgba(6, 12, 30, 0.45), 0 1px 10px rgba(6, 12, 30, 0.6); } .hero-sub { color: var(--text); }
+@media (max-width: 560px) { .set-location { flex-wrap: wrap; } .set-location .set-label { flex: 1 1 calc(100% - 70px); min-width: 0; max-width: none; } .set-location .set-control { width: 100%; justify-content: flex-start; } }
+.hero { position: relative; isolation: isolate; } .hero::before { content: ''; position: absolute; z-index: -1; inset: 0 auto 0 -40px; width: min(620px, 112%); pointer-events: none; background: radial-gradient(closest-side, rgba(10, 18, 40, 0.5), rgba(10, 18, 40, 0.34) 55%, transparent); }

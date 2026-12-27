@@ -66,7 +66,6 @@ export function sceneColours(mode, seed = 0) {
   const [uA, uB, uC, uD] = m.h.map((h, i) => hsl((h + r + 1) % 1, m.s[i], m.l[i]))
   return { uA, uB, uC, uD }
 }
-export const seedOf = (t) => { let s = 7; for (const ch of `${t?.id || ''}`) s = (s * 31 + ch.charCodeAt(0)) % 9973; return s }
 
 export default function MusicScene({ mode, seed, level, still, active }) {
   const ref = useRef(null)

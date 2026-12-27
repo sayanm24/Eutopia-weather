@@ -3,6 +3,7 @@ import Root from './Root.jsx'
 import { SettingsProvider } from './hooks/useSettings.jsx'
 import { PlayerProvider } from './hooks/usePlayer.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
+import { FeaturesProvider } from './hooks/useFeatures.jsx'
 import { CALLBACK_PATH, completeSpotifyLogin } from './services/spotify.js'
 import { isNative } from './native.js'
 import { isFestive } from './festive.js'
@@ -14,9 +15,9 @@ import './styles/account.css'
 import './styles/feedback.css'
 import './styles/festive.css'
 import './styles/skyhaze.css'
-import './styles/wallpapers.css'
 import './styles/cards.css'
 import './styles/music.css'
+import './styles/water.css'
 
 // Christmas icon on the browser tab (website only; the normal icon is back after 6 Jan).
 if (isFestive()) {
@@ -36,9 +37,11 @@ const boot = fromSpotify
 boot.then(() => createRoot(document.getElementById('root')).render(
   <SettingsProvider>
     <AuthProvider>
-      <PlayerProvider>
-        <Root initialView={fromSpotify ? 'music' : 'home'} />
-      </PlayerProvider>
+      <FeaturesProvider>
+        <PlayerProvider>
+          <Root initialView={fromSpotify ? 'music' : 'home'} />
+        </PlayerProvider>
+      </FeaturesProvider>
     </AuthProvider>
   </SettingsProvider>,
 ))

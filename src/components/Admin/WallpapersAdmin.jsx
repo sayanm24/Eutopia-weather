@@ -1,3 +1,4 @@
+import '../../styles/wallpapers.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { FESTIVALS } from '../../engines/festivals.js'

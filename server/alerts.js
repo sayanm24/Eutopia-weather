@@ -62,7 +62,10 @@ async function weatherFor(areas, env, fetchFn) {
 /** One round. `db` and `send` are passed in, so tests run the whole round without Google. */
 export async function runRound({ db, send, env = {}, now = Date.now(), fetchFn = fetch, pick }) {
   if (!(await db.lock(now))) return { skipped: 'A round ran less than 4 minutes ago.' }
-  const subs = await db.due(now, MAX_SUBS)
+  const open = db.open ? await db.open() : 'all' // admin panel → Features → Notifications
+  if (open === 'off') return { skipped: 'Notifications are switched off.' }
+  let subs = await db.due(now, MAX_SUBS)
+  if (open === 'admins') { const ok = await Promise.all(subs.map((s) => db.isAdmin(s.uid))); subs = subs.filter((_, i) => ok[i]) }
   const areas = new Map()
   for (const s of subs) if (Number.isFinite(s.lat) && Number.isFinite(s.lon) && (areas.has(s.area) || areas.size < MAX_AREAS)) areas.set(s.area, { lat: s.lat, lon: s.lon })
   const keys = [...areas.keys()]
@@ -105,6 +108,15 @@ export function firestore(key, fetchFn = fetch) {
       // Only one of two rounds started together gets past this.
       const only = doc ? `currentDocument.updateTime=${encodeURIComponent(doc.updateTime)}` : 'currentDocument.exists=false'
       return (await call(`/pushMeta/run?${only}`, { method: 'PATCH', body: JSON.stringify({ fields: { at: wrap(now) } }) })).ok
+    },
+    async open() {
+      const r = await call('/siteConfig/features')
+      const v = r.ok ? plain((await r.json()).fields?.notifications) : null
+      return ['off', 'admins', 'all'].includes(v) ? v : 'all'
+    },
+    async isAdmin(uid) {
+      const r = await call(`/admins/${encodeURIComponent(uid)}`)
+      return r.ok && plain((await r.json()).fields?.role) === 'admin'
     },
     async due(now, limit) {
       const r = await call(':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'push' }], where: { fieldFilter: { field: { fieldPath: 'due' }, op: 'LESS_THAN_OR_EQUAL', value: wrap(now) } }, orderBy: [{ field: { fieldPath: 'due' } }], limit } }) })

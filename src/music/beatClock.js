@@ -1,7 +1,7 @@
 // Where the beat is, worked out from what every player does tell us: the playback position, plus the song's BPM and the
 // time of its first beat. Audio is never read (YouTube's player doesn't allow it, and we don't work around that).
 // The position arrives a few times a second and slightly late, so the clock runs by itself and is eased towards it.
-import { load } from '../utils/storage.js'
+import { load, save } from '../utils/storage.js'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 
@@ -39,6 +39,23 @@ export class BeatClock {
     const n = Math.floor(b)
     return { n, phase: b - n }
   }
+  /** Every beat of the song (never halved): the time of beat k, and the beat at a time. */
+  timeOf(k) {
+    const L = this.beats; const spb = 60 / (this.bpm || 100)
+    if (!L) return this.offset + k * spb
+    if (k < 0) return L[0] + k * spb
+    const i = Math.floor(k); const e = L.length - 1
+    return i >= e ? L[e] + (k - e) * spb : L[i] + (L[i + 1] - L[i]) * (k - i)
+  }
+  indexAt(t) {
+    const L = this.beats; const spb = 60 / (this.bpm || 100)
+    if (!L) return (t - this.offset) / spb
+    if (t <= L[0]) return (t - L[0]) / spb
+    const e = L.length - 1; if (t >= L[e]) return e + (t - L[e]) / spb
+    let lo = 0; let hi = e
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m] <= t) lo = m; else hi = m }
+    return lo + (t - L[lo]) / Math.max(0.05, L[hi] - L[lo])
+  }
   /** Is there a true beat to hit, or only an estimate to flow with? */
   get sharp() { return this.source === 'tapped' || this.source === 'known' }
   /** 0..1 swell right now. A real beat rises quickly and falls away; an estimate rises and falls softly at the song's likely speed. */
@@ -52,9 +69,36 @@ export class BeatClock {
 
 const KEY = 'beats' // song id → [bpm, offset], from when beats were tapped by hand
 export const savedBeat = (id) => { const v = load(KEY, {})[id]; return v ? { bpm: v[0], offset: v[1], source: 'tapped' } : null }
+/** The straight line that fits a few taps best, or null while they don't agree. */
+export function fromTaps(taps) {
+  if (taps.length < 4) return null
+  const gaps = taps.slice(1).map((t, i) => t - taps[i]).sort((a, b) => a - b)
+  const mid = gaps[Math.floor(gaps.length / 2)]
+  if (!(mid > 0.2 && mid < 1.6)) return null
+  // Which beat was each tap? (a missed tap counts as two beats), then the straight line that fits them best.
+  let n = 0
+  const pts = taps.map((t, i) => { if (i) n += Math.max(1, Math.round((t - taps[i - 1]) / mid)); return [n, t] })
+  const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length
+  const my = pts.reduce((s, p) => s + p[1], 0) / pts.length
+  const beat = pts.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / pts.reduce((s, p) => s + (p[0] - mx) ** 2, 0)
+  const off = my - beat * mx
+  const err = Math.sqrt(pts.reduce((s, p) => s + (p[1] - off - beat * p[0]) ** 2, 0) / pts.length)
+  if (!(beat > 0.2) || err > beat * 0.16) return null
+  return { bpm: Math.round(600 / beat) / 10, offset: Math.round((((off % beat) + beat) % beat) * 1000) / 1000, taps: taps.length }
+}
+export function saveBeat(id, v) {
+  const all = load(KEY, {})
+  delete all[id]
+  if (v) all[id] = [v.bpm, v.offset]
+  const keys = Object.keys(all)
+  keys.slice(0, Math.max(0, keys.length - 300)).forEach((k) => delete all[k])
+  save(KEY, all)
+}
 /** The song's real beats when they were found, then what the listener tapped in older versions, then an estimate from its mood. */
-export function beatFor(track, estimate, found = null) {
+export function beatFor(track, estimate, found = null, tune = null) {
   if (!track) return { bpm: 0 }
+  if (tune?.bpm) return { bpm: tune.bpm, offset: tune.first || 0, source: 'known' } // set by an admin in the Song Tuner
+  if (load(KEY, {})[track.id]) return savedBeat(track.id) // the listener's own taps
   if (found?.beats) return { bpm: found.bpm, beats: found.beats, source: 'known' }
   const own = savedBeat(track.id)
   if (own) return own

@@ -1,4 +1,5 @@
 // The choice form after a first sign-in. Shown once: finishing or skipping it is remembered with the account.
+import '../../styles/wallpapers.css'
 import { useState } from 'react'
 import { usePrefs } from '../../wallpapers/store.js'
 import { useFestival, useWallContext } from './WallpapersView.jsx'

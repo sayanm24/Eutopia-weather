@@ -6,7 +6,7 @@ import { openFeedback } from './FeedbackDialog.jsx'
 import { WordmarkSnow } from '../Festive/FestiveLogo.jsx'
 import { isFestive } from '../../festive.js'
 
-const PAGES = [['home', 'Home'], ['forecast', 'Forecast'], ['map', 'Weather Map'], ['music', 'Music'], ['wallpapers', 'Wallpapers'], ['settings', 'Settings']]
+const PAGES = [['home', 'Home'], ['forecast', 'Forecast'], ['map', 'Map'], ['music', 'Music'], ['settings', 'Settings']]
 
 /**
  * Site footer (bug #58): big SkyHaze logo, page links, feedback, legal, contact, data credits.

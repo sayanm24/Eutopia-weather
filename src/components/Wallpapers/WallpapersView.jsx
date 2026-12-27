@@ -142,7 +142,7 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
   return (
     <div className="view walls">
       <header className="walls-head">
-        <div><h1>Wallpapers</h1><p>{ctx.place ? `Your sky over ${ctx.place}, living on your phone` : 'Your sky, living on your phone'}</p></div>
+        <div><span className="wall-admin">Admin preview</span><h1>Wallpapers</h1><p>{ctx.place ? `Your sky over ${ctx.place}, living on your phone` : 'Your sky, living on your phone'}</p></div>
         <button className="btn btn-ghost" onClick={() => setForm(true)}><SlidersHorizontal size={15} aria-hidden="true" /> My choices</button>
       </header>
       <div className="walls-tabs" role="tablist" aria-label="Wallpapers">

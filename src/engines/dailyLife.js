@@ -52,7 +52,7 @@ export function usefulLine(data, now, { aqi = null, t = String, sunset = null, i
   if (GROUP[current.env] === 'storm') return 'There’s lightning around. Better to stay in for now.'
   if (r.now && r.stop) return `Rain should ease around ${t(r.stop)}.`
   if (r.now) return 'It’s going to stay wet for a while. Take an umbrella.'
-  if (r.start) { const h = (r.start - now) / 3600; return h <= 1.2 ? 'Rain is close. Take an umbrella if you’re heading out.' : `Dry until about ${t(r.start)}, then rain is likely.` }
+  if (r.start) { const h = (r.start - now) / 3600; return h <= 1.2 ? 'Rain is close. Take an umbrella if you’re heading out.' : `Rain likely around ${t(r.start)}. Carry an umbrella.` }
   if (has(aqi) && aqi > 150) return `The air is ${aqiBand(aqi).label.toLowerCase()} today. A mask helps outside.`
   const uvNext = Math.max(0, ...hoursAhead(hourly, now, 4).map((h) => h.uv).filter(has))
   if (has(feels) && feels >= 38) return 'It’s draining out there. Stay in the shade and keep water with you.'

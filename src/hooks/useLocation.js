@@ -17,7 +17,7 @@ const GEO_MESSAGES = {
 // Shown when the best fix we got is still rough (network / IP based, worse than ~2 km).
 const APPROX_MESSAGE = isNative
   ? 'Only an approximate location was shared. For your exact area turn on “Use precise location”: Settings → Apps → EUTOPIA → Permissions → Location.'
-  : 'Your device shared only an approximate location, so the city is shown. Turn on Location / GPS (and “Precise location” for your browser) for your exact area.'
+  : 'Showing your city. For your exact area, turn on GPS and “Precise location” for your browser.'
 
 const VISIT_GAP = 30 * 60 * 1000 // away this long → coming back is a new visit (a searched city ends)
 const FOLLOW_EVERY = 10 * 60 * 1000 // while the app stays open in front of the user

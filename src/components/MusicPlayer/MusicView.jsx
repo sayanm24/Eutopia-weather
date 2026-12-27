@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { TrackList, useLikesVersion } from './parts.jsx'
 import SpotifyAccessRequest from './SpotifyAccessRequest.jsx'
-import { Play, ListMusic, Loader2, RotateCw, RefreshCw, Heart, Shuffle } from 'lucide-react'
+import { ChevronDown, Play, ListMusic, Loader2, RotateCw, RefreshCw, Heart, Shuffle } from 'lucide-react'
 import { fetchMix, forYouMix, pickCards, searchMusic, SOURCE_LABEL } from '../../services/musicApi.js'
 import { browserPlaybackSupported, connectSpotify, disconnectSpotify, spotifyHold, spotifyTopArtists } from '../../services/spotify.js'
 import { mixScore, recordMixUse, setExternalArtists, setTasteFestival } from '../../utils/musicTaste.js'
@@ -15,12 +15,20 @@ import { mixIcon } from './mixIcon.js'
 import { ListHeart, MusicNotes } from './phosphor.jsx'
 import { SpotifyPlaylistRow, usePlaylistTracks } from './SpotifyPlaylists.jsx'
 import NowPlaying from './NowPlaying.jsx'
+import { useFeatures } from '../../hooks/useFeatures.jsx'
 import YouTubePlaylists, { useYouTubePlaylist } from './YouTubePlaylists.jsx'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import SearchSuggest from './SearchSuggest.jsx'
 import { Why } from './Tune.jsx'
 import { countMiss } from '../../services/searchMisses.js'
 import { missText } from '../../recs/clean.js'
+
+// The water show loads only for people it is open to; everyone else keeps the earlier player.
+const WaterPlayer = lazy(() => import('./WaterPlayer.jsx'))
+function Player({ sky, ...props }) {
+  if (!useFeatures().can('waterShow')) return <NowPlaying {...props} />
+  return <Suspense fallback={<div className="ws is-wait" />}><WaterPlayer {...props} sky={sky} /></Suspense>
+}
 
 /** " in about N minutes" until Spotify's hold ends ("" when under a minute). */
 const holdIn = (hold) => { const min = Math.ceil((hold.until - Date.now()) / 60e3); return min > 1 ? ` in about ${min} minutes` : '' }
@@ -51,7 +59,7 @@ function shuffle(list) {
 const defaultLanguages = (loc) =>
   (loc?.country === 'IN' || /india/i.test(loc?.country || '') ? ['hi', 'en'] : ['en'])
 
-export default function MusicView({ resolved, simulated, override = null, data = null }) {
+export default function MusicView({ sky, resolved, simulated, override = null, data = null }) {
   // `override` carries a forecast day's mood when opened from the Forecast page.
   const mood = override?.music || resolved.music
   const envId = override?.envId || resolved.id
@@ -247,6 +255,12 @@ export default function MusicView({ resolved, simulated, override = null, data =
 
   return (
     <div className="view music">
+      <Player sky={sky}
+        bucket={profile.bucket} target={profile.targets} env={envId} current={override ? null : data?.current} isNight={Boolean(resolved.scene?.night)}
+        idleTitle="Nothing playing yet" idleText="Pick a mix below, paste a playlist, or start with what fits the sky right now."
+        onStart={ready && state.status === 'ready' && state.tracks.length ? () => onPlay(state.tracks[0], state.tracks) : null}
+      />
+
       <header className="view-head">
         <p className="eyebrow">{label}</p>
         <h1>{profile.title || mood.title}</h1>
@@ -254,11 +268,6 @@ export default function MusicView({ resolved, simulated, override = null, data =
         <ul className="chips" aria-label="Why these picks">{profile.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
       </header>
 
-      <NowPlaying
-        bucket={profile.bucket} target={profile.targets} env={envId} current={override ? null : data?.current} isNight={Boolean(resolved.scene?.night)}
-        idleTitle="Nothing playing yet" idleText="Pick a mix below, paste a playlist, or start with what fits the sky right now."
-        onStart={ready && state.status === 'ready' && state.tracks.length ? () => onPlay(state.tracks[0], state.tracks) : null}
-      />
 
       {status === undefined && <p className="empty"><Loader2 size={16} className="spin" aria-hidden="true" /> Checking music services…</p>}
       {status === null && (
@@ -271,19 +280,6 @@ export default function MusicView({ resolved, simulated, override = null, data =
         </p>
       )}
 
-      {hasSpotify && status?.youtube && (
-        <section className="music-service" aria-label="Play with">
-          <h2 className="section-title">Play with</h2>
-          <div className="lang-chips" role="group" aria-label="Music service">
-            <button type="button" className={`chip-btn${service === 'spotify' ? ' on' : ''}`} aria-pressed={service === 'spotify'} onClick={() => { setChoice('spotify'); setSpotifyMsg('') }}>
-              Spotify (Premium)
-            </button>
-            <button type="button" className={`chip-btn${service === 'youtube' ? ' on' : ''}`} aria-pressed={service === 'youtube'} onClick={() => setChoice('youtube')}>
-              YouTube (free)
-            </button>
-          </div>
-        </section>
-      )}
       {spotifyMsg && <p className="np-error" role="status">{spotifyMsg}</p>}
 
       {service === 'spotify' && !spotifyConnected && (
@@ -299,13 +295,6 @@ export default function MusicView({ resolved, simulated, override = null, data =
           <SpotifyAccessRequest />
         </section>
       )}
-      {service === 'spotify' && spotifyConnected && (
-        <p className="lang-line">
-          Spotify{spotifyName ? `: ${spotifyName}` : ''} · {browserPlaybackSupported() ? 'plays in this browser' : 'plays on your Spotify app'}
-          <button type="button" className="link-btn" onClick={() => { disconnectSpotify(); setChoice('youtube') }}>Disconnect</button>
-        </p>
-      )}
-
       {service && (!langsAsked || editLangs) && (
         <section aria-label="Song languages" className={`music-langs${langsAsked ? '' : ' panel glass ask'}`}>
           <h2 className="section-title">{langsAsked ? 'Song languages' : 'Which languages do you listen to?'}</h2>
@@ -320,13 +309,6 @@ export default function MusicView({ resolved, simulated, override = null, data =
           <div><button type="button" className="btn btn-accent" onClick={confirmLangs}>{langsAsked ? 'Done' : 'Save languages'}</button></div>
         </section>
       )}
-      {service && langsAsked && !editLangs && (
-        <p className="lang-line">
-          Songs in {LANGUAGES.filter((l) => languages.includes(l.id)).map((l) => l.label).join(', ')}
-          <button type="button" className="link-btn" onClick={() => setEditLangs(true)}>Change</button>
-        </p>
-      )}
-
       {ready && (
         <section aria-label="Recommended mixes">
           <h2 className="section-title">Picked for right now</h2>
@@ -475,12 +457,47 @@ export default function MusicView({ resolved, simulated, override = null, data =
         </section>
       )}
 
-      <p className="fineprint">
-        {service === 'spotify'
-          ? 'Spotify songs play with your own Premium account, in this browser on a computer or through your Spotify app on a phone (which keeps playing with the screen off). Liking a song also saves it to your Spotify library. Your own Spotify playlists and Liked Songs play right here too.'
-          : 'YouTube songs play in YouTube’s own player, which stays visible while it plays and pauses when the screen locks. With Spotify Premium you can switch to Spotify above.'}
-        {' '}Liked songs and languages follow you to every device.
-      </p>
+      {service && (
+        <details className="set-more music-more" open={!ready || undefined}>
+          <summary>More: music service, languages<ChevronDown size={17} aria-hidden="true" /></summary>
+          <div>
+            {hasSpotify && status?.youtube && (
+              <section className="music-service" aria-label="Play with">
+                <h2 className="section-title">Play with</h2>
+                <div className="lang-chips" role="group" aria-label="Music service">
+                  <button type="button" className={`chip-btn${service === 'spotify' ? ' on' : ''}`} aria-pressed={service === 'spotify'} onClick={() => { setChoice('spotify'); setSpotifyMsg('') }}>
+                    Spotify (Premium)
+                  </button>
+                  <button type="button" className={`chip-btn${service === 'youtube' ? ' on' : ''}`} aria-pressed={service === 'youtube'} onClick={() => setChoice('youtube')}>
+                    YouTube (free)
+                  </button>
+                </div>
+              </section>
+            )}
+            {service === 'spotify' && spotifyConnected && (
+              <p className="lang-line">
+                Spotify{spotifyName ? `: ${spotifyName}` : ''} · {browserPlaybackSupported() ? 'plays in this browser' : 'plays on your Spotify app'}
+                <button type="button" className="link-btn" onClick={() => { disconnectSpotify(); setChoice('youtube') }}>Disconnect</button>
+              </p>
+            )}
+
+            {service && langsAsked && !editLangs && (
+              <p className="lang-line">
+                Songs in {LANGUAGES.filter((l) => languages.includes(l.id)).map((l) => l.label).join(', ')}
+                <button type="button" className="link-btn" onClick={() => setEditLangs(true)}>Change</button>
+              </p>
+            )}
+
+            <p className="fineprint">
+              {service === 'spotify'
+                ? 'Spotify songs play with your own Premium account, in this browser on a computer or through your Spotify app on a phone (which keeps playing with the screen off). Liking a song also saves it to your Spotify library. Your own Spotify playlists and Liked Songs play right here too.'
+                : 'YouTube songs play in YouTube’s own player, which stays visible while it plays and pauses when the screen locks. With Spotify Premium you can switch to Spotify above.'}
+              {' '}Liked songs and languages follow you to every device.
+            </p>
+
+          </div>
+        </details>
+      )}
     </div>
   )
 }

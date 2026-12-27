@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Home, CalendarDays, Map, Music2, Settings, Wallpaper } from 'lucide-react'
+import { Home, CalendarDays, Map, Music2, Wallpaper } from 'lucide-react'
 import FestiveLogo from '../Festive/FestiveLogo.jsx'
 import { isFestive } from '../../festive.js'
 
-export const VIEWS = [
+const VIEWS = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'forecast', label: 'Forecast', icon: CalendarDays },
-  { id: 'map', label: 'Weather Map', short: 'Map', icon: Map },
+  { id: 'map', label: 'Map', short: 'Map', icon: Map },
   { id: 'music', label: 'Music', icon: Music2 },
-  { id: 'wallpapers', label: 'Wallpapers', icon: Wallpaper },
-  { id: 'settings', label: 'Settings', icon: Settings },
 ]
+const WALLS = { id: 'wallpapers', label: 'Wallpapers', icon: Wallpaper }
 
 export function Logo() {
   return (
@@ -34,14 +33,15 @@ function useScrolled(threshold = 8) {
   return scrolled
 }
 
-export default function Navigation({ view, onChange, search, account }) {
+export default function Navigation({ view, onChange, search, account, walls }) {
+  const views = walls ? [...VIEWS, WALLS] : VIEWS
   const scrolled = useScrolled()
   return (
     <>
       <header className={`topbar${scrolled ? ' is-scrolled' : ''}${view === 'settings' ? ' on-settings' : ''}`}>
         <button className="logo-btn" onClick={() => onChange('home')} aria-label="SkyHaze home"><Logo /></button>
         <nav className="nav-desktop" aria-label="Main">
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <button key={v.id} className={view === v.id ? 'active' : ''} onClick={() => onChange(v.id)} aria-current={view === v.id ? 'page' : undefined}>
               {view === v.id && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
               <span>{v.label}</span>
@@ -55,7 +55,7 @@ export default function Navigation({ view, onChange, search, account }) {
       </header>
 
       <nav className="nav-mobile" aria-label="Main">
-        {VIEWS.map(({ id, label, short, icon: Icon }) => (
+        {views.map(({ id, label, short, icon: Icon }) => (
           <button key={id} className={view === id ? 'active' : ''} onClick={() => onChange(id)} aria-current={view === id ? 'page' : undefined}>
             <Icon size={20} strokeWidth={1.6} aria-hidden="true" />
             <span>{short || label}</span>

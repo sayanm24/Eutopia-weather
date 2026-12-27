@@ -1,3 +1,4 @@
+import '../../styles/wallpapers.css'
 import Create from './Create.jsx'
 import WallpapersView, { useWallContext } from './WallpapersView.jsx'
 

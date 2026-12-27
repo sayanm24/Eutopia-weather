@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Bell, BellOff, Loader2, Share, SquarePlus } from 'lucide-react'
+import { Bell, BellOff, ChevronDown, Loader2, Share, SquarePlus } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { alertPrefs, alertsState, change, onAlertPrefs, showExample, turnOff, turnOn } from '../../alerts/client.js'
+import { useFeatures } from '../../hooks/useFeatures.jsx'
 import { word } from '../../alerts/decide.js'
 import { LANGS } from '../../alerts/lines.js'
 import { placeName } from '../../utils/format.js'
@@ -16,7 +17,8 @@ const WHY = { // clear states instead of a dead button
 }
 
 export default function AlertsSettings({ Row, Switch, Segmented, location }) {
-  const { user, isAdmin } = useAuth() || {}
+  const { user } = useAuth() || {}
+  const { isAdmin } = useFeatures()
   const [state, setState] = useState('loading')
   const [p, setP] = useState(alertPrefs)
   const [busy, setBusy] = useState(false)
@@ -58,11 +60,15 @@ export default function AlertsSettings({ Row, Switch, Segmented, location }) {
         {msg && <p className="alert-msg" role="alert">{msg}</p>}
       </div>
       <Row title="Language"><Segmented label="Alert language" value={p.lang} onChange={(lang) => set({ lang })} options={LANGS.map((l) => ({ value: l.id, label: l.label }))} /></Row>
-      <Row title="Rain on its way" hint="About an hour ahead. “Likely” when two forecasts agree, “chance of” when only one does."><Switch on={p.rain} label="Rain alerts" onChange={() => set({ rain: !p.rain })} /></Row>
-      <Row title="Morning summary" hint="One notification between 7 and 9 AM with the day ahead: the temperature now, the day’s high and whether to expect rain."><Switch on={p.morning} label="Morning summary" onChange={() => set({ morning: !p.morning })} /></Row>
-      <Row title="Hot days, cold nights, clear skies" hint="Now and then, never more than once in three days each."><Switch on={p.extras} label="Hot days, cold nights and clear skies" onChange={() => set({ extras: !p.extras })} /></Row>
-      <Row title="Serious warnings" hint="Thunderstorm, extreme heat, poor air."><Switch on={p.serious} label="Serious warnings" onChange={() => set({ serious: !p.serious })} /></Row>
-      <Row title="Storm warnings at night too" hint="Off keeps every alert silent from 10 PM to 7 AM."><Switch on={p.serious && p.seriousNight} disabled={!p.serious} label="Storm warnings at night too" onChange={() => set({ seriousNight: !p.seriousNight })} /></Row>
+      <Row title="Tone" hint="Dangerous weather is always told straight."><Segmented label="Alert tone" value={p.tone} onChange={(tone) => set({ tone })} options={[{ value: 'funny', label: 'Playful' }, { value: 'flirty', label: 'Flirty' }, { value: 'simple', label: 'Simple' }]} /></Row>
+      <details className="set-more">
+        <summary>Choose which alerts<ChevronDown size={17} aria-hidden="true" /></summary>
+        <Row title="Rain on its way" hint="About an hour ahead. “Likely” when two forecasts agree, “chance of” when only one does."><Switch on={p.rain} label="Rain alerts" onChange={() => set({ rain: !p.rain })} /></Row>
+        <Row title="Morning summary" hint="One notification between 7 and 9 AM with the day ahead: the temperature now, the day’s high and whether to expect rain."><Switch on={p.morning} label="Morning summary" onChange={() => set({ morning: !p.morning })} /></Row>
+        <Row title="Hot days, cold nights, clear skies" hint="Now and then, never more than once in three days each."><Switch on={p.extras} label="Hot days, cold nights and clear skies" onChange={() => set({ extras: !p.extras })} /></Row>
+        <Row title="Serious warnings" hint="Thunderstorm, extreme heat, poor air."><Switch on={p.serious} label="Serious warnings" onChange={() => set({ serious: !p.serious })} /></Row>
+        <Row title="Storm warnings at night too" hint="Off keeps every alert silent from 10 PM to 7 AM."><Switch on={p.serious && p.seriousNight} disabled={!p.serious} label="Storm warnings at night too" onChange={() => set({ seriousNight: !p.seriousNight })} /></Row>
+      </details>
       {on && here && here.place !== p.place && <Row title={`Alerts follow ${p.place || 'your first place'}`} hint="Only a rounded area of about 11 km is stored."><button type="button" className="btn btn-ghost" onClick={() => set(here)}>Use {here.place}</button></Row>}
     </>
   )

@@ -17,10 +17,10 @@ import { isNative } from '../native.js'
 const AuthContext = createContext(null)
 
 const MESSAGES = {
-  'auth/invalid-credential': 'Email or password is incorrect.',
-  'auth/wrong-password': 'Email or password is incorrect.',
-  'auth/user-not-found': 'Email or password is incorrect.',
-  'auth/invalid-login-credentials': 'Email or password is incorrect.',
+  'auth/invalid-credential': 'Email or password is incorrect. New here? Create an account first. Joined with Google? Use “Continue with Google”.',
+  'auth/wrong-password': 'Email or password is incorrect. New here? Create an account first. Joined with Google? Use “Continue with Google”.',
+  'auth/user-not-found': 'Email or password is incorrect. New here? Create an account first. Joined with Google? Use “Continue with Google”.',
+  'auth/invalid-login-credentials': 'Email or password is incorrect. New here? Create an account first. Joined with Google? Use “Continue with Google”.',
   'auth/email-already-in-use': 'An account with this email already exists. Sign in instead.',
   'auth/account-exists-with-different-credential': 'This email is already registered with a password. Sign in with your password.',
   'auth/weak-password': 'Choose a longer password (at least 8 characters).',

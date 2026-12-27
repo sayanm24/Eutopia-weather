@@ -4,7 +4,7 @@
 import test, { after, before } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
-import { arrayRemove, arrayUnion, Bytes, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, increment, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
+import { arrayRemove, arrayUnion, Bytes, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, increment, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
 
 let env, me, other, nobody, admin
 before(async () => {
@@ -52,12 +52,32 @@ test('missed searches: count up by one, no identity, admins read', async () => {
   await assertFails(getDoc(doc(me, 'searchMisses/abc123'))); await assertSucceeds(getDoc(doc(admin, 'searchMisses/abc123')))
   await assertFails(setDoc(doc(me, 'searchMisses/zzz999'), { q: 'x'.repeat(80), lang: 'hi', source: 'youtube', n: 1 }))
 })
-test('wallpaper library: anyone reads, only admins write, checked fields', async () => {
+const openTo = (db, by, states, log = {}) => { const b = writeBatch(db); const l = doc(collection(db, 'featureLog')); if (log) b.set(l, { by, name: 'Boss', feature: 'wallpapers', from: 'admins', to: 'all', at: serverTimestamp(), ...log }); b.set(doc(db, 'siteConfig/features'), { wallpapers: 'admins', wallQuestions: 'off', waterShow: 'admins', notifications: 'all', change: l.id, updatedAt: serverTimestamp(), ...states }); return b.commit() }
+test('feature control: everyone reads, admins change it together with its history line', async () => {
+  await assertSucceeds(getDoc(doc(nobody, 'siteConfig/features')))
+  await assertSucceeds(openTo(admin, 'boss', { waterShow: 'all' }))
+  await assertFails(openTo(me, 'me', { wallpapers: 'all' })); await assertFails(openTo(nobody, 'me', {}))
+  await assertFails(openTo(admin, 'boss', {}, null)); await assertFails(openTo(admin, 'me', {}))
+  for (const bad of [{ wallpapers: 'maybe' }, { extra: 1 }, { updatedAt: new Date(0) }]) await assertFails(openTo(admin, 'boss', bad))
+  await assertSucceeds(getDocs(collection(admin, 'featureLog'))); await assertFails(getDocs(collection(me, 'featureLog'))); await assertFails(getDocs(collection(nobody, 'featureLog')))
+  const { docs } = await getDocs(collection(admin, 'featureLog')); await assertFails(deleteDoc(docs[0].ref)); await assertFails(updateDoc(docs[0].ref, { to: 'off' }))
+})
+test('song tunes: everyone reads, only admins write valid ones', async () => {
+  const tune = (x) => ({ title: 'Song', artist: 'Singer', bpm: 120.5, first: 0.42, builds: [20], drops: [30.1, 90], by: 'boss', updatedAt: serverTimestamp(), ...x }); const at = (db, id = 'yt_abcdefghijk') => doc(db, 'songTunes', id)
+  await assertSucceeds(setDoc(at(admin), tune())); await assertSucceeds(setDoc(at(admin), tune({ bpm: 96 }))); await assertSucceeds(getDoc(at(nobody)))
+  for (const db of [me, nobody]) { await assertFails(setDoc(at(db), tune({ by: 'me' }))); await assertFails(deleteDoc(at(db))) }
+  for (const bad of [{ bpm: 20 }, { bpm: '120' }, { first: -1 }, { drops: Array(25).fill(1) }, { by: 'me' }, { extra: 1 }, { updatedAt: new Date(0) }]) await assertFails(setDoc(at(admin), tune(bad)))
+  await assertFails(setDoc(at(admin, 'x'), tune())); await assertSucceeds(deleteDoc(at(admin)))
+})
+test('wallpaper library: readable once Wallpapers is open to everyone, only admins write, checked fields', async () => {
   const wall = (x) => ({ kind: 'still', name: 'Rain', type: 'image/png', bytes: 1000, parts: 1, poster: 'data:image/jpeg;base64,AAAA', w: 100, h: 200, seconds: 0, createdAt: serverTimestamp(), ...x })
   const part = { data: Bytes.fromUint8Array(new Uint8Array(1000)) }
   await assertSucceeds(setDoc(doc(admin, 'wallLibrary/a/parts/0'), part))
   await assertSucceeds(setDoc(doc(admin, 'wallLibrary/a'), wall()))
   await assertSucceeds(setDoc(doc(admin, 'wallLibrary/b'), wall({ kind: 'live', type: 'video/mp4', seconds: 12.5, poster: 'data:image/jpeg;base64,' + 'A'.repeat(150000) })))
+  for (const db of [me, nobody]) { await assertFails(getDocs(collection(db, 'wallLibrary'))); await assertFails(getDoc(doc(db, 'wallLibrary/a/parts/0'))); await assertFails(getDoc(doc(db, 'siteConfig/wallpapers'))) } // while it is for admins only
+  await assertSucceeds(getDocs(collection(admin, 'wallLibrary')))
+  await assertSucceeds(openTo(admin, 'boss', { wallpapers: 'all' }))
   await assertSucceeds(getDocs(collection(nobody, 'wallLibrary'))); await assertSucceeds(getDoc(doc(nobody, 'wallLibrary/a/parts/0')))
   for (const db of [me, nobody]) {
     await assertFails(setDoc(doc(db, 'wallLibrary/c'), wall())); await assertFails(setDoc(doc(db, 'wallLibrary/c/parts/0'), part))
