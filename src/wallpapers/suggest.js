@@ -101,7 +101,8 @@ export function forYou({ styles, prefs, taste = {}, ctx, mood = null, festival =
       name: p.c.name, why: p.fresh ? 'Something new for you' : why.length ? `Because ${why.join(' and ')}` : time ? `${p.c.name} at its best hour` : 'Picked for the sky right now', score: p.score,
     }
   })
-  if (festival) list.splice(Math.min(1, list.length), 0, { recipe: festivalRecipe({ festival, styles, prefs, ctx, seed: 1 + (day % 997) }), name: festival.name, why: `For ${festival.name}`, festival: true })
+  const open = styles.filter((x) => !x.hidden)
+  if (festival && open.length) list.splice(Math.min(1, list.length), 0, { recipe: festivalRecipe({ festival, styles: open, prefs, ctx, seed: 1 + (day % 997) }), name: festival.name, why: `For ${festival.name}`, festival: true })
   return list.slice(0, count)
 }
 
@@ -115,7 +116,7 @@ export function festivalRecipe({ festival, styles, prefs, ctx, seed = 1, style =
   const [s, c, time] = FEST_SCENE[festival.id] || ['dreamy', 'hill', 'dusk']
   const st = styles.find((x) => x.id === (style || s)) || styles[0]
   return makeRecipe({
-    kind: 'festival', festival: festival.id, name: `${festival.name} sky`, style: st.id, comp: comp || (st.id === s ? c : st.comps[0].id), seed, palette: 'natural',
+    kind: 'festival', festival: festival.id, name: `${festival.name} sky`, style: st.id, comp: comp || (st.id === s && st.comps.some((x) => x.id === c) ? c : st.comps[0].id), seed, palette: 'natural',
     follow: { ...prefs.follow, time: false, weather: false, festival: true }, screens: { ...prefs.screens },
     moment: momentOf(ctx, { time, env: festival.id === 'christmas' ? 'snow' : 'partly-cloudy' }),
   })

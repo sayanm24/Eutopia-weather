@@ -5,7 +5,9 @@ import SeekBar from '../components/MusicPlayer/SeekBar.jsx'
 import { markBlocked } from '../utils/ytBlocked.js'
 import { markPlayed, recordComplete, recordSkip } from '../utils/musicTaste.js'
 import { beatFor, clock, wakeBeats } from '../music/beatClock.js'
-import { songMood } from '../wallpapers/suggest.js'
+import { autoBeat, lookUp, onAutoBeat } from '../music/autoBeat.js'
+import { MODES } from '../music/modes.js'
+import { learnMode, onSongMode, songMode } from '../music/songMode.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
   apiTrack, browserPlaybackSupported, connectPlay, loadSpotifySdk, openSpotifyApp, pickConnectDevice, sdkTrack, spotifyNext, spotifyPause,
@@ -572,14 +574,17 @@ export function PlayerProvider({ children }) {
   // Signed-in listening time (services/tracking.js).
   useEffect(() => { setMusicPlaying(playing) }, [playing])
   // The beat clock follows the song and its state (YouTube also reports buffering and speed above).
-  const beatTarget = useRef(null)
-  const setBeatTarget = useCallback((t) => { beatTarget.current = t }, [])
   const refreshBeat = useCallback(() => {
     const t = queueRef.current[indexRef.current]
-    if (t) clock.song(beatFor(t, songMood(t, beatTarget.current || undefined).bpm)); else clock.song({ bpm: 0 })
+    if (t) clock.song(beatFor(t, MODES[songMode(t).id].bpm, autoBeat(t))); else clock.song({ bpm: 0 })
   }, [])
   useEffect(() => { clock.sync(0); clock.setRate(1); refreshBeat() }, [track?.id, refreshBeat])
   useEffect(() => { clock.setRunning(playing); wakeBeats() }, [playing])
+  // The real beat is looked up once the length is known; it takes over as soon as it arrives.
+  const beatDur = Math.round(progress.duration || 0)
+  useEffect(() => { if (playing && track && beatDur) lookUp(track, beatDur) }, [playing, track?.id, beatDur]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (playing && track) learnMode(track) }, [playing, track?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const a = onAutoBeat(refreshBeat); const b = onSongMode(refreshBeat); return () => { a(); b() } }, [refreshBeat])
 
   // Changing what comes next. The song playing stays where it is.
   const editQueue = useCallback((fn) => {
@@ -681,9 +686,9 @@ export function PlayerProvider({ children }) {
     // false while the phone's Spotify app plays and won't take remote volume (its hardware buttons do)
     volumeControl: engine !== 'spotify' || spRef.current.mode !== 'connect' || connectVolume,
     playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, prepareYouTube: ensureYouTube,
-    shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, setBeatTarget, startAt, setVideoSlot,
+    shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, startAt, setVideoSlot,
     clearSpotifyBlock: () => setSpotifyBlocked(false),
-  }), [track, queue, index, playing, progress, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube, shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, setBeatTarget, startAt])
+  }), [track, queue, index, playing, progress, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube, shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, startAt])
 
   return (
     <PlayerContext.Provider value={value}>

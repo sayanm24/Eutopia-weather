@@ -8,8 +8,8 @@ import { makeRecipe, PALETTES } from '../../wallpapers/recipe.js'
 import { forYou, MOODS, momentOf } from '../../wallpapers/suggest.js'
 import { EMPTY_PREFS, prefs as store } from '../../wallpapers/store.js'
 import { WallThumb } from './WallCard.jsx'
+import { available, useRemoved, visibleStyles } from '../../wallpapers/library.js'
 
-const SHOWN = STYLES.filter((s) => !s.hidden)
 const STEPS = ['Which skies do you love?', 'Pick your colours', 'What do you listen to?', 'What should it follow?', 'Moving or still?']
 const HINT = ['Choose as many as you like', 'Choose as many as you like', 'Your music mood shapes the picks', 'Your wallpaper can change by itself', 'You can change this for every wallpaper']
 const COLOURS = ['warm', 'cool', 'dark', 'pastel', 'vibrant']
@@ -57,14 +57,16 @@ export default function Chooser({ ctx, mood, festival, onClose, onOpen }) {
   const ref = useDialog(skip)
   const patch = (x) => setP((q) => ({ ...q, ...x }))
   const go = (n) => { setDir(n > step ? 1 : -1); if (n === 5) store.set({ ...p, done: true }); setStep(n) }
-  const scene = (style, comp, time, env, palette) => makeRecipe({ style, comp, seed: 3, palette: palette || 'natural', moment: momentOf(ctx, { time, env: env || 'partly-cloudy' }) })
+  const removed = useRemoved()
+  const styles = useMemo(() => visibleStyles(STYLES, removed), [removed])
+  const scene = (style, comp, time, env, palette) => available(makeRecipe({ style, comp, seed: 3, palette: palette || 'natural', moment: momentOf(ctx, { time, env: env || 'partly-cloudy' }) }), STYLES, removed)
   const tiles = useMemo(() => ({
-    styles: SHOWN.map((s) => [s, scene(s.id, s.preview.comp, 'golden')]),
+    styles: styles.filter((s) => !s.hidden).map((s) => [s, scene(s.id, s.preview.comp, 'golden')]),
     colours: COLOURS.map((c) => [c, scene(COL_SCENE[c][0], COL_SCENE[c][1], COL_SCENE[c][2], null, c)]),
     moods: MOODS.map(([m, label]) => [m, label, scene(...MOOD_SCENE[m])]),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [])
-  const picks = useMemo(() => forYou({ styles: STYLES, prefs: p, ctx, mood: p.moods[0] || mood, festival: p.follow.festival ? festival : null, count: 4 }).filter((x) => !x.festival).slice(0, 3), [p, ctx, mood, festival])
+  }), [styles])
+  const picks = useMemo(() => forYou({ styles, prefs: p, ctx, mood: p.moods[0] || mood, festival: p.follow.festival ? festival : null, count: 4 }).filter((x) => !x.festival).slice(0, 3), [p, ctx, mood, festival, styles])
   const now = picks[0]
 
   return (

@@ -10,6 +10,7 @@ export const VIEWS = [
   { id: 'map', label: 'Weather Map', short: 'Map', icon: Map },
   { id: 'music', label: 'Music', icon: Music2 },
   { id: 'wallpapers', label: 'Wallpapers', icon: Wallpaper },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ]
 
 export function Logo() {
@@ -33,7 +34,7 @@ function useScrolled(threshold = 8) {
   return scrolled
 }
 
-export default function Navigation({ view, onChange, search, account, settingsInMenu }) {
+export default function Navigation({ view, onChange, search, account }) {
   const scrolled = useScrolled()
   return (
     <>
@@ -49,8 +50,6 @@ export default function Navigation({ view, onChange, search, account, settingsIn
         </nav>
         <div className="topbar-end">
           <div className="topbar-search">{search}</div>
-          {/* Signed-in users find Settings in the profile menu; without an account it has its own button. */}
-          {!settingsInMenu && <button className={`icon-btn gear-btn${view === 'settings' ? ' is-on' : ''}`} onClick={() => onChange('settings')} aria-label="Settings" aria-current={view === 'settings' ? 'page' : undefined}><Settings size={20} strokeWidth={1.7} aria-hidden="true" /></button>}
           {account}
         </div>
       </header>

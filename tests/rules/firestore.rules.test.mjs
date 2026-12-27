@@ -4,7 +4,7 @@
 import test, { after, before } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
-import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, increment, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
+import { arrayRemove, arrayUnion, Bytes, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, increment, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
 
 let env, me, other, nobody, admin
 before(async () => {
@@ -51,5 +51,31 @@ test('missed searches: count up by one, no identity, admins read', async () => {
   await assertFails(miss(nobody)); await assertFails(miss(me, { n: increment(5) })); await assertFails(miss(me, { uid: 'me' })); await assertFails(miss(me, { q: 'changed' }))
   await assertFails(getDoc(doc(me, 'searchMisses/abc123'))); await assertSucceeds(getDoc(doc(admin, 'searchMisses/abc123')))
   await assertFails(setDoc(doc(me, 'searchMisses/zzz999'), { q: 'x'.repeat(80), lang: 'hi', source: 'youtube', n: 1 }))
+})
+test('wallpaper library: anyone reads, only admins write, checked fields', async () => {
+  const wall = (x) => ({ kind: 'still', name: 'Rain', type: 'image/png', bytes: 1000, parts: 1, poster: 'data:image/jpeg;base64,AAAA', w: 100, h: 200, seconds: 0, createdAt: serverTimestamp(), ...x })
+  const part = { data: Bytes.fromUint8Array(new Uint8Array(1000)) }
+  await assertSucceeds(setDoc(doc(admin, 'wallLibrary/a/parts/0'), part))
+  await assertSucceeds(setDoc(doc(admin, 'wallLibrary/a'), wall()))
+  await assertSucceeds(setDoc(doc(admin, 'wallLibrary/b'), wall({ kind: 'live', type: 'video/mp4', seconds: 12.5, poster: 'data:image/jpeg;base64,' + 'A'.repeat(150000) })))
+  await assertSucceeds(getDocs(collection(nobody, 'wallLibrary'))); await assertSucceeds(getDoc(doc(nobody, 'wallLibrary/a/parts/0')))
+  for (const db of [me, nobody]) {
+    await assertFails(setDoc(doc(db, 'wallLibrary/c'), wall())); await assertFails(setDoc(doc(db, 'wallLibrary/c/parts/0'), part))
+    await assertFails(deleteDoc(doc(db, 'wallLibrary/a'))); await assertFails(deleteDoc(doc(db, 'wallLibrary/a/parts/0')))
+  }
+  for (const bad of [{ extra: 1 }, { kind: 'live' }, { type: 'image/gif' }, { seconds: 3 }, { kind: 'live', type: 'video/mp4', seconds: 61 }, { name: '' }, { name: 'x'.repeat(61) },
+    { bytes: 16 * 1024 * 1024, parts: 18 }, { bytes: 2000000 }, { parts: 19 }, { poster: 'https://x.test/a.jpg' }, { poster: 'data:image/jpeg;base64,' + 'A'.repeat(160000) }, { w: 0 }, { h: 1.5 }, { createdAt: new Date(0) }]) await assertFails(setDoc(doc(admin, 'wallLibrary/c'), wall(bad)))
+  await assertFails(setDoc(doc(admin, 'wallLibrary/a'), wall({ name: 'Changed' })))
+  await assertFails(setDoc(doc(admin, 'wallLibrary/c/parts/18'), part))
+  await assertFails(setDoc(doc(admin, 'wallLibrary/c/parts/0'), { data: 'text' }))
+  await assertFails(setDoc(doc(admin, 'wallLibrary/c/parts/0'), { data: Bytes.fromUint8Array(new Uint8Array(900001)) }))
+  await assertSucceeds(deleteDoc(doc(admin, 'wallLibrary/a/parts/0'))); await assertSucceeds(deleteDoc(doc(admin, 'wallLibrary/a')))
+  const cfg = (db) => doc(db, 'siteConfig/wallpapers')
+  await assertSucceeds(setDoc(cfg(admin), { removed: arrayUnion('dreamy/lane') }, { merge: true }))
+  await assertSucceeds(setDoc(cfg(admin), { removed: arrayUnion('festival/holi') }, { merge: true }))
+  await assertSucceeds(setDoc(cfg(admin), { removed: arrayRemove('dreamy/lane', 'festival/holi') }, { merge: true }))
+  await assertSucceeds(getDoc(cfg(nobody)))
+  await assertFails(setDoc(cfg(me), { removed: [] }))
+  await assertFails(setDoc(cfg(admin), { removed: ['<script>'] })); await assertFails(setDoc(cfg(admin), { removed: [], other: 1 })); await assertFails(setDoc(doc(admin, 'siteConfig/other'), { removed: [] }))
 })
 test('nobody makes themselves an admin', async () => { await assertFails(setDoc(doc(me, 'admins/me'), { role: 'admin' })) })

@@ -13,6 +13,7 @@ import { momentOf, TIMES, WEATHERS } from '../../wallpapers/suggest.js'
 import { addRecent, replaceWall, saveWall, toggleLikeWall, learn, useWalls } from '../../wallpapers/store.js'
 import { canRecord, download, exportLoop, exportStill, fileName, share, shareImage, targetSize, videoSize } from '../../wallpapers/export.js'
 import { ScreenPicker } from './Chooser.jsx'
+import { useRemoved } from '../../wallpapers/library.js'
 
 const APPS = [Phone, MessageCircle, Camera, Globe, Mail, Music2, CloudSun, Bell]
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -174,6 +175,7 @@ export default function Preview({ start, id = null, ctx, extras, onClose, onOpen
     saveWall(recipe); if (!saved) learn(recipe, 0.5); setNote({ text: 'Saved in My Walls.' })
   }
   const st = styleOf(recipe.style)
+  const removed = useRemoved()
 
   return (
     <motion.div className={`preview${open ? ' is-open' : ''}`} role="dialog" aria-modal="true" aria-label={`Preview: ${wallName(recipe)}`} ref={ref} tabIndex={-1} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
@@ -209,7 +211,7 @@ export default function Preview({ start, id = null, ctx, extras, onClose, onOpen
                   {!fixed && <div className="chips" role="group" aria-label="Weather"><button className={!pick.env ? 'is-on' : ''} onClick={() => choose({ env: null })}>Real weather</button>{WEATHERS.map(([k, l]) => <button key={k} className={pick.env === k ? 'is-on' : ''} aria-pressed={pick.env === k} onClick={() => choose({ env: k })}>{l}</button>)}</div>}
                   {recipe.kind !== 'photo' && <div className="chips" role="group" aria-label="Colours">{Object.entries(PALETTES).map(([k, x]) => <button key={k} className={recipe.palette === k ? 'is-on' : ''} aria-pressed={recipe.palette === k} onClick={() => patch({ palette: k })}>{x.label}</button>)}</div>}
                   {!['photo', 'two'].includes(recipe.kind) && (
-                    <div className="chips" role="group" aria-label="Scene"><button className="chip-do" onClick={() => patch({ seed: newSeed() })}><Shuffle size={14} aria-hidden="true" /> New version</button>{st.comps.map((c) => <button key={c.id} className={recipe.comp === c.id ? 'is-on' : ''} aria-pressed={recipe.comp === c.id} onClick={() => patch({ comp: c.id, name: recipe.kind === 'style' ? undefined : recipe.name })}>{c.name}</button>)}</div>
+                    <div className="chips" role="group" aria-label="Scene"><button className="chip-do" onClick={() => patch({ seed: newSeed() })}><Shuffle size={14} aria-hidden="true" /> New version</button>{st.comps.filter((c) => !removed.includes(`${st.id}/${c.id}`)).map((c) => <button key={c.id} className={recipe.comp === c.id ? 'is-on' : ''} aria-pressed={recipe.comp === c.id} onClick={() => patch({ comp: c.id, name: recipe.kind === 'style' ? undefined : recipe.name })}>{c.name}</button>)}</div>
                   )}
                   {check && !check.ok && view === 'lock' && <p className="opt-note">This one is {check.notes[0]}. Try another version, or a darker colour.</p>}
                 </div>

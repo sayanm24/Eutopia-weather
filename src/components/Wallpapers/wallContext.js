@@ -3,6 +3,7 @@ import { cleanLangs } from '../../engines/musicMood.js'
 import { festivalsOn } from '../../engines/festivals.js'
 import { FESTIVE_IDS } from '../../wallpapers/festive.js'
 import { load } from '../../utils/storage.js'
+import { useRemoved } from '../../wallpapers/library.js'
 
 /** Everything a wallpaper needs to know about the sky over this city, renewed every 15 minutes. */
 export function useWallContext({ data, env, location, aqi }) {
@@ -18,8 +19,9 @@ export function useWallContext({ data, env, location, aqi }) {
 }
 
 export function useFestival(ctx) {
+  const removed = useRemoved()
   return useMemo(() => {
     const local = new Date((ctx.sec + ctx.tz) * 1000)
-    return festivalsOn(local, { languages: cleanLangs(load('musicLangs', [])) || [] }).find((f) => FESTIVE_IDS.includes(f.id)) || null
-  }, [ctx])
+    return festivalsOn(local, { languages: cleanLangs(load('musicLangs', [])) || [] }).find((f) => FESTIVE_IDS.includes(f.id) && !removed.includes(`festival/${f.id}`)) || null
+  }, [ctx, removed])
 }

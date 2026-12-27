@@ -4,6 +4,12 @@
 .wc-bar h2 { font: 500 21px/1.2 var(--display); letter-spacing: -0.01em; text-shadow: 0 1px 14px rgba(0, 0, 20, 0.5); }
 .wc-bar > div { display: flex; gap: 8px; }
 .wc-bar .btn { min-height: 44px; }
+.wc-bar .wc-title { display: block; min-width: 0; }
+/* No cards yet: one slim row. */
+.wc-bar.is-none { min-height: 72px; margin: 0; padding: 12px 14px 12px 18px; border-radius: 22px; background: rgba(8, 14, 30, 0.55); }
+.wc-bar.is-none h2 { font-size: 17px; }
+.wc-bar p { font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.wc-usual { min-height: 44px; margin-top: 16px; }
 .wc-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: max(176px, 11rem); grid-auto-flow: row dense; gap: 14px; }
 .wc { position: relative; min-width: 0; border-radius: 26px; transition: opacity 0.35s var(--ease); }
 .wc.size-w { grid-column: span 2; }
@@ -164,7 +170,6 @@ html:has(.sky-arc.is-on) .wc:not(.wc-arc), html:has(.sky-arc.is-on) .view.home >
 .wc-more h3 { flex-basis: 100%; font: 500 16px var(--display); }
 .wc-more button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 14px; font-size: 14px; background: rgba(8, 14, 30, 0.62); border: 1px dashed rgba(255, 255, 255, 0.42); }
 .wc-hidden { min-height: 44px; margin-top: 6px; padding: 0 4px; font-size: 14px; color: var(--text-2); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(255, 255, 255, 0.35); text-shadow: 0 1px 8px rgba(0, 0, 20, 0.6); }
-.wc-empty { padding: 26px; text-align: center; border-radius: 22px; background: rgba(8, 14, 30, 0.55); }
 
 /* Detail */
 .wc-sheet { width: min(620px, 100%); }

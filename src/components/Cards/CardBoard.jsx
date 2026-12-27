@@ -14,16 +14,20 @@ import CardSheet from './CardSheet.jsx'
 
 const SIZES = ['s', 'w', 'l']
 const SIZE_NAME = { s: 'small', w: 'wide', l: 'large' }
-const STANDARD = { order: CARDS.map((c) => c.id), hidden: CARDS.filter((c) => !c.on).map((c) => c.id), size: {} }
+const ALL = CARDS.map((c) => c.id)
+const USUAL = CARDS.filter((c) => c.on).map((c) => c.id)
+// Cards are opt-in: nothing shows until it is added. `v: 2` marks a layout saved under that rule.
+const STANDARD = { v: 2, order: ALL, hidden: ALL, size: {} }
 
-/** Saved layouts can be older or newer than this version: unknown cards are dropped, new ones join at the end. */
+/** Saved layouts can be older or newer than this version: unknown cards are dropped, new ones join at the end, hidden. Before v2 everything starts hidden. */
 export function cleanLayout(v) {
   if (!v || !Array.isArray(v.order)) return STANDARD
   const order = [...new Set(v.order.filter((id) => cardInfo[id]))]
-  for (const c of CARDS) if (!order.includes(c.id)) order.push(c.id)
+  const added = ALL.filter((id) => !order.includes(id))
+  order.push(...added)
   const size = {}
   for (const [id, s] of Object.entries(v.size || {})) if (cardInfo[id] && SIZES.includes(s)) size[id] = s
-  return { order, hidden: (v.hidden || []).filter((id) => cardInfo[id]), size }
+  return { v: 2, order, hidden: v.v === 2 ? [...(v.hidden || []).filter((id) => cardInfo[id]), ...added] : order, size }
 }
 
 function useLayout() {
@@ -133,26 +137,36 @@ export default function CardBoard({ data, aq, isNight, units, h12, sky, onForeca
   // Light falls on every pane from where the sun or moon really stands.
   const up = (sky?.sunAlt ?? 10) > -3
   const light = { '--lx': `${Math.round((up ? sky?.sunX : sky?.moonX) * 100 || 50)}%`, '--lc': !up ? '205 220 255' : (sky?.sunAlt ?? 30) < 9 ? '255 205 150' : '255 250 235' }
-  const same = JSON.stringify(layout) === JSON.stringify(STANDARD)
+  const none = shown.length === 0
+  const same = none && !Object.keys(layout.size).length && layout.order.join() === ALL.join()
+  const slim = none && !edit
+  // Buttons that disappear once pressed hand focus on, so the keyboard is never dropped.
+  const main = useRef(null)
+  const add = (ids, words) => { change((l) => ({ ...l, hidden: l.hidden.filter((x) => !ids.includes(x)) })); setSaid(words) }
   return (
     <section className={`wc-area${edit ? ' is-edit' : ''}`} aria-labelledby="wc-heading">
       <FaceDefs />
-      <header className="wc-bar">
-        <h2 id="wc-heading">{edit ? 'Arrange your cards' : 'Right now'}</h2>
+      <header className={`wc-bar${slim ? ' is-none' : ''}`}>
+        <div className="wc-title">
+          <h2 id="wc-heading">{edit ? 'Arrange your cards' : none ? 'Weather cards' : 'Right now'}</h2>
+          {slim && <p>Pick the readings you want here.</p>}
+        </div>
         <div>
-          {edit && !same && <button className="btn btn-ghost" onClick={() => { change(() => STANDARD); setSaid('Cards are back to the standard layout') }}><RotateCcw size={15} aria-hidden="true" /> Reset</button>}
-          <button className={edit ? 'btn btn-accent' : 'btn btn-ghost'} onClick={() => setEdit(!edit)}>{edit ? <Check size={16} aria-hidden="true" /> : <LayoutGrid size={15} aria-hidden="true" />}{edit ? 'Done' : 'Arrange'}</button>
+          {edit && !same && <button className="btn btn-ghost" onClick={() => { main.current.focus(); change(() => STANDARD); setSaid('All cards removed and the layout reset') }}><RotateCcw size={15} aria-hidden="true" /> Reset</button>}
+          <button ref={main} className={edit ? 'btn btn-accent' : 'btn btn-ghost'} onClick={() => setEdit(!edit)}>{edit ? <Check size={16} aria-hidden="true" /> : none ? <Plus size={15} aria-hidden="true" /> : <LayoutGrid size={15} aria-hidden="true" />}{edit ? 'Done' : none ? 'Add cards' : 'Arrange'}</button>
         </div>
       </header>
-      <div className="wc-board" style={light}>
-        {shown.map((id, i) => (
-          <Card key={id} id={id} card={cards[id]} size={sizeOf(id)} edit={edit} dragging={drag === id} still={still} first={i === 0} last={i === shown.length - 1}
-            onOpen={onOpen} onDragStart={onDragStart} onStep={onStep} onSize={onSize} onHide={onHide} />
-        ))}
-      </div>
-      {shown.length === 0 && <p className="wc-empty">Every card is hidden. Add the ones you want below.</p>}
-      {hidden.length > 0 && (edit || shown.length === 0) && (
-        <div className="wc-more"><h3>Add a card</h3>{hidden.map((id) => <button key={id} onClick={() => { change((l) => ({ ...l, hidden: l.hidden.filter((x) => x !== id) })); setSaid(`${cardInfo[id].label} added`) }}><Plus size={15} aria-hidden="true" />{cardInfo[id].label}</button>)}</div>
+      {!none && (
+        <div className="wc-board" style={light}>
+          {shown.map((id, i) => (
+            <Card key={id} id={id} card={cards[id]} size={sizeOf(id)} edit={edit} dragging={drag === id} still={still} first={i === 0} last={i === shown.length - 1}
+              onOpen={onOpen} onDragStart={onDragStart} onStep={onStep} onSize={onSize} onHide={onHide} />
+          ))}
+        </div>
+      )}
+      {edit && USUAL.some((id) => layout.hidden.includes(id)) && <button className="btn btn-ghost wc-usual" onClick={() => { main.current.focus(); add(USUAL, 'The usual cards were added') }}><LayoutGrid size={15} aria-hidden="true" /> Add the usual set</button>}
+      {edit && hidden.length > 0 && (
+        <div className="wc-more"><h3>Add a card</h3>{hidden.map((id) => <button key={id} onClick={(e) => { const b = e.currentTarget; const prev = b.previousElementSibling; (b.nextElementSibling || (prev?.tagName === 'BUTTON' ? prev : main.current)).focus(); add([id], `${cardInfo[id].label} added`) }}><Plus size={15} aria-hidden="true" />{cardInfo[id].label}</button>)}</div>
       )}
       {!edit && hidden.length > 0 && shown.length > 0 && <button className="wc-hidden" onClick={() => setEdit(true)}>{hidden.length} more card{hidden.length === 1 ? '' : 's'} to add</button>}
       <p className="sr-only" role="status">{said}</p>

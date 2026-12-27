@@ -4,7 +4,7 @@ import { HEAD, PARTICLES, SMOOTH } from './common.js'
 export const SCENE = (q) => HEAD + `
 #define REFLECT ${q.reflect ? 1 : 0}
 uniform sampler2D uLut,uCloud,uG0,uG1,uSh;uniform sampler3D uN3;
-uniform vec3 uSunDir,uMoonDir,uSunCol,uL,uLCol,uFlash;uniform vec2 uSun,uMoon,uPar;
+uniform vec3 uSunDir,uMoonDir,uSunCol,uL,uLCol,uFlash,uAmb;uniform vec2 uSun,uMoon,uPar;
 uniform float uSunSize,uMoonSize,uSunUp,uMoonUp,uPhase,uFlip,uNight,uFog,uHaze,uRain,uSnow,uSettle,uWet,uCirrus,uWind,uCover,uLights,uSceneId,uSea,uStarRot,uMist,uDust;
 uniform vec4 uBolt[24];uniform float uBoltN,uBoltA;
 out vec4 o;
@@ -37,7 +37,7 @@ vec3 heavens(vec2 uv,bool disc){vec2 u=uv+uPar*.25;u.y=max(u.y,uHz+.0015);vec3 d
   float s=max(dot(d,uL),0.);c=mix(c,c*.8+uLCol*(.1+.35*pow(s,16.))+texture(uLut,vec2(u.x,uHz+.1)).rgb*.12,n*uCirrus*.75);}
  if(disc){vec2 p=vec2((uv.x-uSun.x)*uAspect,uv.y-uSun.y);float r=length(p)/uSunSize;float dk=sqrt(max(0.,1.-min(r*r,1.)));float e=fwidth(r)+.01;
   c+=uSunCol*uSunUp*(.25+.75*k.a)*k.a*(smoothstep(1.+e,1.-e,r)*(.55+.45*dk)*9.+.55*exp(-r*.62)+.09*exp(-r*.13));
-  vec4 m=moon(uv);float mr=length(vec2((uv.x-uMoon.x)*uAspect,uv.y-uMoon.y))/uMoonSize;float vis=uMoonUp;
+  vec4 m=moon(uv);float mr=length(vec2((uv.x-uMoon.x)*uAspect,uv.y-uMoon.y))/uMoonSize;float vis=uMoonUp*smoothstep(.03,.35,k.a);
   // by day the moon is only the part brighter than the blue in front of it
   c=mix(c,c*(1.-.9*uNight)+m.rgb*mix(.34,1.25,uNight)*mix(vec3(1.),vec3(1.05,.86,.62),smoothstep(.16,.02,uMoon.y-uHz)),m.a*vis);
   c+=vec3(.42,.52,.72)*uNight*vis*(.11*exp(-max(mr-1.,0.)*.55)+.03*exp(-mr*.13))*(1.-m.a)*clamp(1.-abs(uPhase-.5)*1.7,.12,1.);}
@@ -46,19 +46,22 @@ vec3 heavens(vec2 uv,bool disc){vec2 u=uv+uPar*.25;u.y=max(u.y,uHz+.0015);vec3 d
  vec2 fd=vec2((uv.x-uFlash.x)*uAspect,uv.y-uFlash.y);c+=vec3(.5,.62,1.)*uFlash.z*(.012+.16*exp(-dot(fd,fd)*16.))*(1.-k.a*.8)*.6;
  return c;}
 vec3 airAt(vec2 uv){float y=uHz+.05;vec3 b=vec3(0.);vec4 k=vec4(0.);for(int i=0;i<4;i++){float x=.08+.28*float(i);b+=min(texture(uLut,vec2(x,y)).rgb,vec3(1.4));k+=texture(uCloud,vec2(x,uHz+.1));}b*=.25;k*=.25;
- vec3 a=mix(b,min(texture(uLut,vec2(uv.x,y)).rgb,b*1.8),.45);return mix(a,a*k.a+k.rgb,.6)*.82;}
-vec3 land(vec2 uv,vec4 g,vec4 a,vec3 air){float m=floor(g.w+.01);float s=fract(g.w+.01)>.2?-1.:1.;vec3 n=vec3(g.xy,s*sqrt(max(0.,1.-dot(g.xy,g.xy))));vec2 sh=texture(uSh,uv).rg;
+ vec3 a=mix(b,min(texture(uLut,vec2(uv.x,y)).rgb,b*1.8),.45);return mix(a,a*k.a+k.rgb,.6)*.82+uAmb*.35;}
+vec3 land(vec2 uv,vec4 g,vec4 a,vec3 air){float m=floor(g.w+.01);float s=fract(g.w+.01)>.2?-1.:1.;vec3 n=vec3(g.xy,s*sqrt(max(0.,1.-dot(g.xy,g.xy))));vec2 sh=texture(uSh,uv).rg;a.rgb=mix(a.rgb,lum(a.rgb)*vec3(.9,1.,1.12)*(m>4.5?.42:1.),uNight*(m>4.5?.85:.6*step(m,2.5))); // eyes see little colour at night
  vec3 l=normalize(vec3(uL.x*1.4,max(uL.y,.03),uL.z*.35));float cs=mix(1.,texture(uCloud,vec2(uv.x,mix(uHz,1.,.55))).a,.75);float nl=max(dot(n,l),0.);
  float wrap=m>1.5&&m<2.5?.28:0.;nl=mix(nl,sat((dot(n,l)+wrap)/(1.+wrap)),step(.01,wrap));
- vec3 up=texture(uLut,vec2(uv.x,.96)).rgb;vec3 amb=(up*.62+air*.42)*mix(.55,1.,n.y*.5+.5)*sh.g;amb=mix(amb,(air+up)*.36,uCover*.5);
- vec3 al=a.rgb;float sn=(m<2.5?a.w:0.);float settle=uSettle*smoothstep(.25,.75,n.y+(h21(gl_FragCoord.xy)-.5)*.12);if(m>2.5&&m<3.5)settle*=.35;al=mix(al,vec3(.82,.86,.92),max(sn*.95,settle));
- al*=mix(1.,.55,uWet*(1.-max(sn,settle)));
+ vec3 up=texture(uLut,vec2(uv.x,.96)).rgb;vec3 amb=(up*.62+air*.42)*mix(.55,1.,n.y*.5+.5)*sh.g;amb=mix(amb,(air+up)*.36*mix(1.,sh.g,.6),uCover*.5);
+ // soft light from the brighter side of the sky: slopes stay readable under cloud and at night, when no sun or moon models them
+ float key=sat(dot(n,normalize(vec3(-.62,.5,-.45)))*.62+.38);float soft=max(uCover*uCover,uNight);amb*=mix(1.,.3+1.45*key,soft*.85);amb+=uAmb*(.35+3.6*key*key)*mix(.45,1.,sh.g);
+ vec3 al=a.rgb;float sn=(m<2.5?a.w:0.);float settle=uSettle*smoothstep(.25,.75,n.y+(h21(gl_FragCoord.xy)-.5)*.12);if(m>2.5&&m<3.5)settle*=.35;else settle*=mix(.42,1.,smoothstep(.035,.13,lum(a.rgb)));al=mix(al,vec3(.82,.86,.92),max(sn*.95,settle));
+ al*=mix(1.,.72,uWet*(1.-max(sn,settle)));
  vec3 c=al*(uLCol*nl*sh.r*cs*1.05+amb*1.05);
+ c+=al*vec3(.62,.74,1.)*uFlash.z*(.1+.5*key)*sh.g; // lightning shows the hills for a moment
  // plants glow when the light is behind them
  if(m>1.5&&m<2.5)c+=al*uLCol*pow(max(dot(rayDir(uv),l),0.),5.)*.9*cs*sh.r;
  vec3 r=reflect(rayDir(uv),n);if(uWet>.02||m>2.5){vec3 sk=texture(uLut,vec2(uv.x,clamp(uHz+abs(r.y)*.6,uHz,.98))).rgb;float fr=.04+.55*pow(1.-sat(dot(-rayDir(uv),n)),4.);c+=sk*fr*(m>2.5&&m<3.5&&a.w>0.?.85:uWet*.7);}
  if(m>2.5&&m<3.5&&a.w>0.){float on=step(a.w,uLights*.62+.02*step(.001,uLights));float fl=h11(a.w*917.);vec3 lc=mix(vec3(1.,.62,.26),mix(vec3(1.,.84,.6),vec3(.72,.86,1.),step(.86,fl)),fl);c+=lc*on*(.5+1.5*fl)*uLights*1.05;}
- float d=g.z;float dens=mix(.0,.09,uHaze)+uFog*.2+uRain*.03+uSnow*.026+uMist*.014;float f=1.-exp(-d*dens*(1.+uMist*sat(1.-(uv.y-uHz)*4.)));
+ float d=g.z;float dens=mix(.0,.05,uHaze)+uFog*.2+uRain*.008+uSnow*.012+uMist*.014;float f=1.-exp(-d*dens*(1.+uMist*sat(1.-(uv.y-uHz)*4.)));
  float sg=pow(max(dot(rayDir(uv),normalize(uSunDir)),0.),6.);vec3 fogc=air*(1.+uFog*.05)+uSunCol*uSunUp*sg*.12*(1.-uCover*.8);return mix(c,fogc,sat(f));}
 vec2 shift(vec2 uv){return vec2((uv.x-.5)*.984+.5,uv.y)+uPar;}
 vec3 world(vec2 uv,bool disc){vec2 u=shift(uv);vec4 g=texture(uG0,u);if(g.w<.5||(g.w>3.9&&g.w<4.6))return heavens(uv,disc);return land(u,g,texture(uG1,u),airAt(uv));}
@@ -125,7 +128,7 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;vec2 su=uv;vec2 q=vec2(uv.x*uAspect,uv.
 #if GLASS>0
  if(uGlass>.01){vec3 d=pane(q,uTime,uGlass);su=uv-d.xy*vec2(1./uAspect,1.)*.055;fogp=(1.-d.z)*uGlass;c=texture(uT,su).rgb;vec3 b=textureLod(uBloom,su,0.).rgb*0.;
   // a breath of condensation: the scene is softer where no drop has wiped the pane
-  vec3 bl=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*2.399+ign(gl_FragCoord.xy)*6.28;bl+=texture(uT,su+vec2(cos(a)/uAspect,sin(a))*sqrt(float(i)+.5)*.0042).rgb;}c=mix(c,bl/8.,fogp*.6);c+=d.z*length(d.xy)*lum(c)*.22;}else
+  vec3 bl=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*2.399+ign(gl_FragCoord.xy)*6.28;bl+=texture(uT,su+vec2(cos(a)/uAspect,sin(a))*sqrt(float(i)+.5)*.0042).rgb;}c=mix(c,bl/8.,fogp*.3);c+=d.z*length(d.xy)*lum(c)*.22;}else
 #endif
  c=texture(uT,su).rgb;
  float L=lum(texture(uBloom,vec2(.5,.62)).rgb)*0.+uLevels;

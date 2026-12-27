@@ -176,8 +176,7 @@ export default function App({ initialView = 'home' }) {
     <div className="app">
       <Atmosphere waiting={!weather.data && !weather.error} scene={resolved.scene} state={skyNow} scrubbing={scrubbing} paused={view === 'map'} />
       <Navigation
-        view={view} onChange={changeView} account={<AccountMenu onSettings={() => changeView('settings')} />} settingsInMenu={Boolean(user)}
-        search={(
+        view={view} onChange={changeView} account={<AccountMenu onSettings={() => changeView('settings')} />}        search={(
           <LocationSearch
             onSelect={setLocation} onLocate={locate} geo={geo}
             recents={recents} favourites={favourites}

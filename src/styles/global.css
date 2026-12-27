@@ -539,7 +539,7 @@ html:has(.view.music) .yt-dock { bottom: 24px; }
   .nav-desktop { display: none; }
   .nav-mobile {
     position: fixed; z-index: 40; left: 0; right: 0; bottom: 0;
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     background: rgba(var(--glass-rgb), 0.78); border-top: 1px solid var(--line);
     -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%);
@@ -584,7 +584,15 @@ html:has(.view.music) .yt-dock { bottom: 24px; }
   .set-nav { margin: 0 -16px; padding: 8px 12px; gap: 2px; justify-content: space-between; }
   .set-nav button { padding: 8px 8px; gap: 6px; font-size: 13px; }
 }
+/* Six tabs in the desktop pill need tighter padding on narrow desktops, so the search box keeps its room. */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .topbar { gap: 12px; padding: 0 20px; }
+  .nav-desktop button { padding: 8px 10px; }
+}
 @media (max-width: 359px) {
+  /* Six tabs at 320 px: "Wallpapers" must stay inside its column. */
+  .nav-mobile { padding-left: 2px; padding-right: 2px; }
+  .nav-mobile button { padding-left: 0; padding-right: 0; font-size: 9.5px; letter-spacing: -0.02em; }
   .set-nav { padding: 8px 8px; }
   .set-nav button { padding: 8px 6px; gap: 5px; font-size: 12px; }
   .set-control { justify-content: flex-start; }

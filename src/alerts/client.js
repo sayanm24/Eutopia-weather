@@ -5,7 +5,8 @@ import { load, onSaved, save } from '../utils/storage.js'
 import { DEFAULTS } from './decide.js'
 
 const KEY = 'alerts' // { on, id, lang, tone, rain, extras, morning, serious, seriousNight, lat, lon, place, at }
-export const alertPrefs = () => ({ ...DEFAULTS, on: false, ...load(KEY, {}) })
+// The voice is no longer a choice: the default always wins over one saved earlier.
+export const alertPrefs = () => ({ ...DEFAULTS, on: false, ...load(KEY, {}), tone: DEFAULTS.tone })
 export const onAlertPrefs = (fn) => onSaved((k) => { if (k === KEY) fn(alertPrefs()) })
 
 const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)

@@ -5,6 +5,7 @@ import { STYLES } from '../../wallpapers/styles/index.js'
 import { forYou } from '../../wallpapers/suggest.js'
 import { usePrefs, useWalls } from '../../wallpapers/store.js'
 import { wallName } from '../../wallpapers/wall.js'
+import { useRemoved, visibleStyles } from '../../wallpapers/library.js'
 import { WallThumb } from './WallCard.jsx'
 
 export default function MomentWall({ data, env, aqi, onOpen }) {
@@ -12,8 +13,9 @@ export default function MomentWall({ data, env, aqi, onOpen }) {
   const prefs = usePrefs()
   const { taste } = useWalls()
   const festival = useFestival(ctx)
+  const removed = useRemoved()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const pick = useMemo(() => { const l = forYou({ styles: STYLES, prefs, taste, ctx, festival: prefs.follow?.festival ? festival : null, count: 2 }); return l.find((p) => p.festival) || l[0] }, [prefs, ctx, festival])
+  const pick = useMemo(() => { const l = forYou({ styles: visibleStyles(STYLES, removed), prefs, taste, ctx, festival: prefs.follow?.festival ? festival : null, count: 2 }); return l.find((p) => p.festival) || l[0] }, [prefs, ctx, festival, removed])
   if (!pick) return null
   return (
     <button className="moment" onClick={() => onOpen(pick)}>

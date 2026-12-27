@@ -83,14 +83,19 @@ function lights(s, frame, aspect) {
     ? [lit[0] * k * boost * mix(1, 1.25, 1 - smooth(0, 8, s.sunAlt)), lit[1] * k * boost, lit[2] * k * boost * 0.96]
     : [0.115, 0.15, 0.235].map((c) => c * moonlight)
   const low = 1 - smooth(1, 24, s.sunAlt)
+  // Night is never black: clouds hold the glow of the land below, and a clear sky gives a little starlight.
+  const glim = smooth(2, -8, s.sunAlt) * mix(0.4, 1, s.cloud) * (1 - 0.12 * s.storm)
+  // Under a thick deck by day the light comes evenly from all of it: grey, not dusk.
+  const veil = smooth(-4, 6, s.sunAlt) * s.cloud * s.dense
   return {
     sun, moon, expo, bySun,
     uSunDir: at(...sun), uMoonDir: at(...moon), uL: bySun ? at(...sun) : at(...moon),
     uLCol: lcol.map((c) => c * (1 - 0.55 * s.dense * s.cloud)),
     uSunCol: [sc[0] + 0.05, sc[1] * 0.96 + 0.02, sc[2] * 0.9 + 0.01].map((c) => c * 1.25),
+    uAmb: [0.055 * glim + 0.075 * veil, 0.071 * glim + 0.083 * veil, 0.1 * glim + 0.095 * veil],
     uSunUp: smooth(-1.6, 0.6, s.sunAlt), uSunSize: mix(0.021, 0.043, low), uMoonSize: mix(0.034, 0.045, 1 - smooth(4, 25, s.moonAlt)),
     uMoonUp: moonUp, glow: moonUp * (0.1 + 0.9 * s.moonLit),
-    level: mix(0.03 + 0.05 * moonlight, 0.55, smooth(-9, 8, s.sunAlt)) * (1 - 0.35 * s.dense),
+    level: mix(0.06 + 0.05 * moonlight, 0.55, smooth(-9, 8, s.sunAlt)) * (1 - 0.35 * s.dense),
     // offices empty late: the most windows are lit in the evening
     lamps: smooth(2, -5, s.sunAlt),
   }
@@ -362,7 +367,7 @@ export class SkyEngine {
     const cam = this.cam()
     const L = lights(s, F, cam.uAspect)
     const n = this.frameNo++
-    const base = { ...cam, uL: L.uL, uLCol: L.uLCol, uNight: s.night, uHaze: s.haze, uFrame: n % 1024, uWind: s.wind }
+    const base = { ...cam, uL: L.uL, uLCol: L.uLCol, uNight: s.night, uHaze: s.haze, uFrame: n % 1024, uWind: s.wind, uAmb: L.uAmb }
     draw(gl, P.atmos, R.lut, { ...base, uSunDir: L.uSunDir, uMoonDir: L.uMoonDir, uSunAlt: s.sunAlt, uExpo: L.expo, uMoonUp: L.glow, uDense: s.dense * s.cloud })
 
     const flash = [this.flash.x, this.flash.y, this.flash.a * 1.5]
@@ -382,7 +387,7 @@ export class SkyEngine {
       uSunDir: L.uSunDir, uMoonDir: L.uMoonDir, uSunCol: L.uSunCol, uSun: L.sun, uMoon: L.moon, uPar: [this.par[0] * 0.008, this.par[1] * 0.005],
       uSunSize: L.uSunSize, uMoonSize: L.uMoonSize, uSunUp: L.uSunUp, uMoonUp: L.uMoonUp, uPhase: s.moonPhase, uFlip: s.moonFlip || 0,
       uFog: s.fog, uRain: s.rain, uSnow: s.snow, uSettle: s.snow, uWet: Math.max(s.rain, s.fog * 0.4), uCirrus: (1 - s.cloud) * 0.5 + 0.08,
-      uCover: s.cloud, uLights: Math.max(L.lamps, s.dense * 0.45), uSea: F.sea, uMist: F.mist * (1 - s.rain * 0.4), uDust: s.dust, uStarRot: (s.sec || 0) / 86400 * 0.6 % 6.28,
+      uCover: s.cloud, uLights: Math.max(L.lamps, s.dense * 0.45), uSea: F.sea, uMist: F.mist * (1 - s.rain * 0.75), uDust: s.dust, uStarRot: (s.sec || 0) / 86400 * 0.6 % 6.28,
       uFlash: flash, uBolt: this.bolt.segs, uBoltN: this.bolt.a > 0.02 ? this.bolt.n : 0, uBoltA: this.bolt.a,
     })
     draw(gl, P.down, R.b0, { uT: R.scene, uCut: 0.85 })

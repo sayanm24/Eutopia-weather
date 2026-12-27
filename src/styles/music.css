@@ -23,14 +23,9 @@
 .np-tools .volume { width: 132px; }
 .np-tools .volume-hint { font-size: 13.5px; }
 .np-expand { position: absolute; top: 14px; right: 14px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: rgba(6, 10, 24, 0.42); z-index: 2; }
-.np-est { margin-top: 18px; font-size: 13.5px; color: rgba(255, 255, 255, 0.88); text-shadow: 0 1px 6px rgba(0, 4, 18, 0.7); max-width: 70ch; }
 
-.tap-sync { margin-top: 24px; display: grid; gap: 12px; justify-items: start; padding: 16px; border-radius: 22px; background: rgba(5, 9, 22, 0.62); }
-.tap-pad { width: 100%; min-height: 104px; border-radius: 16px; display: grid; place-content: center; gap: 4px; text-align: center; background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 1.4px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.35); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.tap-pad strong { font: 500 22px var(--display); } .tap-pad span { font-size: 14px; color: rgba(255, 255, 255, 0.88); }
-.tap-sync > p:empty { display: none; } .tap-sync > p { font-size: 14px; } .tap-sync > div { display: flex; flex-wrap: wrap; gap: 8px; } .tap-sync .btn { min-height: 44px; }
 
-.queue, .tap-sync { scroll-margin: 90px 0 110px; }
+.queue { scroll-margin: 90px 0 110px; }
 .queue { margin-top: 24px; border-radius: 22px; background: rgba(5, 9, 22, 0.66); padding: 8px; }
 .queue ol { max-height: 340px; overflow: auto; overscroll-behavior: contain; }
 .queue li { display: flex; align-items: center; border-radius: 14px; }
@@ -59,7 +54,7 @@
 .np-scene.is-full .np-light { position: fixed; }
 .is-full .np-main { grid-template-columns: 1fr; justify-items: center; gap: 28px; width: min(620px, 100%); margin: 0 auto; }
 .is-full .np-cover { width: min(300px, 62vw, 40dvh); } .is-full .np-info { width: 100%; justify-items: center; text-align: center; } .is-full .np-info > .seekbar { width: 100%; } .is-full .np-tools { justify-content: center; }
-.is-full .queue, .is-full .tap-sync { width: min(620px, 100%); margin-inline: auto; }
+.is-full .queue { width: min(620px, 100%); margin-inline: auto; }
 .np-scene.is-full.has-panel .np-cover { width: min(150px, 34vw); }
 .is-full .np-cover.is-video { width: min(620px, 100%); }
 .np-scene.is-full.has-panel .np-cover.is-video { width: min(366px, 100%); }
@@ -90,8 +85,8 @@ html:has(.np-full) .yt-dock { z-index: 65; bottom: 20px; }
   .is-idle .np-info { text-align: left; justify-items: start; }
   /* With the queue or the tap pad open, the rest of the player steps aside so the video and the panel both fit. */
   .np-scene { scroll-margin-top: 68px; } .np-scene:not(.is-full).has-panel { padding-top: 14px; }
-  .np-scene:not(.is-full).has-panel :is(.np-from, .np-by, .np-info > .seekbar, .np-keys, .volume, .np-tools > a, .np-stop, .np-est) { display: none; }
-  .np-scene:not(.is-full).has-panel .np-info h2 { font-size: 19px; -webkit-line-clamp: 1; } .np-scene:not(.is-full).has-panel :is(.queue, .tap-sync) { margin-top: 10px; } .np-scene:not(.is-full).has-panel .queue ol { max-height: 292px; }
+  .np-scene:not(.is-full).has-panel :is(.np-from, .np-by, .np-info > .seekbar, .np-keys, .volume, .np-tools > a, .np-stop) { display: none; }
+  .np-scene:not(.is-full).has-panel .np-info h2 { font-size: 19px; -webkit-line-clamp: 1; } .np-scene:not(.is-full).has-panel .queue { margin-top: 10px; } .np-scene:not(.is-full).has-panel .queue ol { max-height: 292px; }
   .yt-add { flex-direction: column; } .yt-add label { flex: none; }
 }
 
@@ -109,3 +104,8 @@ html:has(.np-full) .yt-dock { z-index: 65; bottom: 20px; }
 .blocked-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; width: 100%; }
 .blocked-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 @media (max-width: 640px) { .tune-row { padding-left: 10px; } .picks .src-badge:not(.discovery) { display: none; } .picks li { gap: 0; } }
+
+.np-mode { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+.np-mode select { min-height: 44px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.np-mode option { background: #0b1120; color: #fff; }
+.np-scene:not(.is-full).has-panel .np-mode { display: none; }

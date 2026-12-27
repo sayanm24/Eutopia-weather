@@ -20,9 +20,10 @@ import { useFestival, useWallContext } from './wallContext.js'
 import WallCard, { WallThumb } from './WallCard.jsx'
 import Preview from './Preview.jsx'
 import Chooser from './Chooser.jsx'
+import Library from './Library.jsx'
+import { available, isRemoved, useRemoved, visibleStyles } from '../../wallpapers/library.js'
 
 const TABS = [['foryou', 'For You'], ['styles', 'Styles'], ['create', 'Create'], ['mine', 'My Walls']]
-const SHOWN = STYLES.filter((s) => !s.hidden)
 
 /** Finds the other person's city: the only thing Two Skies asks for. */
 function CityPicker({ onPick, onClose }) {
@@ -72,13 +73,17 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
   const [form, setForm] = useState(false)
   const [twoBusy, setTwoBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  const [styleId, setStyleId] = useState(SHOWN[0].id)
+  const [styleId, setStyleId] = useState('dreamy')
   const [mine, setMine] = useState('saved')
   const [made, setMade] = useState(0)
   const prefs = usePrefs()
   const walls = useWalls()
   const player = usePlayer()
   const festival = useFestival(ctx)
+  const removed = useRemoved()
+  const styles = useMemo(() => visibleStyles(STYLES, removed), [removed])
+  const SHOWN = useMemo(() => styles.filter((s) => !s.hidden), [styles])
+  const any = SHOWN.length > 0
   const profile = useMemo(() => buildMusicProfile({ env: ctx.env, current: ctx.current, sun: ctx.current, tzOffset: ctx.tz, at: ctx.sec, location: ctx, languages: load('musicLangs', ['hi', 'en']) || ['en'] }), [ctx])
   const mood = prefs.moods[0] || null // only what the person chose: a guess must not be shown as their taste
 
@@ -89,19 +94,19 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
 
   // The list keeps still while you like things in it; it learns from them the next time it is made.
   const tasteRef = useRef(walls.taste)
-  const list = useMemo(() => { tasteRef.current = walls.taste; return forYou({ styles: STYLES, prefs, taste: tasteRef.current, ctx, mood, festival: prefs.follow.festival ? festival : null, count: 10, turn })
+  const list = useMemo(() => { tasteRef.current = walls.taste; return forYou({ styles, prefs, taste: tasteRef.current, ctx, mood, festival: prefs.follow.festival ? festival : null, count: 10, turn })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs, ctx, mood, festival, turn])
+  }, [prefs, ctx, mood, festival, turn, styles])
   const [skipped, setSkipped] = useState([])
   const show = useCallback((recipe, id = null) => setOpen({ recipe, id }), [])
   const skip = useCallback((r) => { learn(r, -0.6); setSkipped((s) => [...s, `${r.style}/${r.comp}`]); setMsg('Got it. You’ll see fewer like that.') }, [])
   const like = useCallback((r) => { toggleLikeWall(r) }, [])
 
   const favStyle = prefs.styles.find((s) => SHOWN.some((x) => x.id === s)) || 'dreamy'
-  const auto = useMemo(() => autoSky({ style: favStyle, comp: styleOf(favStyle).preview.comp, prefs, ctx }), [favStyle, prefs, ctx])
-  const fest = useMemo(() => festivalRecipe({ festival: festival || { id: 'diwali', name: 'Diwali' }, styles: STYLES, prefs, ctx, seed: 5 }), [festival, prefs, ctx])
-  const song = useMemo(() => songRecipe({ track: player.track || { id: 'none', title: 'calm evening' }, target: profile, prefs, ctx }), [player.track, profile, prefs, ctx])
-  const twoSample = useMemo(() => makeRecipe({ kind: 'two', style: 'dreamy', comp: 'coast', seed: 4, moment: { ...momentOf(ctx, { time: 'golden' }), place: 'You' }, two: { style: 'dreamy', comp: 'rooftops', seed: 9, moment: { ...momentOf(ctx, { time: 'night' }), place: 'Them' } } }), [ctx])
+  const auto = useMemo(() => { const at = available({ style: favStyle, comp: styleOf(favStyle).preview.comp }, STYLES, removed); return at && autoSky({ style: at.style, comp: at.comp, prefs, ctx }) }, [favStyle, prefs, ctx, removed])
+  const fest = useMemo(() => { const f = festival || FESTIVALS.find((x) => x.id === 'diwali' && !removed.includes('festival/diwali')) || FESTIVALS.find((x) => FESTIVE_IDS.includes(x.id) && !removed.includes(`festival/${x.id}`)); return f && SHOWN.length ? festivalRecipe({ festival: f, styles: SHOWN, prefs, ctx, seed: 5 }) : null }, [festival, prefs, ctx, removed, SHOWN])
+  const song = useMemo(() => available(songRecipe({ track: player.track || { id: 'none', title: 'calm evening' }, target: profile, prefs, ctx }), STYLES, removed), [player.track, profile, prefs, ctx, removed])
+  const twoSample = useMemo(() => available(makeRecipe({ kind: 'two', style: 'dreamy', comp: 'coast', seed: 4, moment: { ...momentOf(ctx, { time: 'golden' }), place: 'You' }, two: { style: 'dreamy', comp: 'rooftops', seed: 9, moment: { ...momentOf(ctx, { time: 'night' }), place: 'Them' } } }), STYLES, removed), [ctx, removed])
 
   const twoSkies = async (place) => {
     setCity(false); setTwoBusy(true)
@@ -111,7 +116,8 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
       const theirs = makeMoment({ sec: Date.now() / 1000, lat: d.location.lat, lon: d.location.lon, tz: d.tzOffset ?? 0, place: place.name || d.location.name, env, current: d.current })
       const s = styleOf(favStyle === 'folk' ? 'dreamy' : favStyle)
       const mineComp = s.id === 'cinematic' ? 'lake' : 'coast'
-      show(makeRecipe({ kind: 'two', name: 'Two Skies', style: s.id, comp: mineComp, seed: newSeed(), moment: momentOf({ ...ctx, place: ctx.place || 'Here' }), screens: { ...prefs.screens }, follow: { ...prefs.follow }, two: { style: s.id, comp: s.id === 'cinematic' ? 'city' : 'rooftops', seed: newSeed(), moment: theirs } }))
+      const two = available(makeRecipe({ kind: 'two', name: 'Two Skies', style: s.id, comp: mineComp, seed: newSeed(), moment: momentOf({ ...ctx, place: ctx.place || 'Here' }), screens: { ...prefs.screens }, follow: { ...prefs.follow }, two: { style: s.id, comp: s.id === 'cinematic' ? 'city' : 'rooftops', seed: newSeed(), moment: theirs } }), STYLES, removed)
+      if (two) show(two)
     } catch { setMsg('Their weather isn’t reachable right now. Please try again in a moment.') } finally { setTwoBusy(false) }
   }
 
@@ -121,15 +127,17 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
       const a = autoSky({ style: recipe.style, comp: recipe.comp, seed: recipe.seed, palette: recipe.palette, prefs, ctx })
       return <div className="strip" role="group" aria-label="Auto Sky through the day">{[...a.times, ...a.weathers].map((x) => <button key={x.id} onClick={() => setRecipe((r) => ({ ...r, moment: x.recipe.moment }))}><WallThumb recipe={x.recipe} eager first /><small>{x.label}</small></button>)}</div>
     }
-    if (recipe.kind === 'festival') return <div className="chips" role="group" aria-label="Festival">{FESTIVALS.filter((f) => FESTIVE_IDS.includes(f.id)).map((f) => <button key={f.id} className={recipe.festival === f.id ? 'is-on' : ''} aria-pressed={recipe.festival === f.id} onClick={() => setRecipe((r) => ({ ...festivalRecipe({ festival: f, styles: STYLES, prefs, ctx, seed: r.seed }), screens: r.screens }))}>{f.name}</button>)}</div>
+    if (recipe.kind === 'festival') return <div className="chips" role="group" aria-label="Festival">{FESTIVALS.filter((f) => FESTIVE_IDS.includes(f.id) && !removed.includes(`festival/${f.id}`)).map((f) => <button key={f.id} className={recipe.festival === f.id ? 'is-on' : ''} aria-pressed={recipe.festival === f.id} onClick={() => setRecipe((r) => ({ ...festivalRecipe({ festival: f, styles: SHOWN, prefs, ctx, seed: r.seed }), screens: r.screens }))}>{f.name}</button>)}</div>
     if (recipe.kind === 'song') return <p className="opt-note">{player.track ? `From “${player.track.title}”. ` : ''}About {recipe.mood.bpm} beats a minute, estimated from the title and the mix it came from.</p>
     return null
-  }, [ctx, prefs, player.track])
+  }, [ctx, prefs, player.track, removed, SHOWN])
 
-  const style = styleOf(styleId)
-  const styleCards = useMemo(() => style.comps.map((c, i) => makeRecipe({ style: style.id, comp: c.id, seed: 3 + i, screens: { ...prefs.screens }, follow: { ...prefs.follow }, moment: momentOf(ctx, { time: ['golden', 'day', 'dusk', 'night', 'dawn', 'golden', 'day'][i % 7], env: i % 7 === 1 || i % 7 === 4 ? 'partly-cloudy' : null }) })), [style, ctx, prefs])
+  const style = SHOWN.find((s) => s.id === styleId) || SHOWN[0]
+  const styleCards = useMemo(() => (style?.comps || []).map((c, i) => makeRecipe({ style: style.id, comp: c.id, seed: 3 + i, screens: { ...prefs.screens }, follow: { ...prefs.follow }, moment: momentOf(ctx, { time: ['golden', 'day', 'dusk', 'night', 'dawn', 'golden', 'day'][i % 7], env: i % 7 === 1 || i % 7 === 4 ? 'partly-cloudy' : null }) })), [style, ctx, prefs])
   useEffect(() => { if (tab === 'mine') listProjects().then((l) => setMade(l.length)) }, [tab])
-  const mineList = mine === 'liked' ? walls.saved.filter((w) => w.liked) : mine === 'recent' ? walls.recent : walls.saved
+  const saved = walls.saved.filter((w) => !isRemoved(w.recipe, removed))
+  const recent = walls.recent.filter((w) => !isRemoved(w.recipe, removed))
+  const mineList = mine === 'liked' ? saved.filter((w) => w.liked) : mine === 'recent' ? recent : saved
 
   return (
     <div className="view walls">
@@ -155,28 +163,31 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
                 <WallCard key={`${x.recipe.style}${x.recipe.comp}${x.festival ? 'f' : ''}${x.recipe.seed}`} recipe={x.recipe} name={x.name} why={x.why} liked={isLikedWall(x.recipe)} onOpen={show} onLike={like} onSkip={x.festival ? null : skip} badge={x.festival ? 'Today' : null} eager={i < 4} />
               ))}
             </div>
-            <div className="walls-more"><button className="btn btn-ghost" onClick={() => { setSkipped([]); setTurn((n) => n + 1) }}><RefreshCw size={15} aria-hidden="true" /> Show me others</button></div>
-            <h2 className="walls-h">Make something special</h2>
+            {any && <div className="walls-more"><button className="btn btn-ghost" onClick={() => { setSkipped([]); setTurn((n) => n + 1) }}><RefreshCw size={15} aria-hidden="true" /> Show me others</button></div>}
+            <Library />
+            {any && <><h2 className="walls-h">Make something special</h2>
             <div className="wall-features">
-              <Feature icon={SunMoon} title="Auto Sky" text="One scene that goes from dawn to night with your real weather" recipe={auto.times[3].recipe} onClick={() => show(auto.recipe)} action="See the whole day" />
-              <Feature icon={HeartHandshake} title="Two Skies" text="Your city and theirs, each with its own time and weather" recipe={twoSample} onClick={() => setCity(true)} busy={twoBusy} action="Choose their city" />
-              <Feature icon={PartyPopper} title="Festival Skies" text={festival ? `${festival.name} is here` : 'Diwali, Holi, Durga Puja, Eid, Christmas and more'} recipe={fest} onClick={() => show(fest)} action="Open" />
-              <Feature icon={Music2} title="Song Wallpaper" text={player.track ? `The mood of “${player.track.title}”` : 'Play a song in Music, then turn its mood into light'} recipe={song} onClick={() => show(song)} action={player.track ? 'Use this song' : 'See an example'} />
-            </div>
+              {auto && <Feature icon={SunMoon} title="Auto Sky" text="One scene that goes from dawn to night with your real weather" recipe={auto.times[3].recipe} onClick={() => show(auto.recipe)} action="See the whole day" />}
+              {twoSample && <Feature icon={HeartHandshake} title="Two Skies" text="Your city and theirs, each with its own time and weather" recipe={twoSample} onClick={() => setCity(true)} busy={twoBusy} action="Choose their city" />}
+              {fest && <Feature icon={PartyPopper} title="Festival Skies" text={festival ? `${festival.name} is here` : 'Diwali, Holi, Durga Puja, Eid, Christmas and more'} recipe={fest} onClick={() => show(fest)} action="Open" />}
+              {song && <Feature icon={Music2} title="Song Wallpaper" text={player.track ? `The mood of “${player.track.title}”` : 'Play a song in Music, then turn its mood into light'} recipe={song} onClick={() => show(song)} action={player.track ? 'Use this song' : 'See an example'} />}
+            </div></>}
+            {!any && <p className="opt-note">The built-in skies are resting right now.</p>}
           </>
         )}
         {tab === 'styles' && (
           <>
             <div className="style-row" role="group" aria-label="Style">
-              {SHOWN.map((s) => <button key={s.id} className={s.id === styleId ? 'is-on' : ''} aria-pressed={s.id === styleId} onClick={() => setStyleId(s.id)}><strong>{s.name}</strong><small>{s.blurb}</small></button>)}
+              {SHOWN.map((s) => <button key={s.id} className={s.id === style.id ? 'is-on' : ''} aria-pressed={s.id === style.id} onClick={() => setStyleId(s.id)}><strong>{s.name}</strong><small>{s.blurb}</small></button>)}
             </div>
+            {!any && <p className="opt-note">No built-in styles right now.</p>}
             <div className="wall-grid">{styleCards.map((r, i) => <WallCard key={r.style + r.comp} recipe={r} name={compOf(r).name} liked={isLikedWall(r)} onOpen={show} onLike={like} eager={i < 4} />)}</div>
           </>
         )}
         {tab === 'create' && (Create ? <Create ctx={ctx} /> : null)}
         {tab === 'mine' && (
           <>
-            <div className="chips" role="group" aria-label="Show">{[['saved', 'Saved', walls.saved.length], ['liked', 'Liked', walls.saved.filter((w) => w.liked).length], ['recent', 'Recent', walls.recent.length]].map(([k, l, n]) => <button key={k} className={mine === k ? 'is-on' : ''} aria-pressed={mine === k} onClick={() => setMine(k)}>{l} {n > 0 && <b>{n}</b>}</button>)}{made > 0 && <button onClick={() => setTab('create')}>From my photos <b>{made}</b></button>}</div>
+            <div className="chips" role="group" aria-label="Show">{[['saved', 'Saved', saved.length], ['liked', 'Liked', saved.filter((w) => w.liked).length], ['recent', 'Recent', recent.length]].map(([k, l, n]) => <button key={k} className={mine === k ? 'is-on' : ''} aria-pressed={mine === k} onClick={() => setMine(k)}>{l} {n > 0 && <b>{n}</b>}</button>)}{made > 0 && <button onClick={() => setTab('create')}>From my photos <b>{made}</b></button>}</div>
             {mineList.length ? (
               <div className="wall-grid">{mineList.map((w) => (
                 <div className="mine" key={w.id}>
@@ -202,7 +213,7 @@ export default function WallpapersView({ ctx, focus, onFocusDone, Create }) {
       {/* On the page itself, not inside this view: its entrance animation would hold fixed layers under the menu bar. */}
       {createPortal(<><AnimatePresence>{open && <Preview key="preview" start={open.recipe} id={open.id} ctx={ctx} extras={extras} onClose={() => setOpen(null)} />}</AnimatePresence>
       {city && <CityPicker onPick={twoSkies} onClose={() => setCity(false)} />}
-      {form && !open && <Chooser ctx={ctx} mood={mood} festival={festival} onClose={() => setForm(false)} onOpen={(r) => { setForm(false); show(r) }} />}</>, document.body)}
+      {form && !open && any && <Chooser ctx={ctx} mood={mood} festival={festival} onClose={() => setForm(false)} onOpen={(r) => { setForm(false); show(r) }} />}</>, document.body)}
     </div>
   )
 }

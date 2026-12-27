@@ -9,6 +9,7 @@
 // The YouTube key never leaves the server. Responses are normalised to one track shape for the client.
 import { parsePlaylist, playlistTracks } from '../src/utils/ytList.js'
 import zlib from 'node:zlib'
+import { artistTags, findBeat } from './beat.js'
 
 const YT_TTL = 24 * 3600e3
 const MAX_CACHE = 600
@@ -207,6 +208,26 @@ export function createMusicHandler(env = {}) {
         const body = await cached(`ytpl|${id}|${region}`, 3600e3, () => playlist(id, region))
         // Unlisted playlists stay out of the shared CDN copy's reach for long: one hour, then it is read again.
         send(200, { source: 'youtube', ...body }, { 'cache-control': 'public, max-age=600, s-maxage=3600', vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
+      } else if (route === 'feel') {
+        // Words that say what a song feels like: its video's own tags and genre (1 quota unit) and its artist's genres.
+        const video = /^[\w-]{11}$/.test(url.searchParams.get('video') || '') ? url.searchParams.get('video') : ''
+        const artist = clean(url.searchParams.get('artist'), 80)
+        const tags = await cached(`feel|${video}|${artist.toLowerCase()}`, 24 * 3600e3, async () => {
+          const [v, a] = await Promise.allSettled([
+            video && ytKey ? getJson(`https://www.googleapis.com/youtube/v3/videos?part=snippet,topicDetails&id=${video}&key=${encodeURIComponent(ytKey)}`, 'YouTube') : null,
+            artistTags(artist),
+          ])
+          const it = v.value?.items?.[0]
+          return [...(it?.topicDetails?.topicCategories || []).map((t) => decodeURIComponent(t.split('/').pop()).replace(/_/g, ' ')), ...(it?.snippet?.tags || []).slice(0, 40), ...(a.value || [])].map((t) => clean(t, 50))
+        })
+        send(200, { tags }, { 'cache-control': tags.length ? 'public, max-age=86400, s-maxage=2592000' : 'public, max-age=600, s-maxage=3600', vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
+      } else if (route === 'beat') {
+        // The song's name only: nothing about the listener leaves the server.
+        const title = clean(url.searchParams.get('title'), 120); const artist = clean(url.searchParams.get('artist'), 80)
+        const dur = Math.min(1200, Math.max(0, Math.round(Number(url.searchParams.get('dur')) || 0)))
+        if (!title) throw new HttpError(400, 'title required')
+        const beat = await cached(`beat|${title.toLowerCase()}|${artist.toLowerCase()}|${dur}`, 24 * 3600e3, () => findBeat({ title, artist, dur }))
+        send(200, { beat }, { 'cache-control': beat ? 'public, max-age=86400, s-maxage=2592000' : 'public, max-age=3600, s-maxage=86400', vary: 'Accept-Encoding', 'access-control-allow-origin': '*' })
       } else {
         throw new HttpError(404, 'Unknown music route')
       }

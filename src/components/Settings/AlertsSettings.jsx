@@ -3,7 +3,7 @@ import { Bell, BellOff, Loader2, Share, SquarePlus } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { alertPrefs, alertsState, change, onAlertPrefs, showExample, turnOff, turnOn } from '../../alerts/client.js'
 import { word } from '../../alerts/decide.js'
-import { LANGS, TONES } from '../../alerts/lines.js'
+import { LANGS } from '../../alerts/lines.js'
 import { placeName } from '../../utils/format.js'
 
 const EXAMPLES = [{ kind: 'rain', agree: true, hour: 17 }, { kind: 'night', temp: '21°' }, { kind: 'morning', now: '24°', max: '31°', rain: null }, { kind: 'rain', agree: false, hour: 19 }]
@@ -16,7 +16,7 @@ const WHY = { // clear states instead of a dead button
 }
 
 export default function AlertsSettings({ Row, Switch, Segmented, location }) {
-  const { user } = useAuth() || {}
+  const { user, isAdmin } = useAuth() || {}
   const [state, setState] = useState('loading')
   const [p, setP] = useState(alertPrefs)
   const [busy, setBusy] = useState(false)
@@ -38,11 +38,12 @@ export default function AlertsSettings({ Row, Switch, Segmented, location }) {
   return (
     <>
       <div className="alert-intro">
-        <div className="alert-phone" aria-live="polite">
+        {/* Examples are for admins, who check the wording. Everyone else sees only what alerts do. */}
+        {isAdmin && <><div className="alert-phone" aria-live="polite">
           <img src="/icon-192.png" alt="" width="38" height="38" />
           <div lang={p.lang === 'hindi' ? 'hi' : 'en'}><strong>{sample.title}</strong><p>{sample.body}</p></div>
         </div>
-        <button type="button" className="link-btn" onClick={() => setN(n + 1)}>Show another example</button>
+        <button type="button" className="link-btn" onClick={() => setN(n + 1)}>Show another example</button></>}
         <p>Know before the rain does its thing: a nudge about an hour ahead, and a clear warning for storms, extreme heat and poor air. At most two playful ones a day, none between 10 PM and 7 AM.</p>
         {state === 'iphone' ? (
           <div className="alert-ios">
@@ -51,15 +52,14 @@ export default function AlertsSettings({ Row, Switch, Segmented, location }) {
           </div>
         ) : why ? <div className="alert-ios" role="status"><h3>{why[0]}</h3><p>{why[1]}</p></div>
           : on ? <div className="alert-actions"><p role="status"><Bell size={17} aria-hidden="true" /> Alerts are on for {p.place || 'your place'}.</p>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(() => showExample(sample.title, sample.body))}>Send me this example</button>
+            {isAdmin && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(() => showExample(sample.title, sample.body))}>Send me this example</button>}
             <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(turnOff)}><BellOff size={15} aria-hidden="true" /> Turn off</button></div>
             : <button type="button" className="btn btn-accent alert-on" disabled={busy || state === 'loading' || !here} onClick={() => run(() => turnOn(here))}>{busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Bell size={16} aria-hidden="true" />} Turn on alerts</button>}
         {msg && <p className="alert-msg" role="alert">{msg}</p>}
       </div>
       <Row title="Language"><Segmented label="Alert language" value={p.lang} onChange={(lang) => set({ lang })} options={LANGS.map((l) => ({ value: l.id, label: l.label }))} /></Row>
-      <Row title="Voice" hint="Storm, extreme heat and poor air warnings are always plain and serious."><Segmented label="Alert voice" value={p.tone} onChange={(tone) => set({ tone })} options={TONES.map((t) => ({ value: t.id, label: t.label }))} /></Row>
       <Row title="Rain on its way" hint="About an hour ahead. “Likely” when two forecasts agree, “chance of” when only one does."><Switch on={p.rain} label="Rain alerts" onChange={() => set({ rain: !p.rain })} /></Row>
-      <Row title="Morning summary" hint="Between 7 and 9 AM."><Switch on={p.morning} label="Morning summary" onChange={() => set({ morning: !p.morning })} /></Row>
+      <Row title="Morning summary" hint="One notification between 7 and 9 AM with the day ahead: the temperature now, the day’s high and whether to expect rain."><Switch on={p.morning} label="Morning summary" onChange={() => set({ morning: !p.morning })} /></Row>
       <Row title="Hot days, cold nights, clear skies" hint="Now and then, never more than once in three days each."><Switch on={p.extras} label="Hot days, cold nights and clear skies" onChange={() => set({ extras: !p.extras })} /></Row>
       <Row title="Serious warnings" hint="Thunderstorm, extreme heat, poor air."><Switch on={p.serious} label="Serious warnings" onChange={() => set({ serious: !p.serious })} /></Row>
       <Row title="Storm warnings at night too" hint="Off keeps every alert silent from 10 PM to 7 AM."><Switch on={p.serious && p.seriousNight} disabled={!p.serious} label="Storm warnings at night too" onChange={() => set({ seriousNight: !p.seriousNight })} /></Row>

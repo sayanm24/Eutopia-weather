@@ -138,6 +138,43 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Wallpapers the admin uploads. Anyone may see them; only admins add or remove. The bytes are split into parts
+    // (a document holds at most 1 MB), written before the listing so a half upload never shows.
+    match /wallLibrary/{id} {
+      function validWall() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['kind', 'name', 'type', 'bytes', 'parts', 'poster', 'w', 'h', 'seconds', 'createdAt'])
+          && d.keys().hasAll(['kind', 'name', 'type', 'bytes', 'parts', 'poster', 'w', 'h', 'seconds', 'createdAt'])
+          && ((d.kind == 'live' && d.type in ['video/mp4', 'video/webm'] && d.seconds is number && d.seconds > 0 && d.seconds <= 60)
+            || (d.kind == 'still' && d.type in ['image/jpeg', 'image/png', 'image/webp'] && d.seconds == 0))
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 60
+          && d.bytes is int && d.bytes > 0 && d.bytes <= 15 * 1024 * 1024
+          && d.parts is int && d.parts >= 1 && d.parts <= 18 && d.parts * 900000 >= d.bytes
+          && d.poster is string && d.poster.size() <= 150 * 1024 && d.poster.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+          && d.w is int && d.w >= 1 && d.w <= 10000 && d.h is int && d.h >= 1 && d.h <= 10000
+          && d.createdAt == request.time;
+      }
+      allow read: if true;
+      allow create: if isAdmin() && validWall();
+      allow delete: if isAdmin();
+
+      match /parts/{n} {
+        allow read: if true;
+        allow create: if isAdmin() && n.matches('^([0-9]|1[0-7])$')
+          && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is bytes
+          && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 900000;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Built-in wallpapers the admin has hidden from everyone ("style/scene" or "festival/id").
+    match /siteConfig/wallpapers {
+      allow read: if true;
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['removed'])
+        && request.resource.data.removed is list && request.resource.data.removed.size() <= 300
+        && request.resource.data.removed.join(',').matches('^([a-z0-9_-]{1,30}/[a-z0-9_-]{1,30}(,|$))*$');
+    }
+
     match /admins/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;

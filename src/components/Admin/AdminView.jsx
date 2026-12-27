@@ -6,6 +6,7 @@ import { Link, navigate, usePath } from '../../utils/route.jsx'
 import { Logo } from '../Navigation/Navigation.jsx'
 import FeedbackAdmin from './FeedbackAdmin.jsx'
 import SpotifyRequestsAdmin from './SpotifyRequestsAdmin.jsx'
+import WallpapersAdmin from './WallpapersAdmin.jsx'
 import { dayKey } from '../../services/tracking.js'
 import {
   EMPTY_USER, daily, fmtDate, fmtDateTime, fmtMinutes, hours, loadOverview, loadUserDays, perUser, shortDay, songs, userLabel } from './adminData.js'
@@ -16,7 +17,7 @@ import { topMisses } from '../../services/searchMisses.js'
 // Every screen has its own address (/admin, /admin/users, /admin/users/<uid>, /admin/music, /admin/time), so the
 // browser's / phone's Back steps user → list → previous tab → app instead of leaving the panel at once.
 
-const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent'], ['feedback', 'Feedback'], ['requests', 'Requests']]
+const TABS = [['overview', 'Overview'], ['users', 'Users'], ['music', 'Music'], ['time', 'Time spent'], ['feedback', 'Feedback'], ['requests', 'Requests'], ['wallpapers', 'Wallpapers']]
 const RANGES = [7, 30, 90]
 const SOURCES = [['', 'All'], ['youtube', 'YouTube'], ['spotify', 'Spotify']]
 const SERVICE = { youtube: 'YouTube', spotify: 'Spotify' }
@@ -437,6 +438,7 @@ export default function AdminView() {
         {data && !uid && tab === 'time' && <Time data={data} range={range} />}
         {data && !uid && tab === 'feedback' && <FeedbackAdmin firebase={firebase} />}
         {data && !uid && tab === 'requests' && <SpotifyRequestsAdmin firebase={firebase} />}
+        {data && !uid && tab === 'wallpapers' && <WallpapersAdmin firebase={firebase} />}
       </main>
     </div>
   )

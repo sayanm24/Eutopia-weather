@@ -37,8 +37,12 @@ function LocalClock({ tzOffset, h12 }) {
   )
 }
 
-/** Panes in the shape of the cards that are coming. */
-const BoardSkeleton = () => <div className="wc-board wc-wait" aria-hidden="true">{['w', 's', 's', 'w', 's', 's', 's', 's'].map((s, i) => <div key={i} className={`wc size-${s}`}><div className="wc-pane" /></div>)}</div>
+/** Panes in the shape of the cards that are coming; only the slim row when none have been added. */
+const BoardSkeleton = () => {
+  const saved = load('homeCards', null)
+  if (!(saved?.v === 2 && saved.order?.length > saved.hidden?.length)) return <div className="wc-bar is-none" aria-hidden="true" />
+  return <div className="wc-board wc-wait" aria-hidden="true">{['w', 's', 's', 'w', 's', 's', 's', 's'].map((s, i) => <div key={i} className={`wc size-${s}`}><div className="wc-pane" /></div>)}</div>
+}
 
 export function DashboardSkeleton() {
   return (

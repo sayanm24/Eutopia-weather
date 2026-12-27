@@ -11,7 +11,9 @@ const float CAM=.075;
 float ridge(vec2 p,int o){float a=.55,s=0.,w=1.;for(int i=0;i<o;i++){float n=1.-abs(vn(p)*2.-1.);n*=n;s+=a*n*w;w=sat(n*1.6);p=mat2(1.55,1.18,-1.18,1.55)*p+7.7;a*=.46;}return s;}
 float H(vec2 p,int o){vec2 q=p+uSeed*vec2(13.7,5.3);
 #if SCENE==0
- float r=ridge(q*.16,o)*3.;float e=smoothstep(7.,15.,p.y);return e*r*.92+smoothstep(4.,9.,p.y)*fbm(q*.5,o)*.34-.12;
+ float r=ridge(q*.16,o)*3.;float e=smoothstep(7.,15.,p.y);
+ // folded foothills in front of the mountains, so the near land has spurs and valleys instead of one smooth slope
+ float ft=ridge(q*.38+2.3,o);return e*r*.92+smoothstep(3.6,7.5,p.y)*(ft*.62+fbm(q*.5,o)*.2)-.12;
 #elif SCENE==1
  float v=smoothstep(.3,4.2,abs(p.x+sin(p.y*.35+uSeed)*1.1));float back=smoothstep(9.,16.,p.y);
  float r=ridge(q*.21+.3,o);return max(v*smoothstep(1.5,6.,p.y),back)*r*3.5+back*1.25*exp(-pow((p.x-1.2+uSeed)*.3,2.))-.24;
@@ -64,6 +66,12 @@ void main(){vec2 uv=gl_FragCoord.xy/uRes;vec3 rd=rayDir(uv);vec3 ro=vec3(0.,CAM,
   vec3 veg=mix(vec3(.035,.07,.028),vec3(.1,.14,.05),n2*nz*2.);
   float line=SCENE==5?-.4:.95;float vv=smoothstep(.62,.35,steep)*smoothstep(line+.35,line-.35,hh+(nz-.5)*.9);
   float sn=smoothstep(.5,.24,steep)*smoothstep(SCENE==5?.1:1.55,SCENE==5?.75:2.15,hh+(nz-.5)*.8);
+#if SCENE==0
+  // woods, open meadow and bare earth; gullies darker and crests paler, so the relief reads in flat light too
+  float wood=smoothstep(.4,.58,fbm(p.xz*1.15+4.,5));float crown=vn(p.xz*vec2(17.,11.));veg=mix(mix(vec3(.1,.135,.045),vec3(.2,.2,.085),nz),vec3(.02,.05,.022)+vec3(.045,.065,.025)*crown,wood);
+  veg=mix(veg,rock*.9,smoothstep(.3,.5,steep+(nz-.5)*.3)*.75);
+  float cr=.16+.012*t;float cav=hh-.25*(H(p.xz+vec2(cr,0.),6)+H(p.xz-vec2(cr,0.),6)+H(p.xz+vec2(0.,cr),6)+H(p.xz-vec2(0.,cr),6));float relief=clamp(1.+cav/cr*3.2,.45,1.5);rock*=relief;veg*=relief;
+#endif
   vec3 a=mix(rock,veg,vv);float m=mix(1.,2.,step(.5,vv));
   if(vv>.4)n=normalize(n+vec3(n2-.5,0.,fbm(p.zx*31.,3)-.5)*.9*vv);
   put(n,t,m,a,sn);
