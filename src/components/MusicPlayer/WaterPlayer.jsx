@@ -1,7 +1,7 @@
 // The player as a show: water fills the stage, the song and its controls wait in a calm band below and step back while
 // you watch. YouTube's own video always stays in full view beside the water, as its terms ask.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Droplets, ExternalLink, ListMusic, ListOrdered, Maximize2, Minimize2, SlidersHorizontal, Square, Volume2 } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Droplets, ExternalLink, GripHorizontal, ListMusic, ListOrdered, Maximize2, Minimize2, SlidersHorizontal, Square, Volume2 } from 'lucide-react'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { browserPlaybackSupported } from '../../services/spotify.js'
@@ -73,6 +73,90 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
   const timer = useRef(0)
   const stay = useCallback(() => { setAway(false); clearTimeout(timer.current); if (playing && !panel) timer.current = setTimeout(() => setAway(true), 4200) }, [playing, panel])
   useEffect(() => { stay(); return () => clearTimeout(timer.current) }, [stay])
+  // The video can be dragged by the grip above it. The spot is kept as fractions of the free room in the card, and the
+  // transform is written straight to the element (useVideoSlot sees it and the video follows).
+  const spot = useRef(load('ytSpot', null))
+  const shift = useRef({ x: 0, y: 0 })
+  const drag = useRef(null)
+  const live = useRef({})
+  live.current = { away, panel, full }
+  const room = (el, hidden) => {
+    const card = el.closest('.ws')
+    const top = card?.querySelector('.ws-top')
+    const info = card?.querySelector('.ws-info')
+    if (!top || !info) return null
+    const r = { card, x0: 12, x1: card.clientWidth - 12 - el.offsetWidth, y0: top.offsetTop + (hidden ? 36 : 82), y1: (hidden ? card.clientHeight : info.offsetTop) - 12 - el.offsetHeight }
+    return r.x1 >= r.x0 && r.y1 >= r.y0 ? r : null
+  }
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
+  const put = (el, x, y) => { shift.current = { x, y }; el.style.transform = x || y ? `translate(${x}px, ${y}px)` : '' }
+  const apply = useCallback(() => {
+    const el = art.current
+    if (!el) return
+    const { away: hidden, panel: open } = live.current
+    const s = spot.current
+    const r = !open && Number.isFinite(s?.fx) && Number.isFinite(s?.fy) ? room(el, hidden) : null
+    if (!r) put(el, 0, 0)
+    else put(el, Math.round(r.x0 + clamp(s.fx, 0, 1) * (r.x1 - r.x0) - el.offsetLeft), Math.round(r.y0 + clamp(s.fy, 0, 1) * (r.y1 - r.y0) - el.offsetTop))
+  }, [])
+  useLayoutEffect(() => { if (yt) apply() }, [yt, full, away, panel, track?.id, apply])
+  useLayoutEffect(() => {
+    const el = yt ? art.current : null
+    const card = el?.closest('.ws')
+    if (!card) return undefined
+    const ro = new ResizeObserver(apply)
+    ro.observe(card)
+    const info = card.querySelector('.ws-info'); if (info) ro.observe(info)
+    return () => { ro.disconnect(); drag.current = null }
+  }, [yt, full, apply])
+  const moveTo = (x, y, held) => {
+    const el = art.current
+    const r = el && !live.current.panel ? room(el, true) : null
+    if (!r) return
+    clearTimeout(timer.current)
+    setAway(true)
+    const low = held && !live.current.full ? Math.max(r.y0, Math.min(r.y1, window.innerHeight - 80 - r.card.getBoundingClientRect().top - el.offsetHeight)) : r.y1
+    const nx = clamp(x, r.x0, r.x1)
+    const ny = clamp(y, r.y0, low)
+    spot.current = { fx: r.x1 > r.x0 ? (nx - r.x0) / (r.x1 - r.x0) : 0.5, fy: r.y1 > r.y0 ? (ny - r.y0) / (r.y1 - r.y0) : 0.5 }
+    put(el, Math.round(nx - el.offsetLeft), Math.round(ny - el.offsetTop))
+  }
+  const here = () => ({ x: art.current.offsetLeft + shift.current.x, y: art.current.offsetTop + shift.current.y })
+  const gripEnd = (ev) => {
+    ev.stopPropagation()
+    if (drag.current?.id !== ev.pointerId) return
+    if (drag.current.from) save('ytSpot', spot.current)
+    drag.current = null
+  }
+  const grip = {
+    onPointerDown: (ev) => {
+      ev.stopPropagation()
+      if (!ev.isPrimary || ev.button) return
+      ev.currentTarget.setPointerCapture(ev.pointerId)
+      drag.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, from: null }
+    },
+    onPointerMove: (ev) => {
+      ev.stopPropagation()
+      const d = drag.current
+      if (d?.id !== ev.pointerId || !art.current) return
+      const dx = ev.clientX - d.x, dy = ev.clientY - d.y
+      if (!d.from && Math.hypot(dx, dy) <= 4) return
+      d.from = d.from || here() // read only now: the controls may have left since the press
+      moveTo(d.from.x + dx, d.from.y + dy, true)
+    },
+    onPointerUp: gripEnd,
+    onPointerCancel: gripEnd,
+    onClick: (ev) => ev.stopPropagation(),
+    onDoubleClick: (ev) => { ev.stopPropagation(); spot.current = null; save('ytSpot', null); apply() },
+    onKeyDown: (ev) => {
+      const k = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[ev.key]
+      if (!k || !art.current) return
+      ev.preventDefault(); ev.stopPropagation()
+      const p = here()
+      moveTo(p.x + k[0], p.y + k[1], false)
+      if (spot.current) save('ytSpot', spot.current)
+    },
+  }
   // As on YouTube: in the card and in full screen a tap on the picture shows or hides the controls (an open panel closes
   // first). It acts on the click, so the tap that shows them can never also press the button that appears under the finger.
   // Flicks and drags never count.
@@ -120,7 +204,11 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
       </div>
       <p className={`ws-said${said ? ' on' : ''}`} role="status">{said}</p>
       <div className="ws-band">
-        {yt && <div className="ws-cover is-video" ref={art} />}
+        {yt && (
+          <div className="ws-cover is-video" ref={art}>
+            <button type="button" className="ws-grip" aria-label="Move the video" {...grip}><GripHorizontal size={20} aria-hidden="true" /></button>
+          </div>
+        )}
         <div className="ws-info">
           {track && !yt ? (
             <div className="ws-song">

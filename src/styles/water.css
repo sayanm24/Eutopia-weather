@@ -15,7 +15,8 @@
 .ws-said { position: absolute; top: 34%; left: 0; right: 0; text-align: center; font: 400 clamp(26px, 4vw, 44px)/1.2 var(--display); text-shadow: 0 2px 24px #000; opacity: 0; transition: opacity 0.5s var(--ease); pointer-events: none; } .ws-said.on { opacity: 1; }
 .ws-band { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; align-items: end; padding: 24px 28px 26px; } .ws.is-yt .ws-band { grid-template-columns: auto minmax(0, 1fr); }
 .ws-cover { flex: none; width: 48px; aspect-ratio: 1; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: rgba(8, 12, 26, 0.6); } .ws-cover img { width: 100%; height: 100%; object-fit: cover; }
-.ws-cover.is-video { width: 240px; height: 200px; aspect-ratio: auto; border-radius: 18px; background: #000; } /* kept small so the water shows; never under 200px, YouTube's minimum */
+.ws-cover.is-video { width: 240px; height: 200px; aspect-ratio: auto; border-radius: 18px; background: #000; position: relative; z-index: 3; overflow: visible; } /* kept small so the water shows; never under 200px, YouTube's minimum */
+.ws-grip { position: absolute; bottom: 100%; left: 50%; margin-left: -32px; width: 64px; height: 32px; display: grid; place-items: center; border-radius: 99px; color: #fff; background: rgba(3, 6, 16, 0.6); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; } .ws-grip:active { cursor: grabbing; } .ws.is-away .ws-grip { opacity: 0.6; }
 .ws-info { display: grid; gap: 8px; min-width: 0; text-shadow: 0 1px 12px rgba(0, 2, 12, 0.8); }
 .ws-info h2 { font: 400 clamp(21px, 2.3vw, 30px)/1.2 var(--display); letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 2px; }
 .ws-by { color: rgba(255, 255, 255, 0.86); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .is-idle .ws-by, .is-idle .ws-info h2 { white-space: normal; }
@@ -55,13 +56,13 @@
 .tn-list { list-style: none; margin: 0; padding: 0; max-height: 460px; overflow: auto; } .tn-list li + li { border-top: 1px solid var(--line); } .tn-list button { width: 100%; min-height: 52px; padding: 8px 4px; display: grid; text-align: left; } .tn-list small { color: var(--text-3); }
 /* Desktop: the YouTube video stands over the buildings, top right, left of the full screen button; 200px is YouTube's minimum. The top padding keeps the title, controls and panels below it: nothing may cover the video. */
 @media (min-width: 761px) and (min-height: 521px) {
-  .ws.is-yt { padding-top: 228px; } .ws.is-yt .ws-cover.is-video { position: absolute; top: 14px; right: 74px; }
-  .ws.is-yt .ws-band { flex: none; grid-template-columns: minmax(0, 1fr); } .ws.is-yt .ws-said { top: max(34%, 236px); }
+  .ws.is-yt { padding-top: 258px; } .ws.is-yt .ws-cover.is-video { position: absolute; top: 44px; right: 74px; }
+  .ws.is-yt .ws-band { flex: none; grid-template-columns: minmax(0, 1fr); } .ws.is-yt .ws-said { top: max(34%, 266px); }
   .ws.is-yt > :is(.queue, .tap-sync, .ws-more) { min-height: 0; overflow: auto; } .ws.is-yt > .queue { display: flex; flex-direction: column; } .ws.is-yt > .queue ol { min-height: 0; }
 }
 /* On a low stage an open panel takes the room of the title and seek bar. */
-@media (min-width: 761px) and (min-height: 521px) and (max-height: 930px) { .ws.is-yt:not(.is-full):has(> :is(.queue, .tap-sync, .ws-more)) .ws-info > :is(h2, .ws-by, .seekbar) { display: none; } }
-@media (min-width: 761px) and (min-height: 521px) and (max-height: 700px) { .ws.is-yt.is-full:has(> :is(.queue, .tap-sync, .ws-more)) .ws-info > :is(h2, .ws-by, .seekbar) { display: none; } }
+@media (min-width: 761px) and (min-height: 521px) and (max-height: 960px) { .ws.is-yt:not(.is-full):has(> :is(.queue, .tap-sync, .ws-more)) .ws-info > :is(h2, .ws-by, .seekbar) { display: none; } }
+@media (min-width: 761px) and (min-height: 521px) and (max-height: 730px) { .ws.is-yt.is-full:has(> :is(.queue, .tap-sync, .ws-more)) .ws-info > :is(h2, .ws-by, .seekbar) { display: none; } }
 /* On a short landscape screen the video stays beside the controls, so the picture is framed wider and moves up and to the right to keep the fountain in view. */
 @media (min-width: 761px) and (max-height: 520px) { .ws.is-yt .ws-water > canvas { width: 118%; height: 116%; inset: -19% auto auto 0; } .ws.is-yt [data-scene='curtain'] > canvas { inset: -7% auto auto 0; } .ws.is-yt::before { opacity: 1; background: linear-gradient(0deg, #02040b 20px, rgba(2, 4, 11, 0.86) 34%, rgba(2, 4, 11, 0.74) 66%, transparent); } .ws.is-yt.is-away::before { height: 90px; } }
 /* Narrow windows: the scene name shortens, so it never reaches the video. */

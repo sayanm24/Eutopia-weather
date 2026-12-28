@@ -1,7 +1,7 @@
 // The player, set in light that follows the song. Full screen turns the whole page into it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isNative } from '../../native.js'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { ExternalLink, ListMusic, ListOrdered, Maximize2, Minimize2, Sparkles, Square, Volume2 } from 'lucide-react'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
 import { useSettings } from '../../hooks/useSettings.jsx'
@@ -33,7 +33,8 @@ export function useVideoSlot(ref, active, fixed) {
     io.observe(el)
     const ro = new ResizeObserver(place)
     ro.observe(el); ro.observe(document.body)
-    const mo = new MutationObserver(place); const stage = el.closest('.ws'); if (stage) mo.observe(stage, { childList: true }) // a panel opening moves the video without resizing it
+    const mo = new MutationObserver(() => flushSync(place)); mo.observe(el, { attributes: true, attributeFilter: ['style'] }) // a dragged video is followed before the next picture
+    const stage = el.closest('.ws'); if (stage) mo.observe(stage, { childList: true }) // a panel opening moves the video without resizing it
     const box = fixed ? el.closest('.np-full') : null
     window.addEventListener('resize', place); box?.addEventListener('scroll', place)
     place()

@@ -17,10 +17,20 @@ let kept = { asked: '', level: '', res: 1, fps: 0, errors: 0 }
 function begin(level, auto) {
   const asked = `${level}|${auto}`
   if (kept.asked === asked && kept.level !== 'lite') return kept.level
+  // What this phone kept smooth last time with this setting: start there, not with seconds of lag at full quality.
+  const fit = load('waterFit', null)?.[asked]
+  if (level !== 'lite' && fit && Date.now() - fit.at < WEEK) {
+    kept = { asked, level: fit.level, res: fit.res, fps: 0, errors: 0 }
+    return kept.level
+  }
   const h = auto ? load('waterLevel', null) : null
   const canLive = level === 'lite' && auto && guessLevel(deviceInfo()) !== 'lite'
   kept = { asked, level: startLevel(level, { auto, h: h && Date.now() - h.at < WEEK ? h : null, canLive, film: FILM }), res: 1, fps: 0, errors: 0 }
   return kept.level
+}
+
+function remember(level, res) {
+  if (level !== 'lite') save('waterFit', { ...load('waterFit', null), [kept.asked]: { level, res, at: Date.now() } })
 }
 
 export default function WaterShow({ scene, mode, seed, level, auto = true, calm = false, playing, duration, tune, taal, sky, onScene }) {
@@ -36,7 +46,7 @@ export default function WaterShow({ scene, mode, seed, level, auto = true, calm 
     waterInfo.level = now; waterInfo.fps = 0
     if (now === 'lite') return undefined
     let e = null; let retry = 0; let good = 0; let raf = 0; let last = 0; let gone = false; let seen = true; let held = 0; const started = performance.now()
-    let n = 0; let sum = 0; let bad = 0; let song = null; let calmAt = 0; let idle = 0
+    let n = 0; let sum = 0; let bad = 0; let song = null; let calmAt = 0; let idle = 0; let rush = 0; let hitch = 0; let was = false // rush = when the song (and its busiest seconds) began
     const canvas = document.createElement('canvas'); box.current.prepend(canvas)
     const go = (next) => { kept.level = next; if (next === now) setRound((r) => r + 1); else setNow(next) }
     const failed = (err) => {
@@ -50,7 +60,7 @@ export default function WaterShow({ scene, mode, seed, level, auto = true, calm 
       if (!step) return
       kept.fps = fps; idle = ms
       if (step.tight) shareSky({ tight: true })
-      else if (step.res) { e.res = kept.res = step.res; e.resize() } else { kept.res = 1; waterInfo.why = `${Math.round(fps)} fps on ${now}`; if (auto && step.level !== 'lite') save('waterLevel', { level: step.level, at: Date.now() }); go(step.level) }
+      else if (step.res) { e.res = kept.res = step.res; e.resize(); remember(now, step.res) } else { kept.res = 1; remember(step.level, 1); waterInfo.why = `${Math.round(fps)} fps on ${now}`; if (auto && step.level !== 'lite') save('waterLevel', { level: step.level, at: Date.now() }); go(step.level) }
     }
     const wake = () => { if (!raf && !gone && !retry && seen && !document.hidden) { last = 0; n = 0; sum = 0; raf = requestAnimationFrame(frame) } }
     const frame = (ms) => {
@@ -68,10 +78,15 @@ export default function WaterShow({ scene, mode, seed, level, auto = true, calm 
       if (e.skyKey !== L.sky) { e.skyKey = L.sky; const s = poolSky(L.sky); if (s) { e.sky = s; e.wind[0] = s.wind; e.windy = s.windy } }
       if (L.calm && ms - calmAt > 3800) { calmAt = ms; e.push((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 2, 0.22, -0.03, 0) }
       try { if (!e.frame(dt, song)) { idle = ms; return } } catch (err) { failed(err.message); return }
-      if (!canvas.classList.contains('on')) canvas.classList.add('on')
+      if (!canvas.classList.contains('on')) { canvas.classList.add('on'); idle = rush = ms }
+      if (L.playing !== was) { was = L.playing; if (was) { rush = ms; n = 0; sum = 0 } }
       // Slow for five seconds: first a little less resolution, then the next level down. A hot phone ends up here too.
-      if (ms - idle < 2000 || ms - started < 2500) return
+      // In a song's first seconds clear slowness is answered within about a second; single hitches (loading) don't count.
+      const early = ms - rush < 9000
+      if (ms - idle < (early ? 600 : 2000) || ms - started < 1200) return
+      if (early && dt > 0.12 && ++hitch < 6) return
       n++; sum += dt
+      if (early && sum > 1 && n / sum < (now === 'medium' ? 19 : 36)) { const fps = n / sum; waterInfo.fps = fps; n = 0; sum = 0; bad = 0; slow(fps, ms); return }
       if (sum > 2.5) {
         const fps = n / sum; const need = now === 'medium' ? 23 : 44; n = 0; sum = 0
         window.__waterFps = waterInfo.fps = fps; if (++good >= 4) kept.errors = 0 // ten calm seconds: earlier failures are forgiven
