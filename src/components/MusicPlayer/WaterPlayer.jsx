@@ -12,8 +12,9 @@ import { MODES } from '../../music/modes.js'
 import { chooseMode, onSongMode, songMode } from '../../music/songMode.js'
 import { onTune, tuneOf } from '../../music/songTune.js'
 import { taalOf } from '../../music/taal.js'
+import { isNative } from '../../native.js'
 import { shareSky } from '../../sky/share.js'
-import WaterShow from '../../water/WaterShow.jsx'
+import WaterShow, { waterInfo } from '../../water/WaterShow.jsx'
 import { autoScene, SCENE_INFO } from '../../water/song.js'
 import { seedOf } from './seed.js'
 import { Full, useVideoSlot } from './NowPlaying.jsx'
@@ -23,6 +24,15 @@ import TapSync from './TapSync.jsx'
 import { LikeButton, PlayerControls } from './parts.jsx'
 
 const ORDER = ['auto', ...Object.keys(SCENE_INFO)]
+const CONTROLS = 'button, a, input, select, label, .queue, .ws-more, .tap-sync, .seekbar, .ws-cover.is-video' // a press here is never a show / hide tap
+
+/** What this device really shows, so a picture of this panel tells what went wrong. */
+function WaterNote({ calm }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 1500); return () => clearInterval(id) }, [])
+  const { level, fps, why } = waterInfo
+  return <p className="ws-beat">Water: {level === 'lite' ? (isNative ? 'still' : 'filmed') : `live, ${level}`}{fps && level !== 'lite' ? `, ${Math.round(fps)} pictures a second` : ''}{why ? ` (${why.slice(0, 90)})` : ''}{calm ? '. It stays calm and doesn’t follow the song, because reduced motion is on or the beat effect is off' : ''}.</p>
+}
 
 function BeatNote() {
   const [, tick] = useState(0)
@@ -33,7 +43,10 @@ function BeatNote() {
 
 export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onStart }) {
   const { track, playing, progress, seek, volume, setVolume, volumeControl, error, notice, context, queue, stop, refreshBeat } = usePlayer()
-  const { settings, level, reducedMotion } = useSettings()
+  const { settings, level: skyLevel, films, reducedMotion } = useSettings()
+  // A chip that failed the sky shows sky films, but the water is tried on its own: a chosen level stays chosen (#89).
+  const level = films && settings.quality !== 'auto' ? settings.quality : skyLevel
+  const calm = reducedMotion || !settings.pulse
   const [panel, setPanel] = useState(null) // queue | more | tap
   const [full, setFull] = useState(false)
   const [mode, setMode] = useState(() => songMode(track))
@@ -61,6 +74,33 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
   const timer = useRef(0)
   const stay = useCallback(() => { setAway(false); clearTimeout(timer.current); if (playing && !panel) timer.current = setTimeout(() => setAway(true), 4200) }, [playing, panel])
   useEffect(() => { stay(); return () => clearTimeout(timer.current) }, [stay])
+  // As on YouTube: in full screen a tap on the picture shows or hides the controls. It acts on the click, so the tap that
+  // shows them can never also press the button that appears under the finger. Flicks and drags never count.
+  const press = useRef(null)
+  const awayRef = useRef(away)
+  awayRef.current = away
+  const far = (p, ev) => Math.hypot(ev.clientX - p.x, ev.clientY - p.y) >= 12
+  const down = (ev) => {
+    if (!ev.isPrimary) { if (press.current) press.current.off = true; return }
+    const control = !!ev.target.closest(CONTROLS)
+    press.current = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, control, away: awayRef.current, off: false }
+    if (control) stay()
+  }
+  const move = (ev) => {
+    const p = press.current
+    if (p && ev.isPrimary && far(p, ev)) p.off = true
+    if (ev.pointerType === 'mouse' || p?.control) stay()
+  }
+  const up = (ev) => { const p = press.current; if (!p || !ev.isPrimary) return; if (ev.timeStamp - p.t >= 400 || far(p, ev)) p.off = true; if (p.control) stay() }
+  const tap = () => {
+    const p = press.current
+    press.current = null
+    if (!p || p.control || p.off) return
+    if (!full) stay()
+    else if (panel) { setPanel(null); stay() }
+    else if (p.away) stay()
+    else { clearTimeout(timer.current); setAway(true) }
+  }
   const close = () => { setFull(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }
   const open = () => { setFull(true); document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) } // iPhones have no such call: the page itself fills the screen
   useEffect(() => { if (!full) return undefined; const on = () => { if (!document.fullscreenElement) setFull(false) }; const id = setTimeout(() => document.addEventListener('fullscreenchange', on), 600); return () => { clearTimeout(id); document.removeEventListener('fullscreenchange', on) } }, [full])
@@ -69,8 +109,8 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
   const show = (p) => setPanel(panel === p ? null : p)
 
   const body = (
-    <section className={`ws${full ? ' is-full' : ''}${track ? '' : ' is-idle'}${away ? ' is-away' : ''}${yt ? ' is-yt' : ''}`} aria-label="Now playing" onPointerMove={stay} onPointerDown={stay} onKeyDown={stay} onFocus={stay}>
-      <WaterShow scene={scene} mode={mode.id} seed={seedOf(track)} level={level} auto={settings.quality === 'auto'} calm={reducedMotion || !settings.pulse} playing={playing} duration={progress.duration} tune={tune} taal={taal} sky={sky} onScene={step} />
+    <section className={`ws${full ? ' is-full' : ''}${track ? '' : ' is-idle'}${away ? ' is-away' : ''}${yt ? ' is-yt' : ''}`} aria-label="Now playing" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null }} onClick={tap} onKeyDown={stay} onFocus={(ev) => { if (ev.target.matches(':focus-visible')) stay() }}>
+      <WaterShow scene={scene} mode={mode.id} seed={seedOf(track)} level={level} auto={settings.quality === 'auto'} calm={calm} playing={playing} duration={progress.duration} tune={tune} taal={taal} sky={sky} onScene={step} />
       <div className="ws-top">
         <div className="ws-scene">
           <button className="icon-btn" onClick={() => step(-1)} aria-label="Previous water scene"><ChevronLeft size={20} aria-hidden="true" /></button>
@@ -81,10 +121,19 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
       </div>
       <p className={`ws-said${said ? ' on' : ''}`} role="status">{said}</p>
       <div className="ws-band">
-        {track && <div className={`ws-cover${yt ? ' is-video' : ''}`} ref={art} key={yt ? 'v' : 'a'}>{yt ? null : track.artwork ? <img src={track.artwork} alt="" /> : <ListMusic size={40} strokeWidth={1.1} aria-hidden="true" />}</div>}
+        {yt && <div className="ws-cover is-video" ref={art} />}
         <div className="ws-info">
-          <h2>{track ? track.title : idleTitle}</h2>
-          <p className="ws-by">{track ? track.artist : idleText}</p>
+          {track && !yt ? (
+            <div className="ws-song">
+              <div className="ws-cover">{track.artwork ? <img src={track.artwork} alt="" /> : <ListMusic size={22} strokeWidth={1.3} aria-hidden="true" />}</div>
+              <div><h2>{track.title}</h2><p className="ws-by">{track.artist}</p></div>
+            </div>
+          ) : (
+            <>
+              <h2>{track ? track.title : idleTitle}</h2>
+              <p className="ws-by">{track ? track.artist : idleText}</p>
+            </>
+          )}
           {!track && onStart && <button className="btn btn-accent ws-start" onClick={onStart}>Play this mix</button>}
           {track && <SeekBar time={progress.time} duration={progress.duration} onSeek={seek} />}
           {track && (
@@ -111,6 +160,7 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
           {track.pageUrl && <a className="btn btn-ghost" href={track.pageUrl} target="_blank" rel="noreferrer">Open on {SOURCE_LABEL[track.source]} <ExternalLink size={13} aria-hidden="true" /></a>}
           <p className="ws-beat">Playing from {yt ? 'YouTube' : `Spotify${context ? `, ${context.name}` : ''}${browserPlaybackSupported() ? '' : ', on your Spotify app'}`}{queue.length > 1 ? `, ${queue.length} songs in the queue` : ''}.</p>
           <BeatNote />
+          <WaterNote calm={calm} />
         </div>
       )}
       {panel === 'tap' && real && <TapSync track={real} playing={playing} onSaved={refreshBeat} onDone={() => setPanel('more')} />}

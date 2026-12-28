@@ -1,6 +1,6 @@
-// Turning weather alerts on and off in this browser. Permission is asked only from a tap on "Turn on alerts".
+// Turning weather alerts on and off in this browser or in the Android app (its own receiver: SkyAlertsPlugin.java). Permission is asked only from a tap on "Turn on alerts".
 import { getFirebase } from '../services/firebase.js'
-import { isNative } from '../native.js'
+import { apiUrl, isNative, SkyAlerts } from '../native.js'
 import { load, onSaved, save } from '../utils/storage.js'
 import { DEFAULTS } from './decide.js'
 
@@ -13,16 +13,20 @@ const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
 
 let status = null
-const server = () => (status ||= fetch('/api/alerts/status').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((s) => { if (!s) status = null; return s }))
+const server = () => (status ||= fetch(apiUrl('/api/alerts/status')).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((s) => { if (!s) status = null; return s }))
 
-/** 'app' | 'iphone' (needs the Home Screen first) | 'unsupported' | 'later' (not set up) | 'signin' | 'denied' | 'ready' */
+/** 'app' (an app build without the receiver) | 'iphone' (needs the Home Screen first) | 'unsupported' | 'later' (not set up) | 'signin' | 'denied' | 'ready' */
 export async function alertsState(signedIn) {
-  if (isNative) return 'app'
-  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return isIos() && !isInstalled() ? 'iphone' : 'unsupported'
+  let blocked
+  if (isNative) {
+    const s = await SkyAlerts.state().catch(() => null)
+    if (!s) return 'app'
+    blocked = s.permission === 'denied'
+  } else if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return isIos() && !isInstalled() ? 'iphone' : 'unsupported'
   const s = await server()
   if (!s?.ready) return 'later'
   if (!signedIn) return 'signin'
-  return Notification.permission === 'denied' ? 'denied' : 'ready'
+  return (isNative ? blocked : Notification.permission === 'denied') ? 'denied' : 'ready'
 }
 
 const area = (v) => Math.round(v * 10) / 10 // about 11 km: enough for weather, not an address
@@ -32,6 +36,7 @@ async function hash(text) {
 }
 
 async function pushToken(vapidKey) {
+  if (isNative) return (await SkyAlerts.token()).token
   const reg = (await navigator.serviceWorker.getRegistration('/')) || await navigator.serviceWorker.register('/sw.js')
   await navigator.serviceWorker.ready
   const [{ getApp }, { getMessaging, getToken }] = await Promise.all([import('firebase/app'), import('firebase/messaging')])
@@ -61,11 +66,13 @@ async function store(p) {
 
 /** Call straight from the tap: the browser only shows its question then. */
 export async function turnOn(place) {
-  if ((await Notification.requestPermission()) !== 'granted') throw new Error(Notification.permission === 'denied' ? 'blocked' : 'Alerts stay off. You can turn them on any time.')
+  const answer = isNative ? (await SkyAlerts.ask()).permission : await Notification.requestPermission()
+  if (answer !== 'granted') throw new Error((isNative ? answer : Notification.permission) === 'denied' ? 'blocked' : 'Alerts stay off. You can turn them on any time.')
   const p = { ...alertPrefs(), ...place, on: true }
   p.id = await store(p)
   p.at = Date.now()
   save(KEY, p)
+  if (isNative) showExample('Alerts are on', `You’ll hear from the sky over ${p.place || 'your place'} here.`).catch(() => {})
   return p
 }
 
@@ -88,6 +95,7 @@ export async function turnOff() {
     const { db, F } = await getFirebase()
     await F.deleteDoc(F.doc(db, 'push', p.id))
   } finally {
+    if (isNative) { await SkyAlerts.forget().catch(() => {}); return }
     const [{ getApp }, { getMessaging, deleteToken }] = await Promise.all([import('firebase/app'), import('firebase/messaging')])
     await deleteToken(getMessaging(getApp())).catch(() => {})
   }
@@ -96,14 +104,19 @@ export async function turnOff() {
 /** Once a day when the site opens: keeps the push address fresh, and turns off quietly if permission was taken back. */
 export async function refreshAlerts() {
   const p = alertPrefs()
-  if (!p.on || isNative || !('Notification' in window)) return
-  if (Notification.permission !== 'granted') { await turnOff().catch(() => {}); return }
-  if (Date.now() - (p.at || 0) < 20 * 3600e3) return
+  if (!p.on || (!isNative && !('Notification' in window))) return
+  const allowed = isNative ? (await SkyAlerts.state().catch(() => null))?.permission : Notification.permission
+  if (!allowed) return
+  if (allowed !== 'granted') { await turnOff().catch(() => {}); return }
+  // Android can change the push address at any time: a new one is stored at once.
+  const moved = isNative && await (async () => { const { auth } = await getFirebase(); return p.id !== await hash(`${await pushToken()}|${auth.currentUser?.uid}`) })().catch(() => false)
+  if (!moved && Date.now() - (p.at || 0) < 20 * 3600e3) return
   try { const id = await store(p); save(KEY, { ...alertPrefs(), id, at: Date.now() }) } catch { /* next time */ }
 }
 
 /** One example on this device, so people know what they'll get. */
 export async function showExample(title, body) {
+  if (isNative) { await SkyAlerts.show({ title, body, kind: 'example' }); return }
   const reg = await navigator.serviceWorker.getRegistration('/')
   await reg?.showNotification(title, { body, icon: '/icon-192.png', badge: '/badge-96.png', tag: 'sky-example' })
 }

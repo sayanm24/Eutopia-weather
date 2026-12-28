@@ -166,6 +166,7 @@ function useActiveSection(navRef) {
 export default function SettingsView({ data, liveLabel, location, geo, onLocate, onSearch, focus = null, onFocused }) {
   const { settings, update, sim, setSim, prefersReduced, level } = useSettings()
   const { can } = useFeatures()
+  const alerts = can('notifications')
   const navRef = useRef(null)
   const [active, go] = useActiveSection(navRef)
   const [confirmClear, setConfirmClear] = useState(false)
@@ -189,7 +190,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
 
       <div className="set-layout">
         <nav className="set-nav glass" aria-label="Settings sections" ref={navRef}>
-          {SECTIONS.filter((x) => x.id !== 'set-alerts' || can('notifications')).map(({ id, label, icon: Icon }) => (
+          {SECTIONS.filter((x) => x.id !== 'set-alerts' || alerts).map(({ id, label, icon: Icon }) => (
             <button key={id} className={active === id ? 'active' : ''} aria-current={active === id ? 'true' : undefined} onClick={() => go(id)}
               aria-label={label} title={label}>
               <Icon size={15} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
@@ -249,7 +250,7 @@ export default function SettingsView({ data, liveLabel, location, geo, onLocate,
             </details>
           </Section>
 
-          {can('notifications') && <Section id="set-alerts" icon={Bell} title="Alerts" desc="Rain, storms, heat and air, before they reach you.">
+          {alerts && <Section id="set-alerts" icon={Bell} title="Alerts" desc="Rain, storms, heat and air, before they reach you.">
             <Suspense fallback={<div className="alert-intro" style={{ minHeight: 140 }} />}><AlertsSettings Row={Row} location={location} /></Suspense>
           </Section>}
 

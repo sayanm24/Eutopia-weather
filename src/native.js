@@ -16,3 +16,6 @@ export const APP_SPOTIFY_CALLBACK = 'eutopia://spotify-callback'
 
 /** Android app only: wakes the Spotify app silently (android/app/.../SpotifyRemotePlugin.java). */
 export const SpotifyRemote = isNative ? registerPlugin('SpotifyRemote') : null
+
+/** Android app only: weather alerts (SkyAlertsPlugin.java): state, ask, token, forget, show, settings. */
+export const SkyAlerts = isNative ? registerPlugin('SkyAlerts') : null

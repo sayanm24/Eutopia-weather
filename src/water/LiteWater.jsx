@@ -1,5 +1,6 @@
 // The water show for phones with little memory (Android 9, 2 GB): real footage of the full show, filmed beforehand
 //, kept in step with the song, with live ripples on top for the beat and the finger.
+// film = false (Android app, only after the live water failed again and again): a still pool, moved by the ripples alone.
 import { useEffect, useRef, useState } from 'react'
 import { clock, onBeat } from '../music/beatClock.js'
 import { lampColours } from './director.js'
@@ -7,15 +8,16 @@ import { lampColours } from './director.js'
 const TONE = { chill: 'cool', sad: 'cool', dreamy: 'violet', romantic: 'violet', party: 'violet', happy: 'warm', epic: 'warm', rage: 'warm', devotional: 'warm' }
 const LONG = 4 // every film is 8 beats at 120 beats a minute
 
-export default function LiteWater({ scene, mode, playing }) {
+export default function LiteWater({ film: films = true, scene, mode, playing }) {
   const show = useRef(null); const pool = useRef(null); const top = useRef(null)
   const [ok, setOk] = useState(false)
   const [wide, setWide] = useState(() => window.innerWidth > window.innerHeight * 1.05) // a weak laptop gets the film shot for its own shape
-  useEffect(() => { const box = pool.current.parentElement; const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width > e.contentRect.height * 1.05)); ro.observe(box); return () => ro.disconnect() }, [])
-  const tone = TONE[mode] || 'cool'; const cut = wide && scene !== 'ink' ? '-w' : ''
+  useEffect(() => { const box = top.current.parentElement; const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width > e.contentRect.height * 1.05)); ro.observe(box); return () => ro.disconnect() }, [])
+  const tone = TONE[mode] || 'cool'; const cut = films && wide && scene !== 'ink' ? '-w' : ''
   const still = scene === 'ink' ? `calm-${tone}` : `calm-${scene}${cut}` // the same place at rest: no rain, no jets, no falling water
   // The show keeps moving after the music stops until the calm pool has taken over: never a frozen picture.
   useEffect(() => {
+    if (!films) return undefined
     const v = show.current; let off = 0
     if (playing) v.play().catch(() => {}); else off = setTimeout(() => v.pause(), 1600)
     pool.current.play().catch(() => {})
@@ -29,7 +31,7 @@ export default function LiteWater({ scene, mode, playing }) {
       v.playbackRate = clock.sharp ? Math.min(2, Math.max(0.4, rate + d * 0.6)) : Math.min(1, rate)
     }, 400)
     return () => clearInterval(id)
-  }, [playing, scene, tone, cut])
+  }, [films, playing, scene, tone, cut])
 
   useEffect(() => {
     const c = top.current; const g = c.getContext('2d'); let rings = []; let raf = 0; let last = 0
@@ -60,8 +62,9 @@ export default function LiteWater({ scene, mode, playing }) {
   const film = (n) => ({ src: `/water/${n}.mp4`, muted: true, loop: true, playsInline: true, preload: 'auto', disablePictureInPicture: true, tabIndex: -1, 'aria-hidden': true })
   return (
     <div className="ws-lite">
-      <video key={still} ref={pool} {...film(still)} />
-      <video key={`${scene}-${tone}${cut}`} ref={show} {...film(`${scene}-${tone}${cut}`)} className={ok && playing ? 'on' : ''} onPlaying={() => setOk(true)} />
+      {!films && <img src={`/water/${still}.webp`} alt="" />}
+      {films && <video key={still} ref={pool} {...film(still)} />}
+      {films && <video key={`${scene}-${tone}${cut}`} ref={show} {...film(`${scene}-${tone}${cut}`)} className={ok && playing ? 'on' : ''} onPlaying={() => setOk(true)} />}
       <canvas ref={top} />
     </div>
   )

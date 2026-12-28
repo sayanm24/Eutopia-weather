@@ -146,7 +146,7 @@ export function fcm(key, fetchFn = fetch) {
     const r = await fetchFn(`https://fcm.googleapis.com/v1/projects/${key.project_id}/messages:send`, {
       method: 'POST', signal: AbortSignal.timeout(12000),
       headers: { authorization: `Bearer ${await accessToken(key, 'https://www.googleapis.com/auth/firebase.messaging', fetchFn)}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ message: { token, data: { title: a.title, body: a.body, kind: a.kind, serious: a.serious ? '1' : '', expires: String(a.expires) }, webpush: { headers: { TTL: String(ttl), Urgency: a.serious ? 'high' : 'normal', Topic: a.kind } } } }),
+      body: JSON.stringify({ message: { token, data: { title: a.title, body: a.body, kind: a.kind, serious: a.serious ? '1' : '', expires: String(a.expires) }, android: { priority: 'HIGH', ttl: `${ttl}s`, collapse_key: a.kind }, webpush: { headers: { TTL: String(ttl), Urgency: a.serious ? 'high' : 'normal', Topic: a.kind } } } }),
     })
     if (r.ok) return 'ok'
     const err = JSON.stringify(await r.json().catch(() => ({})))
