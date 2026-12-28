@@ -50,7 +50,7 @@ export default function AlertsSettings({ Row, location }) {
         ) : why ? <div className="alert-ios" role="status"><h3>{why[0]}</h3><p>{why[1]}</p>{isNative && state === 'denied' && <button type="button" className="btn btn-ghost" onClick={() => SkyAlerts.settings()}>Open phone settings</button>}</div>
           : on ? <div className="alert-actions"><p role="status"><Bell size={17} aria-hidden="true" /> Alerts are on for {p.place || 'your place'}.</p>
             <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(turnOff)}><BellOff size={15} aria-hidden="true" /> Turn off</button></div>
-            : <button type="button" className="btn btn-accent alert-on" disabled={busy || state === 'loading' || !here} onClick={() => run(() => turnOn(here))}>{busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Bell size={16} aria-hidden="true" />} Turn on alerts</button>}
+            : <button type="button" className="btn btn-accent alert-on" disabled={busy} onClick={() => (here ? run(() => turnOn(here)) : setMsg('Choose your city first: search for it at the top, or tap the location button.'))}>{busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Bell size={16} aria-hidden="true" />} Turn on alerts</button>}
         {msg && <p className="alert-msg" role="alert">{msg}</p>}
       </div>
       {on && here && here.place !== p.place && <Row title={`Alerts follow ${p.place || 'your first place'}`} hint="Only a rounded area of about 11 km is stored."><button type="button" className="btn btn-ghost" onClick={() => set(here)}>Use {here.place}</button></Row>}

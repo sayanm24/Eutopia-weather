@@ -64,7 +64,7 @@ export default function MusicView({ sky, resolved, simulated, override = null, d
   const mood = override?.music || resolved.music
   const envId = override?.envId || resolved.id
   const {
-    track: current, playing, playTrack, playPlaylist, context, queue, toggle, prepareYouTube, spotifyBlocked, clearSpotifyBlock,
+    track: current, playing, playTrack, playPlaylist, context, queue, toggle, prepareYouTube, warmSpotify, spotifyBlocked, clearSpotifyBlock,
   } = usePlayer()
   const { status, choice, setChoice, service, hasSpotify, spotifyConnected, spotifyName } = useMusicService()
   const [spotifyMsg, setSpotifyMsg] = useState(() => sessionStorage.getItem('spotifyLoginError') || '')
@@ -95,6 +95,14 @@ export default function MusicView({ sky, resolved, simulated, override = null, d
   }), [])
   const confirmLangs = () => { setLanguages(languages); setLangsAsked(true); setEditLangs(false) }
   useEffect(() => { if (service === 'youtube') prepareYouTube().catch(() => {}) }, [service, prepareYouTube])
+  // Spotify in the app: connect while this screen is open, and again on coming back (leaving the app disconnects).
+  useEffect(() => {
+    if (service !== 'spotify' || !spotifyConnected) return
+    const warm = () => { if (document.visibilityState === 'visible') warmSpotify() }
+    warm()
+    document.addEventListener('visibilitychange', warm)
+    return () => document.removeEventListener('visibilitychange', warm)
+  }, [service, spotifyConnected, warmSpotify])
   const ready = service === 'youtube' || (service === 'spotify' && spotifyConnected)
 
   const fetchedAt = data?.fetchedAt

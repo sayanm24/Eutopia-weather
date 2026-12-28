@@ -61,7 +61,7 @@
 html:has(.np-full) .yt-dock { z-index: 65; bottom: 20px; }
 
 /* Your YouTube playlists */
-.yt-lists { display: grid; gap: 10px; justify-items: start; } .yt-lists .pl-row { width: 100%; }
+.yt-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; } .yt-lists > * { min-width: 0; max-width: 100%; overflow-wrap: break-word; } .yt-lists .pl-row { width: 100%; }
 .yt-lists .muted { font-size: 13.5px; color: var(--text-2); }
 .yt-add { display: flex; gap: 10px; width: min(640px, 100%); }
 .yt-add label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 16px; min-height: 48px; border-radius: 16px; background: rgba(8, 14, 30, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
@@ -70,8 +70,8 @@ html:has(.np-full) .yt-dock { z-index: 65; bottom: 20px; }
 .yt-add .btn { min-height: 48px; border-radius: 16px; white-space: nowrap; }
 .yt-lists .pl-row > li { position: relative; } .pl-del { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: rgba(5, 9, 22, 0.7); opacity: 0; }
 .pl-row > li:hover .pl-del, .pl-del:focus-visible { opacity: 1; } @media (hover: none) { .pl-del { opacity: 1; } }
-.yt-google { min-height: 44px; font-size: 14px; }
-.yt-ask { display: grid; gap: 12px; width: min(640px, 100%); } .yt-ask h3 { font: 500 18px var(--display); } .yt-ask p, .yt-ask li { font-size: 15px; } .yt-ask ul { display: grid; gap: 6px; padding-left: 20px; list-style: disc; color: var(--text-2); } .yt-ask > div { display: flex; gap: 8px; } .yt-ask .btn { min-height: 44px; }
+.yt-google { min-height: 44px; font-size: 14px; white-space: normal; text-align: left; }
+.yt-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: min(640px, 100%); } .yt-ask h3 { font: 500 18px var(--display); } .yt-ask p, .yt-ask li { font-size: 15px; } .yt-ask ul { display: grid; gap: 6px; padding-left: 20px; list-style: disc; color: var(--text-2); } .yt-ask > div { display: flex; flex-wrap: wrap; gap: 8px; } .yt-ask .btn { min-height: 44px; }
 
 /* The mini player's quieter version: a slow wash of colour along its glass. */
 .mini-player.is-moving::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: 0.5; background: linear-gradient(100deg, rgba(231, 150, 96, 0.55), rgba(54, 122, 132, 0.6) 40%, rgba(40, 62, 110, 0.6) 70%, rgba(231, 150, 96, 0.55)) 0 0 / 300% 100%; animation: mini-wash 22s linear infinite; }

@@ -6,6 +6,8 @@ import { playThunder } from '../../audio/thunder.js'
 import { useSettings } from '../../hooks/useSettings.jsx'
 
 const loadEngine = () => import('../../sky/engine.js')
+const RENEW = 600000 // a held sky is renewed this often at most
+const placeOf = (s) => `${s?.env}|${s?.lat?.toFixed(1)}|${s?.lon?.toFixed(1)}`
 
 /**
  * Full-screen living sky. The WebGL2 engine draws it; films of the same sky take over where WebGL2 is missing, breaks
@@ -20,6 +22,8 @@ export default function Atmosphere({ state, waiting = false, paused = false, scr
   const now = useRef({})
   now.current = { settings, state, paused, waiting }
   const still = level === 'lite' || reducedMotion
+  const held = useRef(false) // the water show has the chip
+  const drawn = useRef({ at: 0, place: '' })
 
   useEffect(() => {
     if (films) return undefined
@@ -79,18 +83,29 @@ export default function Atmosphere({ state, waiting = false, paused = false, scr
   useEffect(() => {
     const e = engine.current
     if (!e) return
-    if (still) { e.setState(state, { snap: true }); if (!paused) e.settle() } else e.setState(state, { tau: scrubbing ? 0.12 : 1.5 })
+    if (still) { e.setState(state, { snap: true }); if (!paused) e.settle(); return }
+    const place = placeOf(state)
+    if (held.current && e.ready && !paused && (place !== drawn.current.place || Date.now() - drawn.current.at >= RENEW)) {
+      drawn.current = { at: Date.now(), place }
+      e.setState(state, { snap: true })
+      e.settle()
+    } else e.setState(state, { tau: scrubbing ? 0.12 : 1.5 })
   }, [state, still, scrubbing, paused])
 
   useEffect(() => { engine.current?.setPaused(paused) }, [paused])
 
-  // Beside the water show the sky takes a smaller share of the graphics chip.
-  useEffect(() => (still ? undefined : onShare((s) => { engine.current?.setCap?.(skyRate(s, level)) })), [still, level, ready])
+  // While the water show is on screen the finished sky is held; leaving it, the sky runs at its own rate again.
+  useEffect(() => (still ? undefined : onShare((s) => {
+    const rate = skyRate(s)
+    if (rate < 0 && !held.current) drawn.current = { at: Date.now(), place: placeOf(now.current.state) }
+    held.current = rate < 0
+    engine.current?.setCap?.(rate)
+  })), [still, level, ready])
 
   // The sky swells very slightly with the music, unless that is switched off.
   useEffect(() => {
     if (still || !settings.pulse) return undefined
-    return onBeat(({ sharp }) => { const e = engine.current; if (e) e.beat = Math.max(e.beat || 0, sharp ? 0.32 : 0.16) })
+    return onBeat(({ sharp }) => { const e = engine.current; if (e && !held.current) e.beat = Math.max(e.beat || 0, sharp ? 0.32 : 0.16) })
   }, [still, settings.pulse])
 
   // Depth: the land moves a little more than the sky as the page scrolls or the pointer moves; tilt when allowed.
@@ -98,7 +113,7 @@ export default function Atmosphere({ state, waiting = false, paused = false, scr
     if (still) return undefined
     let px = 0
     let py = 0
-    const send = () => engine.current?.setParallax(px, py - Math.min(1, window.scrollY / 900))
+    const send = () => !held.current && engine.current?.setParallax(px, py - Math.min(1, window.scrollY / 900))
     const onScroll = () => send()
     const onMove = (ev) => { if (ev.pointerType === 'touch') return; px = (ev.clientX / window.innerWidth - 0.5) * 2; py = (0.5 - ev.clientY / window.innerHeight) * 0.8; send() }
     const onTilt = (ev) => { if (ev.gamma == null) return; px = Math.max(-1, Math.min(1, ev.gamma / 28)); py = Math.max(-1, Math.min(1, (ev.beta - 45) / 40)) * 0.6; send() }

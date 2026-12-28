@@ -3,6 +3,7 @@ import { getFirebase } from '../services/firebase.js'
 import { apiUrl, isNative, SkyAlerts } from '../native.js'
 import { load, onSaved, save } from '../utils/storage.js'
 import { DEFAULTS } from './decide.js'
+import { limit } from './limit.js'
 
 const KEY = 'alerts' // { on, id, lang, tone, rain, extras, morning, serious, seriousNight, lat, lon, place, at }
 // The voice is no longer a choice: the default always wins over one saved earlier.
@@ -13,18 +14,21 @@ const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
 
 let status = null
-const server = () => (status ||= fetch(apiUrl('/api/alerts/status')).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((s) => { if (!s) status = null; return s }))
+const server = () => (status ||= limit(fetch(apiUrl('/api/alerts/status')).then((r) => (r.ok ? r.json() : null)), 8000).catch(() => null).then((s) => { if (!s) status = null; return s }))
+
+// The words people see, with a short code at the end so a report says which step failed.
+const failed = (text) => (err) => { console.warn('alerts:', err?.code || err); throw new Error(`${text} (${String(err?.code || 'error').replace(/^.*\//, '')})`) }
 
 /** 'app' (an app build without the receiver) | 'iphone' (needs the Home Screen first) | 'unsupported' | 'later' (not set up) | 'signin' | 'denied' | 'ready' */
 export async function alertsState(signedIn) {
   let blocked
   if (isNative) {
-    const s = await SkyAlerts.state().catch(() => null)
+    const s = await limit(SkyAlerts.state(), 4000).catch((e) => (e?.code === 'timeout' ? {} : null)) // slow is not missing: the tap finds out
     if (!s) return 'app'
     blocked = s.permission === 'denied'
   } else if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return isIos() && !isInstalled() ? 'iphone' : 'unsupported'
   const s = await server()
-  if (!s?.ready) return 'later'
+  if (isNative ? s?.ready === false : !s?.ready) return 'later' // the app needs nothing from this answer, so no answer doesn't stop it
   if (!signedIn) return 'signin'
   return (isNative ? blocked : Notification.permission === 'denied') ? 'denied' : 'ready'
 }
@@ -46,21 +50,24 @@ async function pushToken(vapidKey) {
 
 /** Saves the choices for this browser. The place is rounded before it leaves the device. */
 async function store(p) {
-  const { auth, db, F } = await getFirebase()
+  const { auth, db, F } = await limit(getFirebase(), 15000).catch(failed('Your account couldn’t be reached. Check your connection and try again.'))
   const u = auth.currentUser
   if (!u) throw new Error('Sign in to get alerts.')
   const s = await server()
-  if (!s?.ready) throw new Error('Alerts aren’t available yet.')
-  const token = await pushToken(s.vapidKey).catch((err) => { console.warn('alerts:', err?.code || err); throw new Error('Alerts couldn’t be turned on right now. Please try again in a little while.') })
+  if (isNative ? s?.ready === false : !s?.ready) throw new Error('Alerts aren’t available yet.')
+  const token = await limit(pushToken(s?.vapidKey), isNative ? 45000 : 25000).catch(failed('Alerts couldn’t be turned on right now. Please try again in a little while.'))
   if (!token) throw new Error('This browser didn’t give a push address. Try again.')
   const id = await hash(`${token}|${u.uid}`)
-  if (p.id && p.id !== id) await F.deleteDoc(F.doc(db, 'push', p.id)).catch(() => {}) // the browser changed its address
+  if (p.id && p.id !== id) F.deleteDoc(F.doc(db, 'push', p.id)).catch(() => {}) // the browser changed its address
   const lat = area(p.lat); const lon = area(p.lon)
-  await F.setDoc(F.doc(db, 'push', id), {
+  await limit(F.setDoc(F.doc(db, 'push', id), {
     uid: u.uid, token, lat, lon, area: `${lat},${lon}`, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
     lang: p.lang, tone: p.tone, units: load('settings', null)?.units === 'imperial' ? 'imperial' : 'metric',
     rain: p.rain, extras: p.extras, morning: p.morning, serious: p.serious, seriousNight: p.seriousNight, due: 0, updatedAt: F.serverTimestamp(),
-  }, { merge: true }).catch((err) => { console.warn('alerts:', err?.code || err); throw new Error('Your alerts couldn’t be saved right now. Please try again in a little while.') })
+  }, { merge: true }), 15000).catch((err) => {
+    if (err?.code === 'timeout' && !p.id) F.deleteDoc(F.doc(db, 'push', id)).catch(() => {}) // a late save must not send alerts while the switch says off
+    return failed('Your alerts couldn’t be saved right now. Please try again in a little while.')(err)
+  })
   return id
 }
 

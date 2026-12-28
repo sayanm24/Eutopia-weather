@@ -572,7 +572,7 @@ html:has(.view.music) .yt-dock { bottom: 24px; }
   .yt-dock { right: 12px; left: 12px; width: auto; bottom: calc(146px + env(safe-area-inset-bottom)); }
   .yt-dock.min { left: auto; width: 212px; }
   .yt-dock.bar { left: auto; width: min(300px, calc(100vw - 24px)); }
-  html:has(.view.music) .yt-dock { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  html:has(.view.music) .yt-dock { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 640px) {
   :root { --nav-h: 60px; --radius: 20px; }

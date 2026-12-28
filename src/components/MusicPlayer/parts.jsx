@@ -1,10 +1,11 @@
 // Pieces of the player used outside the Music tab too (Home, the mini player), so the tab itself can load later.
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Play, Pause, SkipBack, SkipForward, ListMusic, Heart, Shuffle, Repeat, Repeat1, SlidersHorizontal } from 'lucide-react'
+import { LoaderCircle, Play, Pause, SkipBack, SkipForward, ListMusic, Heart, Shuffle, Repeat, Repeat1, SlidersHorizontal } from 'lucide-react'
 import { SOURCE_LABEL } from '../../services/musicApi.js'
 import { saveToSpotifyLibrary } from '../../services/spotify.js'
 import { isLiked, onLikesChanged, toggleLike, tuned } from '../../utils/musicTaste.js'
-import { usePlayer } from '../../hooks/usePlayer.jsx'
+import { usePlayer, useProgress } from '../../hooks/usePlayer.jsx'
+import SeekBar from './SeekBar.jsx'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { useFeatures } from '../../hooks/useFeatures.jsx'
 import { songMode } from '../../music/songMode.js'
@@ -14,8 +15,20 @@ import { Dropped, TuneRow, useTuning, Why } from './Tune.jsx'
 const MiniWater = lazy(() => import('../../water/MiniWater.jsx'))
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
+/** The seek bar on its own, so a tick re-draws only this and not the whole player. */
+export function PlayerSeek() {
+  const { seek } = usePlayer()
+  const { time, duration } = useProgress()
+  return <SeekBar time={time} duration={duration} onSeek={seek} />
+}
+
+function MiniBar() {
+  const { time, duration } = useProgress()
+  return <span className="mini-bar" style={{ width: `${duration ? (time / duration) * 100 : 0}%` }} />
+}
+
 export function PlayerControls({ compact = false }) {
-  const { track, playing, toggle, next, prev, queue, context, shuffle, repeat, toggleShuffle, cycleRepeat } = usePlayer()
+  const { track, playing, starting, toggle, next, prev, queue, context, shuffle, repeat, toggleShuffle, cycleRepeat } = usePlayer()
   // A whole Spotify playlist knows its own next song even when we only list the one playing.
   const canNext = queue.length > 1 || context?.mode === 'context'
   return (
@@ -25,8 +38,8 @@ export function PlayerControls({ compact = false }) {
         aria-label={shuffle ? 'Shuffle on' : 'Shuffle off'} title={shuffle ? 'Shuffle: on' : 'Shuffle: off'}
       ><Shuffle size={compact ? 15 : 18} /></button>
       <button className="icon-btn" onClick={prev} disabled={!track} aria-label="Previous track"><SkipBack size={compact ? 18 : 22} /></button>
-      <button className="play-btn" onClick={toggle} disabled={!track} aria-label={playing ? 'Pause' : 'Play'}>
-        {playing ? <Pause size={compact ? 18 : 24} /> : <Play size={compact ? 18 : 24} />}
+      <button className="play-btn" onClick={toggle} disabled={!track} aria-busy={starting} aria-label={starting ? 'Starting' : playing ? 'Pause' : 'Play'}>
+        {starting ? <LoaderCircle className="spin" size={compact ? 18 : 24} /> : playing ? <Pause size={compact ? 18 : 24} /> : <Play size={compact ? 18 : 24} />}
       </button>
       <button className="icon-btn" onClick={next} disabled={!track || !canNext} aria-label="Next track"><SkipForward size={compact ? 18 : 22} /></button>
       <button
@@ -90,7 +103,7 @@ export function LikeButton({ track, bucket, size = 18, className = '' }) {
 
 /** `tune`: the list is picks, so each song says why it's here and can be tuned (not for playlists or liked songs). */
 export function TrackList({ tracks, onPlay, bucket, tune = false }) {
-  const { track: current, playing, bucket: playerBucket } = usePlayer()
+  const { track: current, playing, starting, bucket: playerBucket } = usePlayer()
   const [open, setOpen] = useState(null)
   useTuning()
   const moment = bucket || playerBucket
@@ -104,7 +117,7 @@ export function TrackList({ tracks, onPlay, bucket, tune = false }) {
             <button className="track" onClick={() => onPlay(t, tracks)} aria-label={`${isCurrent && playing ? 'Pause' : 'Play'} ${t.title} by ${t.artist}`}>
               <span className={`track-art${t.source === 'youtube' ? ' wide' : ''}`}>
                 {t.artworkSmall ? <img src={t.artworkSmall} alt="" loading="lazy" /> : <ListMusic size={18} aria-hidden="true" />}
-                <span className="track-state">{isCurrent && playing ? <Pause size={16} /> : <Play size={16} />}</span>
+                <span className="track-state">{isCurrent && starting ? <LoaderCircle className="spin" size={16} /> : isCurrent && playing ? <Pause size={16} /> : <Play size={16} />}</span>
               </span>
               <span className="track-text">
                 <strong>{t.title}</strong>
@@ -130,20 +143,19 @@ export function TrackList({ tracks, onPlay, bucket, tune = false }) {
 
 /** Persistent mini player shown on other views while something is loaded. */
 export function MiniPlayer({ onOpen }) {
-  const { track, progress, playing } = usePlayer()
+  const { track, playing, error, notice } = usePlayer()
   const { settings, reducedMotion } = useSettings()
   const water = useFeatures().can('waterShow') && settings.pulse && !reducedMotion
   if (!track) return null
-  const pct = progress.duration ? (progress.time / progress.duration) * 100 : 0
   return (
     <div className={`mini-player glass-strong${playing && settings.pulse && !reducedMotion && !water ? ' is-moving' : ''}`} role="region" aria-label="Mini player">
       {water && <Suspense fallback={null}><MiniWater mode={songMode(track).id} seed={seedOf(track)} playing={playing} /></Suspense>}
       <button className="mini-info" onClick={onOpen} aria-label="Open music">
         {track.artworkSmall ? <img src={track.artworkSmall} alt="" /> : <ListMusic size={18} aria-hidden="true" />}
-        <span><strong>{track.title}</strong><small>{track.artist}</small></span>
+        <span><strong>{track.title}</strong><small role="status">{(!error && notice) || track.artist}</small></span>
       </button>
       <PlayerControls compact />
-      <span className="mini-bar" style={{ width: `${pct}%` }} />
+      <MiniBar />
     </div>
   )
 }

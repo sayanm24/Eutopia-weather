@@ -523,8 +523,14 @@ export const spotifyTransfer = (deviceId) => spotifyApi('/me/player', { method: 
  * Spotify answers play with 404 "Device not found": transfer playback to wake it, re-read the list (Android
  * may have restarted the app under a new id) and try once more. Resolves to the device used.
  */
-export async function connectPlay(what) {
+export async function connectPlay(what, { hint = null, current = () => true } = {}) {
+  // A device we already know (connected early, or playing the last song): one request, no device lookup.
+  if (hint) {
+    try { await spotifyStart(hint.id, what); return hint } catch (err) { if (err.status !== 404) throw err }
+    if (!current()) return null
+  }
   let device = await pickConnectDevice()
+  if (!current()) return null
   try {
     await spotifyStart(device.id, what)
   } catch (err) {
@@ -532,6 +538,7 @@ export async function connectPlay(what) {
     await spotifyTransfer(device.id).catch(() => {})
     await wait(900)
     device = await pickConnectDevice()
+    if (!current()) return null // a newer tap took over
     await spotifyStart(device.id, what)
   }
   return device
@@ -548,9 +555,25 @@ export const openSpotifyApp = (uri) => { window.location.href = uri || 'spotify:
  * android/app/.../SpotifyRemotePlugin.java), so the listener stays in EUTOPIA. Rejects on the website, or when
  * Spotify refuses (not installed, or the app isn't registered in the dashboard): callers then open Spotify.
  */
-export async function wakeSpotifyApp(uri) {
+let waking = null // one connection attempt at a time
+export async function wakeSpotifyApp(uri, { silent = false } = {}) {
   if (!SpotifyRemote || !session?.clientId) throw new SpotifyError('Spotify remote unavailable.', { reason: 'NO_REMOTE' })
-  return SpotifyRemote.wake({ clientId: session.clientId, uri: uri || undefined })
+  if (waking) await Promise.race([waking, wait(5000)])
+  const call = SpotifyRemote.wake({ clientId: session.clientId, uri: uri || undefined, silent })
+  // Spotify sometimes never answers; longer after a tap, as the listener may be on its "allow" screen.
+  const answer = Promise.race([call, wait(silent ? 10000 : 30000).then(() => { throw new SpotifyError('Spotify did not answer.', { reason: 'TIMEOUT' }) })])
+  const mine = answer.catch(() => {}).then(() => { if (waking === mine) waking = null })
+  waking = mine
+  return answer
+}
+
+/** Android app: connects before any tap, without playing or showing a screen. Resolves to the device, or null. */
+export async function warmSpotifyApp() {
+  if (!SpotifyRemote || !session?.clientId) return null
+  try {
+    await wakeSpotifyApp('', { silent: true })
+    return await waitForSpotifyDevice({ timeout: 6000 })
+  } catch { return null } // not allowed yet, not installed…: the first tap does the full start
 }
 
 /**
@@ -579,6 +602,7 @@ export function waitForSpotifyDevice({ timeout = 45000 } = {}) {
       "Spotify didn't start. Open the Spotify app, then tap play again.", { reason: 'NO_ACTIVE_DEVICE' },
     )), timeout)
     document.addEventListener('visibilitychange', check)
+    check()
   })
 }
 

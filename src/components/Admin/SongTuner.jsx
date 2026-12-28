@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Pause, Play, Search, Trash2, X } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth.jsx'
-import { usePlayer } from '../../hooks/usePlayer.jsx'
+import { usePlayer, useProgress } from '../../hooks/usePlayer.jsx'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { clock, fromTaps } from '../../music/beatClock.js'
 import { songMode } from '../../music/songMode.js'
@@ -29,7 +29,8 @@ function Marks({ label, list, onAdd, onDrop, onJump }) {
 
 export default function SongTuner({ firebase, days }) {
   const { user } = useAuth()
-  const { track, playing, progress, toggle, seek, playTrack, refreshBeat } = usePlayer()
+  const { track, playing, toggle, seek, playTrack, refreshBeat } = usePlayer()
+  const progress = useProgress()
   const { level } = useSettings()
   const [tunes, setTunes] = useState(null)
   const [q, setQ] = useState('')

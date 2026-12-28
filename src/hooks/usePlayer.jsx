@@ -13,7 +13,7 @@ import { learnMode, onSongMode, songMode } from '../music/songMode.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
   apiTrack, browserPlaybackSupported, connectPlay, loadSpotifySdk, openSpotifyApp, pickConnectDevice, sdkTrack, spotifyNext, spotifyPause,
-  spotifyHold, spotifyPrevious, spotifyRepeat, spotifyResume, spotifySeek, spotifyShuffle, spotifyStart, spotifyState, spotifyToken, spotifyVolume, waitForSpotifyDevice, wakeSpotifyApp,
+  spotifyHold, spotifyPrevious, spotifyRepeat, spotifyResume, spotifySeek, spotifyShuffle, spotifyStart, spotifyState, spotifyToken, spotifyVolume, waitForSpotifyDevice, wakeSpotifyApp, warmSpotifyApp,
 } from '../services/spotify.js'
 
 // App-wide player so music keeps playing across views. Two engines behind one queue:
@@ -23,6 +23,8 @@ import {
 //   • YouTube songs → YouTube's official IFrame player, which must stay visible while it plays (YouTube's
 //     terms), so it lives in a small floating dock that persists across views.
 const PlayerContext = createContext(null)
+// The song's position ticks twice a second, so it has its own context: only the bars that show it re-draw.
+const ProgressContext = createContext({ time: 0, duration: 0 })
 
 let ytApi = null
 function loadYouTubeApi() {
@@ -60,6 +62,9 @@ export function PlayerProvider({ children }) {
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null) // neutral status, e.g. "Opening Spotify…"
   const playRunRef = useRef(0)
+  const startingRef = useRef(null) // the song Spotify (phones) is starting: more taps on it do nothing
+  const [starting, setStartingState] = useState(false)
+  const setStarting = useCallback((key) => { startingRef.current = key; setStartingState(Boolean(key)) }, [])
   const [spotifyBlocked, setSpotifyBlocked] = useState(false) // account can't play (not Premium / not allowed)
   const [connectVolume, setConnectVolume] = useState(true) // the phone's Spotify app accepts remote volume
   const volumeTimerRef = useRef(null)
@@ -88,11 +93,18 @@ export function PlayerProvider({ children }) {
   const [ytMin, setYtMinState] = useState(() => load('ytDockMin', false))
   const setYtMin = useCallback((v) => { setYtMinState(v); save('ytDockMin', v) }, [])
   // Switching to another app on a PC hides the page, and the YouTube player can pause itself then (bug #61).
-  // A pause the listener didn't ask for, within 3 s of the page hiding, is undone.
+  // A pause the listener didn't ask for, within 3 s of the page hiding, is undone. If it stays paused (up to 10 s
+  // after hiding; later ones are taken as media keys), the song goes on when the listener comes back.
   const userPauseRef = useRef(false)
   const hiddenAtRef = useRef(0)
+  const lostRef = useRef(false)
   useEffect(() => {
-    const vis = () => { hiddenAtRef.current = document.visibilityState === 'hidden' ? Date.now() : 0 }
+    const vis = () => {
+      hiddenAtRef.current = document.visibilityState === 'hidden' ? Date.now() : 0
+      if (document.visibilityState !== 'visible' || !lostRef.current) return
+      lostRef.current = false
+      if (engineRef.current === 'youtube') ytRef.current?.playVideo?.()
+    }
     document.addEventListener('visibilitychange', vis)
     return () => document.removeEventListener('visibilitychange', vis)
   }, [])
@@ -105,14 +117,23 @@ export function PlayerProvider({ children }) {
   atRef.current = dockAt
   const clampDock = useCallback((p) => {
     const el = dockRef.current
-    if (!el) return p
+    if (!el || !el.classList.contains('show') || el.classList.contains('in-slot')) return p
     const r = el.getBoundingClientRect()
     const baseL = r.left - atRef.current.x // where it sits with no offset
     const baseT = r.top - atRef.current.y
     const pad = 6
+    // Stay between the top bar and the phone's bottom bar (a full-screen player covers both).
+    let top = pad
+    let bottom = window.innerHeight - pad
+    if (!document.querySelector('.np-full')) {
+      const head = document.querySelector('.topbar')?.getBoundingClientRect()
+      const nav = document.querySelector('.nav-mobile')?.getBoundingClientRect()
+      if (head?.height) top = Math.max(top, head.bottom + pad)
+      if (nav?.height) bottom = Math.min(bottom, nav.top - pad)
+    }
     return {
       x: Math.round(Math.min(window.innerWidth - r.width - pad - baseL, Math.max(pad - baseL, p.x))),
-      y: Math.round(Math.min(window.innerHeight - r.height - pad - baseT, Math.max(pad - baseT, p.y))),
+      y: Math.round(Math.min(bottom - r.height - baseT, Math.max(top - baseT, p.y))),
     }
   }, [])
   const dockDown = (e) => {
@@ -133,13 +154,25 @@ export function PlayerProvider({ children }) {
     if (dragRef.current?.moved) setDockAt((p) => { save('ytDockPos', p); return p })
     dragRef.current = null
   }
-  // Screen turned / resized, or the dock changed size (minimize): keep it fully on screen.
+  // YouTube's inner page sometimes keeps its old size after the frame changes (a small picture in a black box).
+  // A 1 px nudge of the iframe, once the size has settled, makes it lay out again. The frame is watched, not the iframe.
+  const frameRef = useRef(null)
   useEffect(() => {
-    const fit = () => setDockAt((p) => clampDock(p))
-    const t = setTimeout(fit, 250)
-    window.addEventListener('resize', fit)
-    return () => { clearTimeout(t); window.removeEventListener('resize', fit) }
-  }, [ytMin, clampDock])
+    const el = frameRef.current
+    if (!el || !window.ResizeObserver) return undefined
+    let waits = []
+    let back = 0
+    const nudge = () => {
+      const f = el.querySelector('iframe')
+      if (!f || !el.clientWidth || !el.clientHeight) return
+      f.style.width = 'calc(100% + 1px)'
+      clearTimeout(back)
+      back = setTimeout(() => { f.style.width = '' }, 60)
+    }
+    const ro = new ResizeObserver(() => { waits.forEach(clearTimeout); waits = [setTimeout(nudge, 250), setTimeout(nudge, 1200)] })
+    ro.observe(el)
+    return () => { ro.disconnect(); waits.forEach(clearTimeout); clearTimeout(back) }
+  }, [])
   const [ytIdle, setYtIdle] = useState(false) // YouTube video paused or ended (not loading, not playing)
   // A Spotify playlist playing in EUTOPIA: { id, uri, name, image, mode }. mode 'context' = Spotify plays the
   // whole playlist and we follow it (next/previous go through Spotify; songs we hadn't listed are added as they
@@ -158,6 +191,16 @@ export function PlayerProvider({ children }) {
   const engineRef = useRef(null)
   engineRef.current = engine
   const isYouTube = engine === 'youtube'
+  // The floating dock appeared, moved out of the player or changed size, or the screen did: keep it in bounds.
+  const docked = isYouTube && !!slot
+  const slimBar = ytMin && ytIdle && !playing
+  useEffect(() => {
+    const fit = () => setDockAt((p) => { const n = clampDock(p); return n.x === p.x && n.y === p.y ? p : n })
+    const raf = requestAnimationFrame(fit)
+    const t = setTimeout(fit, 250)
+    window.addEventListener('resize', fit)
+    return () => { cancelAnimationFrame(raf); clearTimeout(t); window.removeEventListener('resize', fit) }
+  }, [ytMin, slimBar, isYouTube, docked, slotAt?.away, clampDock])
 
   // Learning: when the listener moves on, decide whether that was a skip or a full listen.
   const settleListen = useCallback(() => {
@@ -201,6 +244,8 @@ export function PlayerProvider({ children }) {
               e.target.playVideo() // paused by the page hiding, not by the listener
               return
             }
+            if (e.data === 1) lostRef.current = false
+            else if (e.data === 2 && !userPauseRef.current && document.visibilityState === 'hidden' && Date.now() - hiddenAtRef.current < 10000) lostRef.current = true
             setYtIdle(e.data === 2 || e.data === 0)
             // Buffering (3) holds the beat exactly like a pause does.
             clock.sync(e.target.getCurrentTime?.() || 0)
@@ -298,8 +343,16 @@ export function PlayerProvider({ children }) {
     return sp.ready
   }, [])
 
+  /** Android app, Music screen open: connect to Spotify now, so a tap only has to send "play". */
+  const warmSpotify = useCallback(() => {
+    const sp = spRef.current
+    if (browserPlaybackSupported() || startingRef.current || sp.warming) return
+    sp.warming = true
+    warmSpotifyApp().then((d) => { sp.warm = d }).finally(() => { sp.warming = false })
+  }, [])
+
   /** Starts Spotify on `what` (track URIs, or { context, offsetUri } for a whole playlist). Call inside the tap. */
-  const startSpotify = useCallback((what, appUri) => {
+  const startSpotify = useCallback((what, appUri, key) => {
     ytRef.current?.pauseVideo?.()
     engineRef.current = 'spotify'
     spRef.current.player?.activateElement?.() // inside the tap, so the browser allows sound
@@ -310,55 +363,68 @@ export function PlayerProvider({ children }) {
     sp.mode = 'connect'
     const run = ++playRunRef.current // a newer tap wins over this one
     const current = () => run === playRunRef.current
-    connectPlay(what)
+    setStarting(key)
+    setNotice('Starting Spotify…')
+    const hint = sp.deviceId ? { id: sp.deviceId } : sp.warm
+    connectPlay(what, { hint, current })
       .catch((err) => {
         if (err?.reason !== 'NO_ACTIVE_DEVICE' || !current()) throw err
         // Android app: start Spotify hidden in the background, no screen switch. Website, or if Spotify
         // refuses: open the Spotify app as before.
-        setNotice('Starting Spotify…')
         return wakeSpotifyApp(appUri)
           .then(() => waitForSpotifyDevice({ timeout: 15000 }))
           .catch((e) => {
             if (!current()) throw e
+            startingRef.current = null // the listener may come back and tap again
+            sp.deviceId = null
             setNotice('Opening Spotify…')
             openSpotifyApp(appUri)
             return waitForSpotifyDevice()
           })
-          .then(() => (current() ? connectPlay(what) : null))
+          .then(() => (current() ? connectPlay(what, { current }) : null))
       })
       .then((d) => {
         if (!d || !current()) return
         setNotice(null)
+        setStarting(null)
+        sp.quiet = Date.now() + 1500 // Spotify's state still describes the song before for a moment
         sp.deviceId = d.id
-        setConnectVolume(d.supports_volume !== false)
+        setPlaying(true)
+        if (d.supports_volume !== undefined) setConnectVolume(d.supports_volume)
       })
       .catch((err) => {
         if (!current()) return
         setNotice(null)
-        if (err?.status === 404) sp.deviceId = null
+        setStarting(null)
+        sp.warm = null
+        if (err?.status === 404 || err?.reason === 'NO_ACTIVE_DEVICE') sp.deviceId = null
         spotifyFailed(err)
       })
-  }, [ensureSpotify, spotifyFailed])
+  }, [ensureSpotify, spotifyFailed, setStarting])
 
   const startAt = useCallback((i, list = queueRef.current) => {
     const t = list[i]
     if (!t) return
+    const key = `${ctxRef.current?.uri || ''}|${t.id}|${list.length}`
+    if (startingRef.current === key) { setIndex(i); return } // already starting this song
+    setStarting(null)
     settleListen()
     setError(null)
     setNotice(null)
+    lostRef.current = false
     playRunRef.current++ // cancels a Spotify launch still waiting for an earlier song
     setIndex(i)
     setProgress({ time: 0, duration: 0 })
     if (!t.placeholder) beginListen(t)
     if (t.source === 'spotify') {
       const ctx = ctxRef.current
-      if (ctx?.mode === 'context') startSpotify({ context: ctx.uri, offsetUri: t.placeholder ? null : t.uri }, ctx.uri)
+      if (ctx?.mode === 'context') startSpotify({ context: ctx.uri, offsetUri: t.placeholder ? null : t.uri }, ctx.uri, key)
       else {
         // Shuffle / repeat-all: hand Spotify the whole list (from this song, wrapping round), not just the rest.
         const whole = shuffleRef.current || repeatRef.current === 'all'
         const uris = (whole ? [...list.slice(i), ...list.slice(0, i)] : list.slice(i))
           .filter((x) => x.source === 'spotify' && x.uri).map((x) => x.uri)
-        startSpotify(uris, uris[0])
+        startSpotify(uris, uris[0], key)
       }
       const run = playRunRef.current
       setTimeout(() => { if (run === playRunRef.current) syncSpotifyModesRef.current() }, 2500) // once the device plays
@@ -404,6 +470,7 @@ export function PlayerProvider({ children }) {
   }, [startAt])
 
   const toggle = useCallback(() => {
+    if (startingRef.current) return // it plays as soon as Spotify is ready
     if (engineRef.current === 'spotify') {
       const sp = spRef.current
       if (!sp.deviceId) {
@@ -429,12 +496,13 @@ export function PlayerProvider({ children }) {
     }
     const p = ytRef.current
     if (!p) return
-    if (p.getPlayerState?.() === 1) { userPauseRef.current = true; p.pauseVideo() } else { setYtIdle(false); p.playVideo() } // unfold the bar first: the video is visible whenever it plays
+    if (p.getPlayerState?.() === 1) { userPauseRef.current = true; lostRef.current = false; p.pauseVideo() } else { setYtIdle(false); p.playVideo() } // unfold the bar first: the video is visible whenever it plays
   }, [spotifyFailed, startAt])
 
   // A whole playlist playing through Spotify: Spotify knows what comes next (and its own shuffle/repeat), so
   // next/previous go to Spotify and the state poll moves our player along.
   const spotifySkip = useCallback((dir) => {
+    if (startingRef.current) return
     const sp = spRef.current
     if (!sp.deviceId) { if (sp.mode === 'connect' && !playingRef.current) startAt(indexRef.current); return }
     if (sp.mode === 'sdk') { (dir === 'next' ? sp.player?.nextTrack() : sp.player?.previousTrack())?.catch?.(() => {}); return }
@@ -521,8 +589,10 @@ export function PlayerProvider({ children }) {
     settleListen()
     const sp = spRef.current
     if (engineRef.current === 'spotify' && sp.deviceId) (sp.mode === 'sdk' ? sp.player?.pause() : spotifyPause(sp.deviceId))?.catch?.(() => {})
+    lostRef.current = false
     ytRef.current?.stopVideo?.()
     playRunRef.current++
+    setStarting(null)
     setCtx(null)
     setQueue([]); setIndex(-1); setPlaying(false); setError(null); setNotice(null)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -642,6 +712,8 @@ export function PlayerProvider({ children }) {
       } else if (!connect) {
         sp.player?.getCurrentState().then((st) => st && onSpotifyStateRef.current(fromSdk(st)))
       } else if (document.visibilityState === 'visible') {
+        const settling = () => startingRef.current || Date.now() < (sp.quiet || 0)
+        if (settling()) return
         // Every request counts against the Spotify quota (bug #48): ask every 5 s while playing, 15 s while
         // paused (30 s while Spotify is refusing reads); in between the bar moves on by itself.
         const every = spotifyHold() ? 30e3 : playing ? 5000 : 15000
@@ -654,7 +726,7 @@ export function PlayerProvider({ children }) {
           // Follow the app's current id (Android restarts it under a new one) and what it allows.
           if (st?.device?.id) { sp.deviceId = st.device.id; setConnectVolume(st.device.supports_volume !== false) }
           return st
-        }).then((st) => st?.item && onSpotifyStateRef.current({
+        }).then((st) => st?.item && !settling() && onSpotifyStateRef.current({
           uri: st.item.uri, paused: !st.is_playing, position: st.progress_ms || 0, duration: st.item.duration_ms || 0,
           track: apiTrack(st.item), context: st.context?.uri || null,
         })).catch(() => {})
@@ -685,18 +757,18 @@ export function PlayerProvider({ children }) {
   useEffect(() => () => { spRef.current.player?.disconnect?.() }, [])
 
   const value = useMemo(() => ({
-    track, queue, index, playing, progress, volume, error, notice, bucket: bucketRef.current, spotifyBlocked,
+    track, queue, index, playing, starting, warmSpotify, duration: beatDur, volume, error, notice, bucket: bucketRef.current, spotifyBlocked,
     context, // the Spotify playlist playing, if any: { id, uri, name, image, mode }
     // false while the phone's Spotify app plays and won't take remote volume (its hardware buttons do)
     volumeControl: engine !== 'spotify' || spRef.current.mode !== 'connect' || connectVolume,
     playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, prepareYouTube: ensureYouTube,
     shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, startAt, setVideoSlot,
     clearSpotifyBlock: () => setSpotifyBlocked(false),
-  }), [track, queue, index, playing, progress, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube, shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, startAt])
+  }), [track, queue, index, playing, starting, warmSpotify, beatDur, volume, error, notice, spotifyBlocked, context, connectVolume, engine, playTrack, playPlaylist, toggle, next, prev, seek, setVolume, stop, ensureYouTube, shuffle, repeat, toggleShuffle, cycleRepeat, moveInQueue, removeFromQueue, playNext, refreshBeat, startAt])
 
   return (
     <PlayerContext.Provider value={value}>
-      {children}
+      <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
       {/* Persistent YouTube dock: visible whenever a YouTube song is loaded, on every view. Full size, a small
           tile (minimized while playing) or a slim bar (minimized while paused). The iframe is never removed or
           moved, which would reload it and stop the song. */}
@@ -723,7 +795,7 @@ export function PlayerProvider({ children }) {
           </button>
           <button type="button" className="icon-btn" onClick={stop} aria-label="Close YouTube player" title="Close" tabIndex={isYouTube ? 0 : -1}><X size={15} /></button>
         </div>
-        <div className="yt-frame"><div ref={ytHostRef} /></div>
+        <div ref={frameRef} className="yt-frame"><div ref={ytHostRef} /></div>
         {isYouTube && !(ytMin && ytIdle && !playing) && <SeekBar time={progress.time} duration={progress.duration} onSeek={seek} compact />}
       </div>
     </PlayerContext.Provider>
@@ -731,3 +803,5 @@ export function PlayerProvider({ children }) {
 }
 
 export const usePlayer = () => useContext(PlayerContext)
+/** { time, duration } in seconds, renewed on every tick. */
+export const useProgress = () => useContext(ProgressContext)

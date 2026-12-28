@@ -12,8 +12,7 @@ import { chooseMode, onSongMode, songMode } from '../../music/songMode.js'
 import MusicScene from './MusicScene.jsx'
 import { seedOf } from './seed.js'
 import QueuePanel from './QueuePanel.jsx'
-import SeekBar from './SeekBar.jsx'
-import { LikeButton, PlayerControls } from './parts.jsx'
+import { LikeButton, PlayerControls, PlayerSeek } from './parts.jsx'
 
 /** Keeps YouTube's video over `ref` while at least half of it can be seen; otherwise the video floats again. */
 export function useVideoSlot(ref, active, fixed) {
@@ -47,7 +46,7 @@ export function Full({ children, onClose }) {
 }
 
 export default function NowPlaying({ bucket, target, env, current, isNight, idleTitle, idleText, onStart }) {
-  const { track, playing, progress, seek, volume, setVolume, volumeControl, error, notice, context, queue, stop } = usePlayer()
+  const { track, playing, volume, setVolume, volumeControl, error, notice, context, queue, stop } = usePlayer()
   const { settings, level, reducedMotion } = useSettings()
   const [panel, setPanel] = useState(null) // 'queue'
   const [full, setFull] = useState(false)
@@ -73,7 +72,7 @@ export default function NowPlaying({ bucket, target, env, current, isNight, idle
           <h2>{track ? track.title : idleTitle}</h2>
           <p className="np-by">{track ? `${track.artist}${track.album ? `, ${track.album}` : ''}` : idleText}</p>
           {!track && onStart && <button className="btn btn-accent np-start" onClick={onStart}>Play this mix</button>}
-          {track && <SeekBar time={progress.time} duration={progress.duration} onSeek={seek} />}
+          {track && <PlayerSeek />}
           {track && (
             <div className="np-keys">
               <PlayerControls />

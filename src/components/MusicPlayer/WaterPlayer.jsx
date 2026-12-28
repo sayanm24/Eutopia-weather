@@ -19,9 +19,8 @@ import { autoScene, SCENE_INFO } from '../../water/song.js'
 import { seedOf } from './seed.js'
 import { Full, useVideoSlot } from './NowPlaying.jsx'
 import QueuePanel from './QueuePanel.jsx'
-import SeekBar from './SeekBar.jsx'
 import TapSync from './TapSync.jsx'
-import { LikeButton, PlayerControls } from './parts.jsx'
+import { LikeButton, PlayerControls, PlayerSeek } from './parts.jsx'
 
 const ORDER = ['auto', ...Object.keys(SCENE_INFO)]
 const CONTROLS = 'button, a, input, select, label, .queue, .ws-more, .tap-sync, .seekbar, .ws-cover.is-video' // a press here is never a show / hide tap
@@ -42,7 +41,7 @@ function BeatNote() {
 }
 
 export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onStart }) {
-  const { track, playing, progress, seek, volume, setVolume, volumeControl, error, notice, context, queue, stop, refreshBeat } = usePlayer()
+  const { track, playing, duration, volume, setVolume, volumeControl, error, notice, context, queue, stop, refreshBeat } = usePlayer()
   const { settings, level: skyLevel, films, reducedMotion } = useSettings()
   // A chip that failed the sky shows sky films, but the water is tried on its own: a chosen level stays chosen (#89).
   const level = films && settings.quality !== 'auto' ? settings.quality : skyLevel
@@ -104,13 +103,13 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
   const close = () => { setFull(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }
   const open = () => { setFull(true); document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) } // iPhones have no such call: the page itself fills the screen
   useEffect(() => { if (!full) return undefined; const on = () => { if (!document.fullscreenElement) setFull(false) }; const id = setTimeout(() => document.addEventListener('fullscreenchange', on), 600); return () => { clearTimeout(id); document.removeEventListener('fullscreenchange', on) } }, [full])
-  useEffect(() => { shareSky({ show: true, full }) }, [full])
+  useEffect(() => { shareSky({ show: true, tight: true, full }) }, [full]) // the sky already rests here, so a slow phone goes straight to a lighter picture
   useEffect(() => () => shareSky({ show: false, full: false }), [])
   const show = (p) => setPanel(panel === p ? null : p)
 
   const body = (
     <section className={`ws${full ? ' is-full' : ''}${track ? '' : ' is-idle'}${away ? ' is-away' : ''}${yt ? ' is-yt' : ''}`} aria-label="Now playing" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null }} onClick={tap} onKeyDown={stay} onFocus={(ev) => { if (ev.target.matches(':focus-visible')) stay() }}>
-      <WaterShow scene={scene} mode={mode.id} seed={seedOf(track)} level={level} auto={settings.quality === 'auto'} calm={calm} playing={playing} duration={progress.duration} tune={tune} taal={taal} sky={sky} onScene={step} />
+      <WaterShow scene={scene} mode={mode.id} seed={seedOf(track)} level={level} auto={settings.quality === 'auto'} calm={calm} playing={playing} duration={duration} tune={tune} taal={taal} sky={sky} onScene={step} />
       <div className="ws-top">
         <div className="ws-scene">
           <button className="icon-btn" onClick={() => step(-1)} aria-label="Previous water scene"><ChevronLeft size={20} aria-hidden="true" /></button>
@@ -135,7 +134,7 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
             </>
           )}
           {!track && onStart && <button className="btn btn-accent ws-start" onClick={onStart}>Play this mix</button>}
-          {track && <SeekBar time={progress.time} duration={progress.duration} onSeek={seek} />}
+          {track && <PlayerSeek />}
           {track && (
             <div className="ws-keys">
               <PlayerControls />
