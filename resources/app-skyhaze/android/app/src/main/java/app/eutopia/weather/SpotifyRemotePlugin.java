@@ -43,6 +43,17 @@ public class SpotifyRemotePlugin extends Plugin {
             @Override
             public void onConnected(SpotifyAppRemote r) {
                 remote = r;
+                // Spotify says itself when a song starts, pauses or changes: the app shows it at that moment.
+                r.getPlayerApi().subscribeToPlayerState().setEventCallback((s) -> {
+                    if (s == null || s.track == null) return;
+                    JSObject o = new JSObject();
+                    o.put("uri", s.track.uri);
+                    o.put("title", s.track.name);
+                    o.put("duration", s.track.duration);
+                    o.put("position", s.playbackPosition);
+                    o.put("paused", s.isPaused);
+                    notifyListeners("state", o);
+                });
                 play(call, uri);
             }
 
@@ -59,6 +70,15 @@ public class SpotifyRemotePlugin extends Plugin {
         remote.getPlayerApi().play(uri)
             .setResultCallback((empty) -> { ok.put("played", true); call.resolve(ok); })
             .setErrorCallback((err) -> { ok.put("played", false); call.resolve(ok); }); // connected anyway
+    }
+
+    /** control({ action: "pause" | "resume" }): works without knowing Spotify's device id. */
+    @PluginMethod
+    public void control(PluginCall call) {
+        if (remote == null || !remote.isConnected()) { call.reject("Not connected.", "FAILED"); return; }
+        ("pause".equals(call.getString("action")) ? remote.getPlayerApi().pause() : remote.getPlayerApi().resume())
+            .setResultCallback((empty) -> call.resolve())
+            .setErrorCallback((err) -> call.reject("Spotify refused.", "FAILED"));
     }
 
     private static String code(Throwable e) {

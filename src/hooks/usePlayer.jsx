@@ -12,7 +12,7 @@ import { desiTempo } from '../music/taal.js'
 import { learnMode, onSongMode, songMode } from '../music/songMode.js'
 import { recordPlay, setMusicPlaying } from '../services/tracking.js'
 import {
-  apiTrack, browserPlaybackSupported, connectPlay, loadSpotifySdk, openSpotifyApp, pickConnectDevice, sdkTrack, spotifyNext, spotifyPause,
+  apiTrack, hasStarted, onSpotifyApp, spotifyAppControl, browserPlaybackSupported, connectPlay, loadSpotifySdk, openSpotifyApp, pickConnectDevice, sdkTrack, spotifyNext, spotifyPause,
   spotifyHold, spotifyPrevious, spotifyRepeat, spotifyResume, spotifySeek, spotifyShuffle, spotifyStart, spotifyState, spotifyToken, spotifyVolume, waitForSpotifyDevice, wakeSpotifyApp, warmSpotifyApp,
 } from '../services/spotify.js'
 
@@ -64,7 +64,7 @@ export function PlayerProvider({ children }) {
   const playRunRef = useRef(0)
   const startingRef = useRef(null) // the song Spotify (phones) is starting: more taps on it do nothing
   const [starting, setStartingState] = useState(false)
-  const setStarting = useCallback((key) => { startingRef.current = key; setStartingState(Boolean(key)) }, [])
+  const setStarting = useCallback((key) => { startingRef.current = key; spRef.current.busy = Boolean(key); setStartingState(Boolean(key)) }, [])
   const [spotifyBlocked, setSpotifyBlocked] = useState(false) // account can't play (not Premium / not allowed)
   const [connectVolume, setConnectVolume] = useState(true) // the phone's Spotify app accepts remote volume
   const volumeTimerRef = useRef(null)
@@ -364,39 +364,57 @@ export function PlayerProvider({ children }) {
     const run = ++playRunRef.current // a newer tap wins over this one
     const current = () => run === playRunRef.current
     setStarting(key)
-    setNotice('Starting Spotify…')
+    // The song is heard: show it as playing now, whatever else is still being arranged.
+    let begun = false
+    sp.want = Array.isArray(what) ? what[0] : what.offsetUri
+    sp.before = sp.now
+    sp.tapAt = Date.now()
+    sp.began = () => {
+      if (begun || !current()) return
+      begun = true
+      setNotice(null)
+      setStarting(null)
+      sp.quiet = Date.now() + 1500 // the Web API still describes the song before for a moment
+      setPlaying(true)
+    }
     const hint = sp.deviceId ? { id: sp.deviceId } : sp.warm
     connectPlay(what, { hint, current })
       .catch((err) => {
-        if (err?.reason !== 'NO_ACTIVE_DEVICE' || !current()) throw err
+        if (begun || err?.reason !== 'NO_ACTIVE_DEVICE' || !current()) throw err
         // Android app: start Spotify hidden in the background, no screen switch. Website, or if Spotify
         // refuses: open the Spotify app as before.
         return wakeSpotifyApp(appUri)
-          .then(() => waitForSpotifyDevice({ timeout: 15000 }))
+          .then((r) => {
+            if (r?.played) sp.began()
+            return waitForSpotifyDevice({ timeout: 15000 })
+          })
           .catch((e) => {
-            if (!current()) throw e
+            if (begun || !current()) throw e
             startingRef.current = null // the listener may come back and tap again
             sp.deviceId = null
             setNotice('Opening Spotify…')
             openSpotifyApp(appUri)
             return waitForSpotifyDevice()
           })
-          .then(() => (current() ? connectPlay(what, { current }) : null))
+          .then((d) => {
+            if (!current()) return null
+            // Already playing just this song: hand over the rest of the list from where it is now.
+            if (begun && ((Array.isArray(what) && what.length === 1) || !playingRef.current)) return d
+            return connectPlay(what, { current, at: () => (begun ? progressRef.current.time * 1000 : 0) })
+          })
       })
       .then((d) => {
         if (!d || !current()) return
-        setNotice(null)
-        setStarting(null)
-        sp.quiet = Date.now() + 1500 // Spotify's state still describes the song before for a moment
+        sp.began()
         sp.deviceId = d.id
-        setPlaying(true)
         if (d.supports_volume !== undefined) setConnectVolume(d.supports_volume)
       })
       .catch((err) => {
         if (!current()) return
+        sp.warm = null
+        if (begun) { sp.deviceId = null; return } // it plays; the state poll finds the device
         setNotice(null)
         setStarting(null)
-        sp.warm = null
         if (err?.status === 404 || err?.reason === 'NO_ACTIVE_DEVICE') sp.deviceId = null
         spotifyFailed(err)
       })
@@ -418,7 +436,7 @@ export function PlayerProvider({ children }) {
     if (!t.placeholder) beginListen(t)
     if (t.source === 'spotify') {
       const ctx = ctxRef.current
-      if (ctx?.mode === 'context') startSpotify({ context: ctx.uri, offsetUri: t.placeholder ? null : t.uri }, ctx.uri, key)
+      if (ctx?.mode === 'context') startSpotify({ context: ctx.uri, offsetUri: t.placeholder ? null : t.uri }, t.placeholder ? ctx.uri : t.uri, key)
       else {
         // Shuffle / repeat-all: hand Spotify the whole list (from this song, wrapping round), not just the rest.
         const whole = shuffleRef.current || repeatRef.current === 'all'
@@ -473,6 +491,11 @@ export function PlayerProvider({ children }) {
     if (startingRef.current) return // it plays as soon as Spotify is ready
     if (engineRef.current === 'spotify') {
       const sp = spRef.current
+      if (!sp.deviceId && sp.mode === 'connect' && playingRef.current) { // the app plays, its device id isn't known yet
+        setPlaying(false)
+        spotifyAppControl('pause').catch(() => setPlaying(true))
+        return
+      }
       if (!sp.deviceId) {
         // Phones: the last start failed (no Spotify app found), so play means "try this song again",
         // which launches Spotify if needed.
@@ -638,6 +661,19 @@ export function PlayerProvider({ children }) {
   onEndedRef.current = onEnded
   const onSpotifyStateRef = useRef(onSpotifyState)
   onSpotifyStateRef.current = onSpotifyState
+  // Android app: Spotify tells us the moment a song starts, pauses or changes.
+  useEffect(() => onSpotifyApp((s) => {
+    const sp = spRef.current
+    const prev = sp.now
+    sp.now = s.uri
+    if (engineRef.current !== 'spotify' || sp.mode !== 'connect') return
+    const t = queueRef.current[indexRef.current]
+    if (sp.busy) {
+      if (!hasStarted(s, { uri: sp.want, title: t?.title, before: sp.before, since: Date.now() - sp.tapAt })) return // still the song before
+      sp.began?.()
+    } else if (s.uri !== sp.want && s.title !== t?.title && s.uri !== prev && Date.now() < (sp.quiet || 0)) return
+    onSpotifyStateRef.current({ uri: s.uri, paused: s.paused, position: s.position || 0, duration: s.duration || 0, track: null, context: null })
+  }), [])
   const spotifyFailedRef = useRef(spotifyFailed)
   spotifyFailedRef.current = spotifyFailed
   const progressRef = useRef(progress)
@@ -712,7 +748,30 @@ export function PlayerProvider({ children }) {
       } else if (!connect) {
         sp.player?.getCurrentState().then((st) => st && onSpotifyStateRef.current(fromSdk(st)))
       } else if (document.visibilityState === 'visible') {
-        const settling = () => startingRef.current || Date.now() < (sp.quiet || 0)
+        // Starting a song: Spotify's answer to "play" can be late or lost, so its state decides when the song is heard.
+        const settling = () => sp.busy || Date.now() < (sp.quiet || 0)
+        if (sp.busy) {
+          const since = Date.now() - sp.tapAt
+          if (since > 50000) {
+            playRunRef.current++
+            setStarting(null); setNotice(null); setPlaying(false)
+            setError("Spotify didn't start. Open the Spotify app, then tap play again.")
+            return
+          }
+          if (Date.now() - asked < (since < 12000 ? 1400 : 4000)) return
+          asked = Date.now()
+          const run = playRunRef.current
+          spotifyState().then((st) => {
+            if (!st?.item || !sp.busy || run !== playRunRef.current) return
+            const s = { uri: st.item.uri, title: st.item.name, paused: !st.is_playing, position: st.progress_ms || 0, duration: st.item.duration_ms || 0, track: apiTrack(st.item), context: st.context?.uri || null }
+            if (!hasStarted(s, { uri: sp.want, title: queueRef.current[indexRef.current]?.title, before: sp.before, since: Date.now() - sp.tapAt })) return
+            sp.now = s.uri
+            sp.began?.()
+            if (st.device?.id) { sp.deviceId = st.device.id; setConnectVolume(st.device.supports_volume !== false) }
+            onSpotifyStateRef.current(s)
+          }).catch(() => {})
+          return
+        }
         if (settling()) return
         // Every request counts against the Spotify quota (bug #48): ask every 5 s while playing, 15 s while
         // paused (30 s while Spotify is refusing reads); in between the bar moves on by itself.
@@ -725,6 +784,7 @@ export function PlayerProvider({ children }) {
         spotifyState().then((st) => {
           // Follow the app's current id (Android restarts it under a new one) and what it allows.
           if (st?.device?.id) { sp.deviceId = st.device.id; setConnectVolume(st.device.supports_volume !== false) }
+          if (st?.item && !sp.busy) sp.now = st.item.uri
           return st
         }).then((st) => st?.item && !settling() && onSpotifyStateRef.current({
           uri: st.item.uri, paused: !st.is_playing, position: st.progress_ms || 0, duration: st.item.duration_ms || 0,

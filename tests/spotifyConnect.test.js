@@ -37,3 +37,12 @@ test('a newer tap took over: the old one does not play', async () => {
   assert.equal(await connectPlay(['spotify:track:1'], { current: () => false }), null)
   assert.ok(!calls.some((c) => c.startsWith('PUT')))
 })
+test('knows when the tapped song is really playing', async () => {
+  const { hasStarted } = await import('../src/services/spotify.js')
+  const want = { uri: 'u:new', title: 'New', before: 'u:old', since: 3000 }
+  assert.equal(hasStarted({ uri: 'u:new', paused: false, position: 200 }, want), true)
+  assert.equal(hasStarted({ uri: 'u:new', paused: true, position: 0 }, want), false)
+  assert.equal(hasStarted({ uri: 'u:old', title: 'Old', paused: false, position: 90000 }, want), false)
+  assert.equal(hasStarted({ uri: 'u:copy', title: 'New (From the film)', paused: false, position: 1200 }, want), true)
+  assert.equal(hasStarted({ uri: 'u:laptop', title: 'Other', paused: false, position: 60000 }, want), false)
+})

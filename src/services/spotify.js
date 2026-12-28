@@ -506,8 +506,9 @@ export function loadSpotifySdk() {
 }
 
 /** A device to play on when the browser can't: the active one, else this phone's app, else any. */
+const SLOW = 12000 // Spotify sometimes leaves a player request unanswered
 export async function pickConnectDevice() {
-  const d = await spotifyApi('/me/player/devices')
+  const d = await spotifyApi('/me/player/devices', { signal: AbortSignal.timeout(SLOW) })
   const devices = (d?.devices || []).filter((x) => !x.is_restricted)
   const device = devices.find((x) => x.is_active) || devices.find((x) => x.type === 'Smartphone') || devices[0]
   if (!device) throw new SpotifyError('Open the Spotify app on this phone, then tap play again.', { reason: 'NO_ACTIVE_DEVICE' })
@@ -523,7 +524,7 @@ export const spotifyTransfer = (deviceId) => spotifyApi('/me/player', { method: 
  * Spotify answers play with 404 "Device not found": transfer playback to wake it, re-read the list (Android
  * may have restarted the app under a new id) and try once more. Resolves to the device used.
  */
-export async function connectPlay(what, { hint = null, current = () => true } = {}) {
+export async function connectPlay(what, { hint = null, current = () => true, at = null } = {}) {
   // A device we already know (connected early, or playing the last song): one request, no device lookup.
   if (hint) {
     try { await spotifyStart(hint.id, what); return hint } catch (err) { if (err.status !== 404) throw err }
@@ -532,14 +533,14 @@ export async function connectPlay(what, { hint = null, current = () => true } = 
   let device = await pickConnectDevice()
   if (!current()) return null
   try {
-    await spotifyStart(device.id, what)
+    await spotifyStart(device.id, what, at?.())
   } catch (err) {
     if (err.status !== 404) throw err
     await spotifyTransfer(device.id).catch(() => {})
     await wait(900)
     device = await pickConnectDevice()
     if (!current()) return null // a newer tap took over
-    await spotifyStart(device.id, what)
+    await spotifyStart(device.id, what, at?.())
   }
   return device
 }
@@ -566,6 +567,14 @@ export async function wakeSpotifyApp(uri, { silent = false } = {}) {
   waking = mine
   return answer
 }
+
+/** Android app: Spotify's own word on what it plays, the moment it changes. Returns the way to stop listening. */
+export function onSpotifyApp(cb) {
+  if (!SpotifyRemote) return () => {}
+  const sub = SpotifyRemote.addListener('state', cb)
+  return () => { Promise.resolve(sub).then((s) => s.remove()).catch(() => {}) }
+}
+export const spotifyAppControl = (action) => (SpotifyRemote ? SpotifyRemote.control({ action }) : Promise.reject(new SpotifyError('Spotify remote unavailable.', { reason: 'NO_REMOTE' })))
 
 /** Android app: connects before any tap, without playing or showing a screen. Resolves to the device, or null. */
 export async function warmSpotifyApp() {
@@ -614,10 +623,11 @@ export const spotifyVolume = (deviceId, v) =>
  * Starts playback on a device; Spotify then advances by itself. `what` is an array of track URIs (≤ 100 are
  * sent), or { context, offsetUri } to play a whole playlist (any length, someone else's too) from a song.
  */
-export function spotifyStart(deviceId, what) {
+export function spotifyStart(deviceId, what, positionMs = 0) {
   const body = Array.isArray(what) ? { uris: what.slice(0, 100), offset: { position: 0 } }
     : { context_uri: what.context, ...(what.offsetUri ? { offset: { uri: what.offsetUri } } : {}) }
-  return spotifyApi(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT', body })
+  if (positionMs > 0) body.position_ms = Math.round(positionMs)
+  return spotifyApi(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT', body, signal: AbortSignal.timeout(SLOW) })
 }
 export const spotifyPlay = (deviceId, uris) => spotifyStart(deviceId, uris)
 export const spotifyNext = (deviceId) => spotifyApi(`/me/player/next?device_id=${encodeURIComponent(deviceId)}`, { method: 'POST' })
@@ -626,6 +636,14 @@ export const spotifyPause = (deviceId) => spotifyApi(`/me/player/pause?device_id
 export const spotifyResume = (deviceId) => spotifyApi(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
 export const spotifySeek = (deviceId, ms) => spotifyApi(`/me/player/seek?position_ms=${Math.round(ms)}&device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })
 export const spotifyState = () => spotifyApi('/me/player')
+
+/**
+ * Does what Spotify reports (`s`) mean the tapped song has started? `want` = { uri, title, before, since }: the song,
+ * the one heard before, and the ms since the tap. Spotify may play another copy of a song under another name, so
+ * a new song that has played no longer than the tap is old counts too.
+ */
+export const hasStarted = (s, { uri, title, before, since }) => !s.paused && Boolean(
+  (uri && s.uri === uri) || (title && s.title === title) || (s.uri !== before && s.position <= since + 500))
 // Shuffle / repeat on the playing device. repeat: 'off' | 'context' (whole list) | 'track'.
 export const spotifyShuffle = (deviceId, on) =>
   spotifyApi(`/me/player/shuffle?state=${on ? 'true' : 'false'}&device_id=${encodeURIComponent(deviceId)}`, { method: 'PUT' })

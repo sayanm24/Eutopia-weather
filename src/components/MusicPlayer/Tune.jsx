@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Ban, Sparkles, Undo2 } from 'lucide-react'
+import { Ban, ThumbsUp, Undo2 } from 'lucide-react'
 import { onTuned, tune, tuned, why } from '../../utils/musicTaste.js'
 import { loadPatterns } from '../../recs/patterns.js'
 
@@ -25,7 +25,7 @@ export function TuneRow({ track, bucket, id }) {
   const now = tuned(track)
   return (
     <div className="tune-row" id={id} role="group" aria-label={`Tune picks with ${track.title}`}>
-      <button type="button" className={`btn btn-ghost${now === 'more' ? ' on' : ''}`} aria-pressed={now === 'more'} onClick={() => tune(bucket, track, 'more')}><Sparkles size={15} aria-hidden="true" /> More like this</button>
+      <button type="button" className={`btn btn-ghost${now === 'more' ? ' on' : ''}`} aria-pressed={now === 'more'} onClick={() => tune(bucket, track, 'more')}><ThumbsUp size={15} aria-hidden="true" /> More like this</button>
       <button type="button" className="btn btn-ghost" onClick={() => tune(bucket, track, 'no')}><Ban size={15} aria-hidden="true" /> Not for me</button>
       {now === 'more' && <span role="status">Noted. More like it will turn up in your mixes.</span>}
     </div>

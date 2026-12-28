@@ -1,7 +1,7 @@
 // The player as a show: water fills the stage, the song and its controls wait in a calm band below and step back while
 // you watch. YouTube's own video always stays in full view beside the water, as its terms ask.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Droplets, Ellipsis, ExternalLink, ListMusic, ListOrdered, Maximize2, Minimize2, Square, Volume2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Droplets, ExternalLink, ListMusic, ListOrdered, Maximize2, Minimize2, SlidersHorizontal, Square, Volume2 } from 'lucide-react'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
 import { useSettings } from '../../hooks/useSettings.jsx'
 import { browserPlaybackSupported } from '../../services/spotify.js'
@@ -73,8 +73,9 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
   const timer = useRef(0)
   const stay = useCallback(() => { setAway(false); clearTimeout(timer.current); if (playing && !panel) timer.current = setTimeout(() => setAway(true), 4200) }, [playing, panel])
   useEffect(() => { stay(); return () => clearTimeout(timer.current) }, [stay])
-  // As on YouTube: in full screen a tap on the picture shows or hides the controls. It acts on the click, so the tap that
-  // shows them can never also press the button that appears under the finger. Flicks and drags never count.
+  // As on YouTube: in the card and in full screen a tap on the picture shows or hides the controls (an open panel closes
+  // first). It acts on the click, so the tap that shows them can never also press the button that appears under the finger.
+  // Flicks and drags never count.
   const press = useRef(null)
   const awayRef = useRef(away)
   awayRef.current = away
@@ -95,8 +96,7 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
     const p = press.current
     press.current = null
     if (!p || p.control || p.off) return
-    if (!full) stay()
-    else if (panel) { setPanel(null); stay() }
+    if (panel) { setPanel(null); stay() }
     else if (p.away) stay()
     else { clearTimeout(timer.current); setAway(true) }
   }
@@ -141,7 +141,7 @@ export default function WaterPlayer({ bucket, env, sky, idleTitle, idleText, onS
               <span>
                 <LikeButton track={real} bucket={bucket} size={20} />
                 <button className="ws-word" onClick={() => show('queue')} aria-expanded={panel === 'queue'}><ListOrdered size={18} aria-hidden="true" /> Queue</button>
-                <button className="ws-word" onClick={() => show('more')} aria-expanded={panel === 'more' || panel === 'tap'}><Ellipsis size={18} aria-hidden="true" /> More</button>
+                <button className="ws-word" onClick={() => show('more')} aria-expanded={panel === 'more' || panel === 'tap'}><SlidersHorizontal size={18} aria-hidden="true" /> More</button>
               </span>
             </div>
           )}

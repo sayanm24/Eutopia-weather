@@ -1,5 +1,6 @@
 // The player, set in light that follows the song. Full screen turns the whole page into it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isNative } from '../../native.js'
 import { createPortal } from 'react-dom'
 import { ExternalLink, ListMusic, ListOrdered, Maximize2, Minimize2, Sparkles, Square, Volume2 } from 'lucide-react'
 import { usePlayer } from '../../hooks/usePlayer.jsx'
@@ -42,6 +43,21 @@ export function useVideoSlot(ref, active, fixed) {
 
 export function Full({ children, onClose }) {
   const ref = useDialog(onClose)
+  // Website: the browser's back button leaves full screen, not the page (the app has its own, in useDialog).
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    if (isNative) return undefined
+    let on = true
+    if (!window.history.state?.full) window.history.pushState({ full: true }, '')
+    const pop = () => { if (on && !window.history.state?.full) close.current() }
+    window.addEventListener('popstate', pop)
+    return () => {
+      on = false
+      window.removeEventListener('popstate', pop)
+      setTimeout(() => { if (window.history.state?.full && !document.querySelector('.np-full')) window.history.back() }, 0)
+    }
+  }, [])
   return createPortal(<div className="np-full" role="dialog" aria-modal="true" aria-label="Player" ref={ref} tabIndex={-1}>{children}</div>, document.body)
 }
 

@@ -118,7 +118,7 @@ export default function App({ initialView = 'home' }) {
   const viewRef = useRef(view)
   viewRef.current = view
   useEffect(() => {
-    const onBack = (e) => { if (viewRef.current !== 'home') { e.preventDefault(); changeView('home') } }
+    const onBack = (e) => { if (e.defaultPrevented) return; /* a full screen or dialog just closed */ if (viewRef.current !== 'home') { e.preventDefault(); changeView('home') } }
     window.addEventListener('eutopia:back', onBack)
     return () => window.removeEventListener('eutopia:back', onBack)
   // eslint-disable-next-line react-hooks/exhaustive-deps
