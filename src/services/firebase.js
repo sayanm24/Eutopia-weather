@@ -18,7 +18,7 @@ export function getFirebase() {
   if (!firebaseEnabled) return Promise.reject(new Error('Accounts are not set up on this site.'))
   ready ||= Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')])
     .then(([app, A, F]) => {
-      const fb = app.initializeApp(config)
+      const fb = app.getApps().length ? app.getApp() : app.initializeApp(config)
       return { auth: A.getAuth(fb), db: F.getFirestore(fb), A, F }
     })
     .catch((err) => { ready = null; throw err })
