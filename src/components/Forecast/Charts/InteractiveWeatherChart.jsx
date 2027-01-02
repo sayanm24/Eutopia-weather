@@ -6,9 +6,7 @@ import {
 import * as fmt from '../../../utils/format.js'
 import { UV_BANDS } from '../../../utils/forecastStats.js'
 import { chartSpec, findHighlights, tooltipExtras } from '../chartSpecs.js'
-
-// Touch-only screens have no hover, so tooltips open on tap there.
-const TOUCH = typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches
+import { TIP_TRIGGER, tipFocusProps, useTapTip } from './useTapTip.js'
 
 const AXIS = 'rgba(255, 255, 255, 0.58)'
 const GRID = 'rgba(255, 255, 255, 0.08)'
@@ -71,7 +69,7 @@ function windArrowDot(step) {
 
 /**
  * Generic interactive weather chart driven by chartSpecs. Renders one or more stacked panels that share a
- * time axis (synchronised tooltips), marks the selected hour/day, and highlights extremes.
+ * time axis (each with its own tooltip), marks the selected hour/day, and highlights extremes.
  */
 export default function InteractiveWeatherChart({
   metric, mode = 'day', rows, units, tz, h12,
@@ -82,17 +80,20 @@ export default function InteractiveWeatherChart({
   const spec = useMemo(() => chartSpec(metric, mode, units), [metric, mode, units])
   const panels = onlyPanels ? spec.panels.filter((p) => onlyPanels.includes(p.id)) : spec.panels
   const highlights = useMemo(() => (showHighlights ? findHighlights(rows, spec.highlights) : []), [rows, spec, showHighlights])
+    .filter((h) => panels.some((p) => p.series.some((s) => s.key === h.key)))
   const week = mode === 'week'
   const tickFmt = (dt) => (week ? fmt.dayShort(dt, tz) : fmt.hour(dt, tz, h12))
   const height = compact ? 120 : panels.length > 1 ? 170 : 260
   const arrowStep = rows.length > 30 ? 6 : compact ? 4 : 3
+
+  const tip = useTapTip()
 
   const handleClick = (e) => {
     if (onSelect && e && e.activeLabel != null) onSelect(Number(e.activeLabel))
   }
 
   return (
-    <div className={`wchart${compact ? ' compact' : ''}`}>
+    <div className={`wchart${compact ? ' compact' : ''}`} {...tipFocusProps}>
       {panels.map((panel, pi) => {
         const hasData = rows.some((r) => panel.series.some((s) => r[s.key] != null))
         const avgKey = panel.average ? panel.series[0].key : null
@@ -119,7 +120,7 @@ export default function InteractiveWeatherChart({
             ) : (
               <ResponsiveContainer width="100%" height={height}>
                 <ComposedChart
-                  data={rows} syncId={`sync${uid}`} onClick={handleClick}
+                  data={rows} {...tip(panel.id)} onClick={(e) => { tip(panel.id).onClick(e); handleClick(e) }}
                   margin={{ top: panel.arrows && !compact ? 22 : 10, right: 8, bottom: 0, left: 0 }}
                   style={{ cursor: onSelect ? 'pointer' : 'default' }}
                   accessibilityLayer
@@ -150,7 +151,7 @@ export default function InteractiveWeatherChart({
                     content={<GlassTooltip panel={panel} metric={metric} mode={mode} tz={tz} h12={h12} />}
                     cursor={panel.series[0].type === 'bar' ? { fill: 'rgba(255,255,255,0.06)' } : { stroke: 'rgba(255,255,255,0.35)', strokeWidth: 1 }}
                     wrapperStyle={{ outline: 'none', zIndex: 5 }}
-                    trigger={TOUCH ? 'click' : 'hover'}
+                    trigger={TIP_TRIGGER}
                     isAnimationActive={false}
                   />
                   {avg != null && !compact && (

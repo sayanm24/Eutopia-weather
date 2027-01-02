@@ -6,8 +6,8 @@ import CookieNotice from './components/Legal/CookieNotice.jsx'
 import { useAuth } from './hooks/useAuth.jsx'
 import { usePath } from './utils/route.jsx'
 import { isNative } from './native.js'
-import { isFestive } from './festive.js'
-import { ChristmasIntro } from './components/Festive/ChristmasLoader.jsx'
+import { isNewYear } from './festive.js'
+import { NewYearIntro } from './components/Festive/NewYearLoader.jsx'
 
 const AdminView = lazy(() => import('./components/Admin/AdminView.jsx'))
 
@@ -25,12 +25,12 @@ const AdminView = lazy(() => import('./components/Admin/AdminView.jsx'))
 export default function Root({ initialView }) {
   const path = usePath().replace(/\/+$/, '') || '/'
   const { enabled, ready, user, terms } = useAuth()
-  // Christmas opening: once per page load, on the home address only (not legal pages, admin or Spotify's return).
-  const [intro, setIntro] = useState(() => isFestive() && path === '/' && initialView === 'home')
+  // New Year opening: once per page load, on the home address only (not legal pages, admin or Spotify's return).
+  const [intro, setIntro] = useState(() => isNewYear() && path === '/' && initialView === 'home')
   const busy = Boolean(enabled && (!ready || (user && !user.needsVerify && terms === 'loading')))
   return (
     <>
-      {intro && <ChristmasIntro busy={busy} onDone={() => setIntro(false)} />}
+      {intro && <NewYearIntro busy={busy} onDone={() => setIntro(false)} />}
       <Screen path={path} initialView={initialView} covered={intro} />
       {!isNative && path !== '/cookies' && <CookieNotice />}
     </>

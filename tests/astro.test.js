@@ -59,3 +59,11 @@ test('the arc runs left to right in the north and right to left in the south', (
 test('moments of the day in order', () => {
   assert.deepEqual([-20, -8, -3, 1, 8, 40].map((a) => skyMoment(a, true)), ['night', 'blue-dawn', 'dawn', 'sunrise', 'morning', 'day'])
 })
+
+test('on a phone the sun and moon stay in the open part of the sky, in the right order', async () => {
+  const { phonePlace } = await import('../src/sky/engine.js')
+  const spots = [[0.14, 0.02], [0.3, 0.5], [0.5, 0.8], [0.7, 0.5], [0.86, 0.02]].map(([x, y]) => phonePlace(x, y))
+  for (const [x, y] of spots) { assert.ok(x > 0.65 && x < 0.9); assert.ok(y > 0.05 && y < 0.55) }
+  assert.ok(spots[0][1] < spots[1][1] && spots[1][1] < spots[2][1])
+  assert.ok(phonePlace(0.9, -0.2)[1] < 0) // well below the horizon stays below
+})

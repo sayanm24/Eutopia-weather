@@ -5,7 +5,7 @@ export const SCENE = (q) => HEAD + `
 #define REFLECT ${q.reflect ? 1 : 0}
 uniform sampler2D uLut,uCloud,uG0,uG1,uSh;uniform sampler3D uN3;
 uniform vec3 uSunDir,uMoonDir,uSunCol,uL,uLCol,uFlash,uAmb;uniform vec2 uSun,uMoon,uPar;
-uniform float uSunSize,uMoonSize,uSunUp,uMoonUp,uPhase,uFlip,uNight,uFog,uHaze,uRain,uSnow,uSettle,uWet,uCirrus,uWind,uCover,uLights,uSceneId,uSea,uStarRot,uMist,uDust;
+uniform float uGap,uSunSize,uMoonSize,uSunUp,uMoonUp,uPhase,uFlip,uNight,uFog,uHaze,uRain,uSnow,uSettle,uWet,uCirrus,uWind,uCover,uLights,uSceneId,uSea,uStarRot,uMist,uDust;
 uniform vec4 uBolt[24];uniform float uBoltN,uBoltA;
 out vec4 o;
 vec3 stars(vec2 uv,vec3 d){vec3 c=vec3(0.);float cr=cos(uStarRot),sr=sin(uStarRot);vec2 p=mat2(cr,-sr,sr,cr)*vec2((uv.x-.5)*uAspect,uv.y-uHz-.2);
@@ -30,13 +30,15 @@ vec3 bolt(vec2 uv){vec3 c=vec3(0.);float g=0.;vec2 a=vec2(uAspect,1.);for(int i=
  return vec3(.72,.8,1.)*g*uBoltA;}
 // everything beyond the land, at a screen position
 vec3 heavens(vec2 uv,bool disc){vec2 u=uv+uPar*.25;u.y=max(u.y,uHz+.0015);vec3 d=rayDir(u);vec3 c=texture(uLut,u).rgb;vec4 k=texture(uCloud,u);
+ if(uGap>.01){vec2 a=vec2((uv.x-uSun.x)*uAspect,uv.y-uSun.y)/uSunSize,b=vec2((uv.x-uMoon.x)*uAspect,uv.y-uMoon.y)/uMoonSize;float g=uGap*max(uSunUp*exp(-dot(a,a)*.07),uNight*uMoonUp*exp(-dot(b,b)*.2));
+  float t=pow(max(k.a,.03),1.-g);k=vec4(k.rgb*(1.-t)/max(1.-k.a,.02),t);}
  float clear=1.-uHaze*.55;
  if(uNight>.02)c+=stars(u,d)*pow(uNight,6.)*clear*(1.-uMoonUp*.45);
  // thin high ice clouds
  if(uCirrus>.01&&d.y>.02){vec2 p=d.xz/(d.y+.12);vec2 q=vec2(p.x*.09+uTime*.0006*sign(uWind+.01),p.y*.3);float n=texture(uN3,vec3(q,.13)).b*texture(uN3,vec3(q*vec2(2.6,4.),.57)).r;n=smoothstep(.22,.62,n)*smoothstep(.02,.3,d.y);
   float s=max(dot(d,uL),0.);c=mix(c,c*.8+uLCol*(.1+.35*pow(s,16.))+texture(uLut,vec2(u.x,uHz+.1)).rgb*.12,n*uCirrus*.75);}
  if(disc){vec2 p=vec2((uv.x-uSun.x)*uAspect,uv.y-uSun.y);float r=length(p)/uSunSize;float dk=sqrt(max(0.,1.-min(r*r,1.)));float e=fwidth(r)+.01;
-  c+=uSunCol*uSunUp*(.25+.75*k.a)*k.a*(smoothstep(1.+e,1.-e,r)*(.55+.45*dk)*9.+.55*exp(-r*.62)+.09*exp(-r*.13));
+  c+=uSunCol*uSunUp*(.25+.75*k.a)*k.a*(smoothstep(1.+e,1.-e,r)*(.55+.45*dk)*9.+.55*exp(-r*.62)+.09*exp(-r*.13)+uGap*(1.5*exp(-r*.75)+.12*exp(-r*.24)));
   vec4 m=moon(uv);float mr=length(vec2((uv.x-uMoon.x)*uAspect,uv.y-uMoon.y))/uMoonSize;float vis=uMoonUp*smoothstep(.03,.35,k.a);
   // by day the moon is only the part brighter than the blue in front of it
   c=mix(c,c*(1.-.9*uNight)+m.rgb*mix(.34,1.25,uNight)*mix(vec3(1.),vec3(1.05,.86,.62),smoothstep(.16,.02,uMoon.y-uHz)),m.a*vis);

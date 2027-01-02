@@ -78,7 +78,7 @@ export default function WeatherMetricsGrid({ onOpenInsights, focusMetric = null 
       desc: uvCat ? `${uvCat.label} · max today ${sToday.uvMax != null ? Math.round(sToday.uvMax) : '—'}` : 'UV not reported', spark: series('uv'),
     },
     {
-      id: 'visibility', chart: 'sky', icon: Eye, label: 'Visibility',
+      id: 'visibility', chart: 'sky', panels: ['vis'], icon: Eye, label: 'Visibility',
       value: vis.value, unit: vis.unit, desc: visibilityLabel(current.visibility) ?? unavailable(src), spark: series('visibility'),
     },
     {
@@ -88,17 +88,17 @@ export default function WeatherMetricsGrid({ onOpenInsights, focusMetric = null 
       spark: series('pressure'),
     },
     {
-      id: 'cloud', chart: 'sky', icon: Cloud, label: 'Cloud cover',
+      id: 'cloud', chart: 'sky', panels: ['cloud'], icon: Cloud, label: 'Cloud cover',
       value: current.cloudPct != null ? Math.round(current.cloudPct) : '—', unit: current.cloudPct != null ? '%' : '',
       desc: cloudLabel(current.cloudPct) ?? unavailable(src), spark: series('cloudPct'),
     },
     {
-      id: 'precip', chart: 'rain', icon: CloudRain, label: 'Precipitation',
+      id: 'precip', chart: 'rain', panels: ['precip'], icon: CloudRain, label: 'Precipitation',
       value: nowHour?.precip != null ? nowHour.precip.toFixed(1) : '—', unit: nowHour?.precip != null ? 'mm' : '',
       desc: nowHour?.precip != null ? `This hour · ${fmt.mm(sToday.precipTotal)} today` : 'Hourly amount unavailable', spark: series('precip'),
     },
     {
-      id: 'pop', chart: 'rain', icon: Umbrella, label: 'Rain probability',
+      id: 'pop', chart: 'rain', panels: ['pop'], icon: Umbrella, label: 'Rain probability',
       value: nowHour?.pop != null ? Math.round(nowHour.pop) : '—', unit: nowHour?.pop != null ? '%' : '',
       desc: !sToday.pop ? 'Probability unavailable'
         : sToday.pop.max < 1 ? 'No precipitation expected today'
@@ -147,7 +147,7 @@ export default function WeatherMetricsGrid({ onOpenInsights, focusMetric = null 
                       </div>
                     </header>
                     <MetricSummary metric={openCard.chart} />
-                    <Chart />
+                    <Chart panels={openCard.panels} />
                   </div>
                 </motion.div>
               )}

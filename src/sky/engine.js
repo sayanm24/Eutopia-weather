@@ -51,6 +51,12 @@ export function sunColour(alt, haze = 0) {
   return [0.0058 * 8, 0.0135 * 8, 0.0331 * 8].map((b, i) => Math.exp(-(b + 0.0053 * (1 + haze * 3) + [0.004, 0.011, 0.0006][i]) * mass * 0.92))
 }
 
+// Home screen on a phone: text fills the left of the sky and cards cover the land, so the horizon sits just above the
+// first card, and the sun and moon cross the open right side between the top bar and the cards.
+const PHONE = { hz: 0.31, phone: true }
+/** Same path, same order of heights, fitted to that open part. Exported for tests. */
+export const phonePlace = (x, y) => [0.78 + (x - 0.5) * 0.22, 0.07 + (y > 0 ? 0.45 * Math.pow(y / 0.92, 0.6) : y)]
+
 /** Everything the shaders need that is derived from the state, worked out once per frame. */
 function lights(s, frame, aspect) {
   const { hz, fov } = frame
@@ -59,8 +65,9 @@ function lights(s, frame, aspect) {
     const l = Math.hypot(...v)
     return v.map((n) => n / l)
   }
-  const sun = [s.sunX, hz + s.sunY * (1 - hz)]
-  const moon = [s.moonX, hz + s.moonY * (1 - hz)]
+  const put = (x, y) => { const [a, b] = frame.phone ? phonePlace(x, y) : [x, y]; return [a, hz + b * (1 - hz)] }
+  const sun = put(s.sunX, s.sunY)
+  const moon = put(s.moonX, s.moonY)
   const expo = exposure(s.sunAlt)
   const sc = sunColour(s.sunAlt, s.haze)
   const day = smooth(-4.6, 3, s.sunAlt)
@@ -93,7 +100,9 @@ function lights(s, frame, aspect) {
     uLCol: lcol.map((c) => c * (1 - 0.55 * s.dense * s.cloud)),
     uSunCol: [sc[0] + 0.05, sc[1] * 0.96 + 0.02, sc[2] * 0.9 + 0.01].map((c) => c * 1.25),
     uAmb: [0.055 * glim + 0.075 * veil, 0.071 * glim + 0.083 * veil, 0.1 * glim + 0.095 * veil],
-    uSunUp: smooth(-1.6, 0.6, s.sunAlt), uSunSize: mix(0.021, 0.043, low), uMoonSize: mix(0.034, 0.045, 1 - smooth(4, 25, s.moonAlt)),
+    uSunUp: smooth(-1.6, 0.6, s.sunAlt), uSunSize: mix(frame.phone ? 0.026 : 0.021, 0.043, low), uMoonSize: mix(0.034, 0.045, 1 - smooth(4, 25, s.moonAlt)),
+    // Broken cloud thins in front of the sun and moon, so they can be seen; a closed deck still hides them.
+    uGap: frame.phone ? 0.97 * (1 - smooth(0.2, 0.5, s.dense)) * (1 - s.fog) * (1 - s.rain) * (1 - s.snow) : 0,
     uMoonUp: moonUp, glow: moonUp * (0.1 + 0.9 * s.moonLit),
     level: mix(0.06 + 0.05 * moonlight, 0.55, smooth(-9, 8, s.sunAlt)) * (1 - 0.35 * s.dense),
     // offices empty late: the most windows are lit in the evening
@@ -187,6 +196,7 @@ export class SkyEngine {
     this.h = h
     this.canvas.width = w
     this.canvas.height = h
+    this.F = { ...FRAMES[this.opts.scene], ...(this.opts.frame || {}), ...(this.opts.hero && w / h < 0.75 ? PHONE : {}) }
     Object.values(this.R).forEach((t) => freeTarget(gl, t))
     const c = q.cloud * (this.opts.exact ? Math.max(1, Math.sqrt((w * h) / 2.2e6)) : 1)
     const cw = Math.ceil(w / c)
@@ -397,7 +407,7 @@ export class SkyEngine {
     draw(gl, P.scene, R.scene, {
       ...base, uLut: R.lut, uCloud: R.c0, uG0: R.land.texs[0], uG1: R.land.texs[1], uSh: R.shadow, uN3: this.n3,
       uSunDir: L.uSunDir, uMoonDir: L.uMoonDir, uSunCol: L.uSunCol, uSun: L.sun, uMoon: L.moon, uPar: [this.par[0] * 0.008, this.par[1] * 0.005],
-      uSunSize: L.uSunSize, uMoonSize: L.uMoonSize, uSunUp: L.uSunUp, uMoonUp: L.uMoonUp, uPhase: s.moonPhase, uFlip: s.moonFlip || 0,
+      uSunSize: L.uSunSize, uMoonSize: L.uMoonSize, uSunUp: L.uSunUp, uGap: L.uGap, uMoonUp: L.uMoonUp, uPhase: s.moonPhase, uFlip: s.moonFlip || 0,
       uFog: s.fog, uRain: s.rain, uSnow: s.snow, uSettle: s.snow, uWet: Math.max(s.rain, s.fog * 0.4), uCirrus: (1 - s.cloud) * 0.5 + 0.08,
       uCover: s.cloud, uLights: Math.max(L.lamps, s.dense * 0.45), uSea: F.sea, uMist: F.mist * (1 - s.rain * 0.75), uDust: s.dust, uStarRot: (s.sec || 0) / 86400 * 0.6 % 6.28,
       uFlash: flash, uBolt: this.bolt.segs, uBoltN: this.bolt.a > 0.02 ? this.bolt.n : 0, uBoltA: this.bolt.a,

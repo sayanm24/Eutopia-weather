@@ -1,8 +1,8 @@
 // Drawn in the pixels of public/wordmark.webp (1560 x 326), so the art always sits on the right letter.
-const VIEW = '0 0 1560 326'
+export const VIEW = '0 0 1560 326'
 const FLAKES = [[60, 60, 9, 0], [150, 20, 7, -1.9], [350, 40, 9, -3.1], [410, 120, 7, -0.8], [20, 110, 7, -2.5]]
 // Flat letter tops that can hold snow: [left, right, top]. S, k, both stems of H, z.
-const TOPS = [[497, 590, 49], [638, 673, 46], [940, 976, 51], [1064, 1101, 51], [1283, 1402, 103]]
+export const TOPS = [[497, 590, 49], [638, 673, 46], [940, 976, 51], [1064, 1101, 51], [1283, 1402, 103]]
 
 function Hat({ x, y, scale, turn = 18 }) {
   return (
@@ -26,9 +26,9 @@ export default function FestiveLogo() {
   )
 }
 
-function snowCap([x0, x1, top]) {
+export function snowCap([x0, x1, top], k = 1.6) {
   const w = x1 - x0
-  const y = (n) => top + n * 1.6
+  const y = (n) => top + n * k
   return `M${x0} ${y(2)}C${x0 - 2} ${y(-7)} ${x0 + w * 0.15} ${y(-9)} ${x0 + w * 0.3} ${y(-7)}`
     + `C${x0 + w * 0.45} ${y(-12)} ${x0 + w * 0.65} ${y(-11)} ${x0 + w * 0.72} ${y(-7)}`
     + `C${x0 + w * 0.9} ${y(-9)} ${x1 + 2} ${y(-5)} ${x1} ${y(2)}`

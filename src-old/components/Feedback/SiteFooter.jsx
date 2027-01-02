@@ -52,7 +52,7 @@ export default function SiteFooter({ onNavigate }) {
       </div>
       <div className="sf-bottom">
         <p>
-          © {new Date().getFullYear()} EUTOPIA Weather. Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>
+          © {new Date().getFullYear()} EUTOPIA Ventures. Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>
           {' '}· Radar by <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a>
           {' '}· Maps © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>
         </p>

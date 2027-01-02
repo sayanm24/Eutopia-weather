@@ -49,7 +49,7 @@ export default function Atmosphere({ state, waiting = false, paused = false, scr
       const { SkyEngine } = await loadEngine()
       if (gone) return
       e = new SkyEngine(canvas, {
-        quality: level, still, check: true, onStrike, onFps: reportFps,
+        quality: level, still, check: true, hero: true, onStrike, onFps: reportFps,
         onReady: () => { if (!gone) setReady(true) },
         onError: (err) => { console.warn('Sky engine:', err.message); if (!gone) useFilms() },
         // A phone may take the chip away while the page is hidden and give it back; one that stays away, or goes twice, is broken.

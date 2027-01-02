@@ -67,7 +67,7 @@ function Layer({ name, play, onShown }) {
     return () => document.removeEventListener('visibilitychange', go)
   }, [play])
   return (
-    <div className={`sky-film${shown ? ' is-shown' : ''}`}>
+    <div className={`sky-film${shown ? ' is-shown' : ''}${name === 'clear-dusk' ? ' is-low' : ''}`}>
       <img src={`/sky/${name}.webp`} alt="" draggable="false" onLoad={() => { setShown(true); onShown() }} />
       <video ref={v} className={moving ? 'is-moving' : ''} src={`/sky/${name}.mp4`} muted loop playsInline preload={play ? 'auto' : 'none'} disablePictureInPicture tabIndex={-1} onPlaying={() => setMoving(true)} />
     </div>

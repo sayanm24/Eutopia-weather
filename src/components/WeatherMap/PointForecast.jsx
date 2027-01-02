@@ -5,6 +5,7 @@ import { fetchPoint } from '../../services/mapDataApi.js'
 import { describe } from '../../engines/weatherClassifier.js'
 import { coordLabel } from '../../utils/location.js'
 import * as fmt from '../../utils/format.js'
+import { TIP_TRIGGER, useTapTip } from '../Forecast/Charts/useTapTip.js'
 
 const AXIS = 'rgba(255,255,255,0.55)'
 const GRID = 'rgba(255,255,255,0.08)'
@@ -33,6 +34,7 @@ function Tip({ active, payload, label, tz, h12, rows }) {
 /** Forecast for a clicked map point: values at the timeline hour, meteogram, and a 3-model comparison. */
 export default function PointForecast({ point, model, units, h12, time, layerValue, layerLabel, onClose, onOpenForecast }) {
   const [state, setState] = useState({ status: 'loading', data: null, error: null })
+  const tip = useTapTip()
   useEffect(() => {
     const ctrl = new AbortController()
     setState({ status: 'loading', data: null, error: null })
@@ -110,11 +112,11 @@ export default function PointForecast({ point, model, units, h12, time, layerVal
 
           <h3>Temperature <small>({T})</small></h3>
           <ResponsiveContainer width="100%" height={110}>
-            <ComposedChart data={parsed.rows} syncId="wm-point" margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+            <ComposedChart data={parsed.rows} {...tip('temp')} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
               <defs><linearGradient id="wmT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#d95926" stopOpacity={0.3} /><stop offset="100%" stopColor="#d95926" stopOpacity={0} /></linearGradient></defs>
               <CartesianGrid vertical={false} stroke={GRID} />
               <XAxis {...xProps} hide /><YAxis {...yProps} domain={[(m) => Math.floor(m - 2), (m) => Math.ceil(m + 2)]} allowDecimals={false} />
-              <Tooltip content={<Tip tz={parsed.tz} h12={h12} rows={[{ key: 'temp', name: 'Temperature', unit: T, color: '#d95926' }, { key: 'feels', name: 'Feels like', unit: T, color: '#3987e5' }]} />} />
+              <Tooltip trigger={TIP_TRIGGER} content={<Tip tz={parsed.tz} h12={h12} rows={[{ key: 'temp', name: 'Temperature', unit: T, color: '#d95926' }, { key: 'feels', name: 'Feels like', unit: T, color: '#3987e5' }]} />} />
               <ReferenceLine x={now.dt} stroke="rgba(255,255,255,0.6)" />
               <Area dataKey="temp" type="monotone" stroke="#d95926" strokeWidth={2} fill="url(#wmT)" dot={false} isAnimationActive={false} />
               <Line dataKey="feels" type="monotone" stroke="#3987e5" strokeWidth={1.5} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
@@ -123,10 +125,10 @@ export default function PointForecast({ point, model, units, h12, time, layerVal
 
           <h3>Precipitation <small>(mm)</small></h3>
           <ResponsiveContainer width="100%" height={70}>
-            <ComposedChart data={parsed.rows} syncId="wm-point" margin={{ top: 4, right: 6, left: 0, bottom: 0 }}>
+            <ComposedChart data={parsed.rows} {...tip('precip')} margin={{ top: 4, right: 6, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke={GRID} />
               <XAxis {...xProps} hide /><YAxis {...yProps} domain={[0, (m) => Math.max(1, Math.ceil(m))]} allowDecimals={false} />
-              <Tooltip content={<Tip tz={parsed.tz} h12={h12} rows={[{ key: 'precip', name: 'Precipitation', unit: ' mm', color: '#199e70', dp: 1 }, { key: 'pop', name: 'Chance', unit: '%', color: '#3987e5' }]} />} />
+              <Tooltip trigger={TIP_TRIGGER} content={<Tip tz={parsed.tz} h12={h12} rows={[{ key: 'precip', name: 'Precipitation', unit: ' mm', color: '#199e70', dp: 1 }, { key: 'pop', name: 'Chance', unit: '%', color: '#3987e5' }]} />} />
               <ReferenceLine x={now.dt} stroke="rgba(255,255,255,0.6)" />
               <Bar dataKey="precip" fill="#199e70" radius={[3, 3, 0, 0]} maxBarSize={6} isAnimationActive={false} />
             </ComposedChart>
@@ -134,10 +136,10 @@ export default function PointForecast({ point, model, units, h12, time, layerVal
 
           <h3>Wind & gusts <small>({W})</small></h3>
           <ResponsiveContainer width="100%" height={86}>
-            <ComposedChart data={parsed.rows} syncId="wm-point" margin={{ top: 4, right: 6, left: 0, bottom: 0 }}>
+            <ComposedChart data={parsed.rows} {...tip('wind')} margin={{ top: 4, right: 6, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke={GRID} />
               <XAxis {...xProps} /><YAxis {...yProps} domain={[0, (m) => Math.ceil((m + 5) / 10) * 10]} allowDecimals={false} />
-              <Tooltip content={<Tip tz={parsed.tz} h12={h12} rows={[{ key: 'wind', name: 'Wind', unit: ` ${W}`, color: '#3987e5' }, { key: 'gust', name: 'Gusts', unit: ` ${W}`, color: '#d95926' }]} />} />
+              <Tooltip trigger={TIP_TRIGGER} content={<Tip tz={parsed.tz} h12={h12} rows={[{ key: 'wind', name: 'Wind', unit: ` ${W}`, color: '#3987e5' }, { key: 'gust', name: 'Gusts', unit: ` ${W}`, color: '#d95926' }]} />} />
               <ReferenceLine x={now.dt} stroke="rgba(255,255,255,0.6)" />
               <Line dataKey="wind" type="monotone" stroke="#3987e5" strokeWidth={2} dot={false} isAnimationActive={false} />
               <Line dataKey="gust" type="monotone" stroke="#d95926" strokeWidth={1.5} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
@@ -151,10 +153,10 @@ export default function PointForecast({ point, model, units, h12, time, layerVal
                 {state.data.models.map((m, i) => <span key={m} className="wchart-key"><i style={{ background: MODEL_COLORS[i] }} aria-hidden="true" />{MODEL_NAMES[m]}</span>)}
               </div>
               <ResponsiveContainer width="100%" height={110}>
-                <LineChart data={parsed.compare} margin={{ top: 4, right: 6, left: 0, bottom: 0 }}>
+                <LineChart data={parsed.compare} {...tip('compare')} margin={{ top: 4, right: 6, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke={GRID} />
                   <XAxis {...xProps} /><YAxis {...yProps} domain={[(m) => Math.floor(m - 2), (m) => Math.ceil(m + 2)]} allowDecimals={false} />
-                  <Tooltip content={<Tip tz={parsed.tz} h12={h12} rows={state.data.models.map((m, i) => ({ key: m, name: MODEL_NAMES[m], unit: T, color: MODEL_COLORS[i] }))} />} />
+                  <Tooltip trigger={TIP_TRIGGER} content={<Tip tz={parsed.tz} h12={h12} rows={state.data.models.map((m, i) => ({ key: m, name: MODEL_NAMES[m], unit: T, color: MODEL_COLORS[i] }))} />} />
                   {state.data.models.map((m, i) => <Line key={m} dataKey={m} type="monotone" stroke={MODEL_COLORS[i]} strokeWidth={1.8} dot={false} isAnimationActive={false} />)}
                 </LineChart>
               </ResponsiveContainer>
